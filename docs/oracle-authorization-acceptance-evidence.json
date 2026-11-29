@@ -13,12 +13,6 @@
     "transport": "loopback HTTP only",
     "user_path": "/auth/v1/user"
   },
-  "blockers": [
-    {
-      "detail": "Acceptance suite exceeded the bounded 45-second runner timeout after recording partial real-stack observations.",
-      "status": "BLOCKED"
-    }
-  ],
   "database": {
     "configured_url_variable": "DATABASE_URL",
     "contacted": true,
@@ -220,19 +214,12 @@
       "test_name": "verified_membership"
     }
   },
-  "runner": {
-    "ambient_database_url_used": false,
-    "database_port": 55432,
-    "secondary_port": 55433,
-    "started_at_utc": "2026-11-29T13:46:47.152612+00:00",
-    "version": "v8"
-  },
   "skips": [],
   "status": "BLOCKED",
-  "teardown": {
-    "cluster_removed": true,
-    "port_55432_closed": true,
-    "port_55433_closed": true,
-    "ports_closed": true
-  }
+  "blockers": [
+    {
+      "status": "BLOCKED",
+      "detail": "The user-requested early stop interrupted the 300-second acceptance run after 13 of 36 observations; the matrix is incomplete and no full-suite result is claimed."
+    }
+  ]
 }

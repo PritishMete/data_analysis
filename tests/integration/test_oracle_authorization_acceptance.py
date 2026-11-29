@@ -274,7 +274,17 @@ def _run_real_asgi_request(app, *, method: str, path: str, headers: dict[str, st
         "client": ("127.0.0.1", 54321),
         "server": ("127.0.0.1", 8000),
     }
-    asyncio.run(app(scope, receive, send))
+    async def invoke() -> None:
+        await asyncio.wait_for(app(scope, receive, send), timeout=15)
+
+    try:
+        asyncio.run(invoke())
+    except asyncio.TimeoutError:
+        return _ASGIResponse(
+            status_code=599,
+            headers={},
+            body=b"ASGI request timed out after 15 seconds",
+        )
     start = next(message for message in sent if message["type"] == "http.response.start")
     body = b"".join(message.get("body", b"") for message in sent if message["type"] == "http.response.body")
     return _ASGIResponse(

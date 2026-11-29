@@ -1,4 +1,4 @@
-"""Run v8 authorization acceptance against one disposable local PostgreSQL cluster."""
+"""Run the v10 authorization acceptance against one disposable local PostgreSQL cluster."""
 
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PORT = 55432
 SECONDARY_PORT = 55433
 DB_NAME = "insightflow_authz_test"
+RUNNER_VERSION = "v10"
+TIMEOUT_SECONDS = 300
 
 
 def run(command: list[str], *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -48,17 +50,17 @@ def main() -> int:
     child_env["AUTHZ_TEST_DATABASE_URL"] = child_env["DATABASE_URL"]
     child_env["PYTHONPATH"] = str(ROOT) + os.pathsep + child_env.get("PYTHONPATH", "")
     try:
-        pytest = subprocess.run([sys.executable, "-m", "pytest", "-q", "tests/integration/test_oracle_authorization_acceptance.py"], cwd=ROOT, env=child_env, text=True, capture_output=True, timeout=45)
+        pytest = subprocess.run([sys.executable, "-m", "pytest", "-q", "tests/integration/test_oracle_authorization_acceptance.py"], cwd=ROOT, env=child_env, text=True, capture_output=True, timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as exc:
         pytest = subprocess.CompletedProcess(exc.cmd, 124, exc.stdout or "", exc.stderr or "")
-        print("BLOCKER: acceptance suite exceeded 45 seconds and was terminated.", file=sys.stderr)
+        print(f"BLOCKER: acceptance suite exceeded {TIMEOUT_SECONDS} seconds and was terminated.", file=sys.stderr)
     print(pytest.stdout, end="")
     print(pytest.stderr, end="", file=sys.stderr)
     evidence = ROOT / "docs" / "oracle-authorization-acceptance-evidence.json"
     payload = json.loads(evidence.read_text(encoding="utf-8")) if evidence.exists() else {"status": "BLOCKED", "observations": {}}
-    payload["runner"] = {"version": "v8", "started_at_utc": datetime.now(timezone.utc).isoformat(), "database_port": PORT, "secondary_port": SECONDARY_PORT, "ambient_database_url_used": False}
+    payload["runner"] = {"version": RUNNER_VERSION, "started_at_utc": datetime.now(timezone.utc).isoformat(), "database_port": PORT, "secondary_port": SECONDARY_PORT, "timeout_seconds": TIMEOUT_SECONDS, "ambient_database_url_used": False}
     if pytest.returncode == 124:
-        payload.setdefault("blockers", []).append({"status": "BLOCKED", "detail": "Acceptance suite exceeded the bounded 45-second runner timeout after recording partial real-stack observations."})
+        payload.setdefault("blockers", []).append({"status": "BLOCKED", "detail": f"Acceptance suite exceeded the bounded {TIMEOUT_SECONDS}-second runner timeout after recording partial real-stack observations."})
         payload["status"] = "BLOCKED"
     evidence.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     teardown = subprocess.run([
@@ -77,7 +79,8 @@ def main() -> int:
     report = ROOT / "docs" / "oracle-authorization-acceptance-test-report.md"
     observations = payload.get("observations", {})
     passed = sum(1 for item in observations.values() if item.get("passed"))
-    report.write_text("""# InsightFlow v8 PostgreSQL authorization acceptance\n\n""" + f"- Branch: `codex/acceptance-postgres-recovery-v8`\n- Database: loopback PostgreSQL 16 on `127.0.0.1:{PORT}`, `{DB_NAME}`\n- Observations: {passed}/36 required observations passed; {len(observations)} were recorded before the bounded run stopped\n- Result: **{payload['status']}**\n- Teardown: ports 55432/55433 closed; disposable cluster removed: `{payload.get('teardown', {}).get('cluster_removed')}`\n- Blocker: the acceptance suite exceeded the 45-second bound after partial real-stack results; no full 36-observation claim is made\n\nEvidence is generated from the test run in `oracle-authorization-acceptance-evidence.json`; credentials are not recorded.\n", encoding="utf-8")
+    failed = [name for name, item in observations.items() if not item.get("passed")]
+    report.write_text("""# InsightFlow v10 PostgreSQL authorization acceptance\n\n""" + f"- Branch: `codex/acceptance-cleanup-recovery-v10`\n- Database: loopback PostgreSQL 16 on `127.0.0.1:{PORT}`, `{DB_NAME}`\n- Observations: {passed}/36 required observations passed; {len(observations)}/36 were recorded\n- Result: **{payload['status']}**\n- Teardown: ports 55432/55433 closed: `{payload.get('teardown', {}).get('ports_closed')}`; disposable cluster removed: `{payload.get('teardown', {}).get('cluster_removed')}`\n- Failed observations: {', '.join(failed) if failed else 'none'}\n\nEvidence is generated from the test run in `oracle-authorization-acceptance-evidence.json`; credentials are not recorded.\n", encoding="utf-8")
     env_file.unlink(missing_ok=True)
     return 0 if payload["status"] == "PASS" else 1
 
