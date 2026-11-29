@@ -41,4 +41,3 @@ def test_authorization_sql_does_not_leave_nullable_parameters_untyped():
         assert ":role_id IS NULL" not in text_value
         assert ":branch IS NULL" not in text_value
         assert ":exclude_proposal IS NULL" not in text_value
-
