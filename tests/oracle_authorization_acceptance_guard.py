@@ -10,12 +10,12 @@ POSTGRES_SCHEMES = frozenset({"postgres", "postgresql", "postgresql+psycopg"})
 
 def _target_signature(database_url: str) -> tuple[str, str, int, str]:
     parsed = urlsplit(database_url)
-    if parsed.port is None:
-        raise AssertionError("database URL must include an explicit non-default port")
     try:
         port = parsed.port
     except ValueError as exc:
         raise AssertionError("database URL has an invalid port") from exc
+    if port is None:
+        raise AssertionError("database URL must include an explicit non-default port")
     return (
         parsed.scheme.lower(),
         (parsed.hostname or "").lower(),
