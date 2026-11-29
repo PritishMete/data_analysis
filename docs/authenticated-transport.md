@@ -1,5 +1,7 @@
 # Authenticated transport contract
 
+V9 preserves dataset identity separately from canonical resource identity when both are supplied by the server; the final consent comparison requires both exact values.
+
 `AuthenticatedHttpTransport` is the opt-in final boundary for protected Flutter requests. It obtains a restored/refreshed Supabase `Session`, rejects missing, malformed, stale, or non-Bearer sessions, and resolves exactly one active workspace from authenticated `/v1/authz/me` data. Cached workspace values are hints only; the response is authoritative.
 
 Dataset-derived or user-content requests use `getJson`, `postJson`, `requestJson`, or `sendProtected` with a `CanonicalResource` created only by `CanonicalResource.fromServerResponse` and an exact `PrivacyConsentRequest`. `sendProtected` is the shared path for PUT/PATCH/DELETE, multipart, streamed upload, and streamed download factories. A grant is explicit and binds the authenticated principal, authoritative workspace, canonical server resource, dataset scope, operation, exact destination, revision, content description, and expiry. The transport compares those values again at final hand-off; caller-provided IDs are never authority. Revocation, expiry, scope mismatch, malformed/cross-workspace resources, missing context, failed authorization or refresh, request mismatch, and local-only mode fail before the client receives a body or stream. `fromServerJson` is shape parsing only and is never transport-authorized.

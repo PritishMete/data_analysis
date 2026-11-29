@@ -71,3 +71,6 @@ def test_lifecycle_response_exposes_server_owned_revision_and_integrity_metadata
     assert response["schema_sha256"] == "b" * 64
     assert response["workspace_id"] == "workspace-1"
     assert response["owner_principal_id"] == "principal-server"
+    assert response["resource_id"] == response["dataset_id"]
+    assert response["revision_id"] == "v2"
+    assert response["content_description"] == "Managed dataset CSV: sales"

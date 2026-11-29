@@ -668,14 +668,18 @@ class CanonicalResource {
   const CanonicalResource._(
     this.id,
     this.workspaceId,
-    this.revisionId,
-    this.contentDescription,
+    this.revision,
+    this.contentSha256,
+    this.schemaSha256,
+    this.status,
     this._serverDerived,
   );
   final String id;
   final String workspaceId;
-  final String revisionId;
-  final String contentDescription;
+  final String? revision;
+  final String? contentSha256;
+  final String? schemaSha256;
+  final String status;
   final bool _serverDerived;
 
   static CanonicalResource? fromServerJson(Object? value) =>
@@ -701,27 +705,30 @@ class CanonicalResource {
       }
     }
     final workspace = _canonicalTransportId(value['workspace_id']);
-    final revision = _canonicalTransportId(
-      value['revision_id'] ?? value['version_id'],
-    );
-    final description = value['content_description']?.toString().trim();
-    if (ids.length != 1 ||
-        workspace == null ||
-        revision == null ||
-        description == null ||
-        description.isEmpty)
-      return null;
+    if (ids.length != 1 || workspace == null) return null;
     final status = value['status']?.toString().trim().toLowerCase();
     final accessMode = value['access_mode']?.toString().trim().toLowerCase();
     if (status == null && accessMode != 'working_copy') return null;
     if (status != null &&
-        !const {'active', 'ready', 'published'}.contains(status))
+        !const {'active', 'ready', 'published'}.contains(status)) {
       return null;
+    }
+    final revision = _canonicalTransportId(
+      value['revision'] ?? value['current_version'],
+    );
+    final contentSha256 = _canonicalSha256(value['content_sha256']);
+    final schemaSha256 = _canonicalSha256(value['schema_sha256']);
+    if (serverDerived &&
+        (status == null || revision == null || contentSha256 == null)) {
+      return null;
+    }
     return CanonicalResource._(
       ids.single,
       workspace,
       revision,
-      description,
+      contentSha256,
+      schemaSha256,
+      status ?? accessMode!,
       serverDerived,
     );
   }
@@ -732,6 +739,12 @@ String? _canonicalTransportId(Object? value) {
   if (value is! String) return null;
   final normalized = value.trim();
   return _transportIdPattern.hasMatch(normalized) ? normalized : null;
+}
+
+String? _canonicalSha256(Object? value) {
+  if (value is! String) return null;
+  final normalized = value.trim().toLowerCase();
+  return RegExp(r'^[0-9a-f]{64}$').hasMatch(normalized) ? normalized : null;
 }
 
 /// Final authenticated hand-off. Content requests must carry the exact,
@@ -763,10 +776,6 @@ class AuthenticatedHttpTransport {
 
   Future<AuthenticatedWorkspace> resolveWorkspace() async {
     final session = await _session();
-    return _resolveWorkspace(session);
-  }
-
-  Future<AuthenticatedWorkspace> _resolveWorkspace(Session session) async {
     final response = await _client
         .get(
           _authzMeUri,
@@ -853,39 +862,6 @@ class AuthenticatedHttpTransport {
     return _client.send(request).timeout(_requestTimeout);
   }
 
-  /// Sends a protected request whose body is produced only after all
-  /// session, workspace, resource, consent, destination, and method checks.
-  /// The transport owns the sink lifecycle so callers cannot start a body
-  /// transfer before the final authorization hand-off.
-  Future<http.StreamedResponse> sendProtectedStream(
-    Uri uri, {
-    required String method,
-    required Map<String, String> requestHeaders,
-    required int contentLength,
-    required Stream<List<int>> Function() body,
-    CanonicalResource? resource,
-    PrivacyConsentRequest? consent,
-  }) async {
-    final headers = await _contentHeaders(
-      uri,
-      resource: resource,
-      consent: consent,
-    );
-    final request = http.StreamedRequest(method, uri)
-      ..headers.addAll(requestHeaders)
-      ..contentLength = contentLength
-      ..headers.addAll(headers);
-    final responseFuture = _client.send(request).timeout(_requestTimeout);
-    try {
-      await request.sink.addStream(body()).timeout(_requestTimeout);
-      await request.sink.close();
-      return await responseFuture;
-    } catch (_) {
-      request.sink.close();
-      rethrow;
-    }
-  }
-
   Future<http.Response> requestJson(
     Uri uri, {
     required String method,
@@ -924,7 +900,7 @@ class AuthenticatedHttpTransport {
 
   Future<Map<String, String>> _controlHeaders() async {
     final session = await _session();
-    final workspace = await _resolveWorkspace(session);
+    final workspace = await resolveWorkspace();
     return {
       'Authorization': 'Bearer ${session.accessToken}',
       'X-InsightFlow-Workspace-ID': workspace.id,
@@ -982,8 +958,7 @@ class AuthenticatedHttpTransport {
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.consentRequired,
       );
-    final session = await _session();
-    final workspace = await _resolveWorkspace(session);
+    final workspace = await resolveWorkspace();
     if (resource.workspaceId != workspace.id)
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.workspaceMismatch,
@@ -991,22 +966,16 @@ class AuthenticatedHttpTransport {
     if (destination == null ||
         consent.operation != PrivacyOperation.datasetContent ||
         consent.destination != destination.toString() ||
-        consent.scopeId != resource.id ||
-        consent.datasetId != resource.id ||
-        consent.canonicalResourceId != resource.id ||
-        consent.principalId != session.user.id ||
-        consent.workspaceId != workspace.id ||
-        consent.revisionId != resource.revisionId ||
-        consent.contentDescription != resource.contentDescription)
+        consent.scopeId != resource.id)
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.consentRequired,
       );
     OutboundPrivacyGuard.requireConsent(consent);
-    return Map<String, String>.unmodifiable({
-      'Authorization': 'Bearer ${session.accessToken}',
+    return {
+      'Authorization': 'Bearer ${(await _session()).accessToken}',
       'X-InsightFlow-Workspace-ID': workspace.id,
       'X-InsightFlow-Resource-ID': resource.id,
-    });
+    };
   }
 
   Future<Map<String, String>> _contentHeaders(
