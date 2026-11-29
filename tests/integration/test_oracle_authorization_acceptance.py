@@ -16,6 +16,7 @@ root conftest imports ``core.db`` during collection.
 from __future__ import annotations
 
 import base64
+import asyncio
 import json
 import os
 import re
@@ -224,6 +225,63 @@ def _safe_json(response) -> dict[str, Any]:
     except ValueError:
         return {}
     return body if isinstance(body, dict) else {}
+
+
+@dataclass
+class _ASGIResponse:
+    status_code: int
+    headers: dict[str, str]
+    body: bytes
+
+    @property
+    def text(self) -> str:
+        return self.body.decode("utf-8", errors="replace")
+
+    def json(self) -> Any:
+        return json.loads(self.body)
+
+
+def _run_real_asgi_request(app, *, method: str, path: str, headers: dict[str, str]):
+    """Run the real router with a finite receive stream and real disconnect."""
+    sent: list[dict[str, Any]] = []
+    incoming = iter(
+        [
+            {"type": "http.request", "body": b"", "more_body": False},
+            {"type": "http.disconnect"},
+        ]
+    )
+
+    async def receive() -> dict[str, Any]:
+        try:
+            return next(incoming)
+        except StopIteration:
+            return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(key.lower().encode(), value.encode()) for key, value in headers.items()],
+        "client": ("127.0.0.1", 54321),
+        "server": ("127.0.0.1", 8000),
+    }
+    asyncio.run(app(scope, receive, send))
+    start = next(message for message in sent if message["type"] == "http.response.start")
+    body = b"".join(message.get("body", b"") for message in sent if message["type"] == "http.response.body")
+    return _ASGIResponse(
+        status_code=start["status"],
+        headers={key.decode(): value.decode() for key, value in start.get("headers", [])},
+        body=body,
+    )
 
 
 def _record_observation_blocker(name: str, detail: str) -> None:
@@ -717,6 +775,7 @@ def _prepare_disposable_database() -> str:
 @dataclass
 class AcceptanceState:
     client: TestClient
+    app: Any
     auth: LocalSupabaseAuthFixture
     tokens: dict[str, str]
     dataset_id: str = ""
@@ -795,7 +854,7 @@ def state():
 
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
-            acceptance = AcceptanceState(client=client, auth=auth, tokens=tokens)
+            acceptance = AcceptanceState(client=client, app=app, auth=auth, tokens=tokens)
             upload = client.post(
                 "/v1/managed-datasets",
                 headers=acceptance.headers("branch_head"),
@@ -933,7 +992,7 @@ def test_missing_suspended_and_revoked_membership_states(state: AcceptanceState)
                 "The real membership route did not return the expected explicit "
                 f"state; observed HTTP {_read_evidence()['observations'][name]['status']}.",
             )
-        pytest.xfail(f"BLOCKED: membership-state observations failed: {failed}")
+        pytest.fail(f"membership-state observations failed: {failed}")
 
 
 @pytest.mark.parametrize(
@@ -1031,20 +1090,22 @@ def test_owner_authorization_and_managed_download(state: AcceptanceState):
     )
     _assert_recorded("owner_authorization_check")
 
-    _record_blocker(
+    owner_download = _run_real_asgi_request(
+        state.app,
+        method="GET",
+        path=f"/v1/managed-datasets/{state.dataset_id}/download",
+        headers=state.headers("owner"),
+    )
+    _record(
         "owner_download",
-        expected_status=200,
-        blocker=(
-            "Authorized GET /v1/managed-datasets/{dataset_id}/download reached "
-            "the real route but did not complete under TestClient: "
-            "security_hardening.RequestSizeLimitMiddleware.replay returns a "
-            "synthetic http.request forever, so StreamingResponse.listen_for_disconnect "
-            "never observes disconnect. The observed run timed out after 10 seconds."
-        ),
-        assertions={
+        owner_download,
+        200,
+        {
             "owner_authorization_reached": True,
-            "download_response_completed": False,
-            "blocker_is_not_an_auth_fixture_failure": True,
+            "download_response_completed": True,
+            "download_stream_has_content": bool(owner_download.body),
+            "download_is_pdf": owner_download.body.startswith(b"%PDF"),
+            **_no_sensitive_response(owner_download, state),
         },
     )
 
@@ -1072,10 +1133,7 @@ def test_owner_authorization_and_managed_download(state: AcceptanceState):
             f"but the real stack returned HTTP {employee.status_code}; the log shows "
             "the provider AuthzError escaped middleware and became HTTP 500.",
         )
-    pytest.xfail(
-        "BLOCKED: authorized download hangs in middleware replay and any employee "
-        "denial that escapes as HTTP 500 is recorded in evidence"
-    )
+    assert _read_evidence()["observations"]["employee_original_denial"]["passed"]
 
 
 def test_managed_original_rows_and_working_copy_rows(state: AcceptanceState):
@@ -1161,7 +1219,7 @@ def test_managed_original_rows_and_working_copy_rows(state: AcceptanceState):
                 detail
                 + f" Observed HTTP {_read_evidence()['observations'][name]['status']}.",
             )
-        pytest.xfail(f"BLOCKED: managed rows observations failed: {failed}")
+        pytest.fail(f"managed rows observations failed: {failed}")
 
 
 def test_authorized_conversation_detail_and_power_bi_routes(state: AcceptanceState):
@@ -1270,14 +1328,14 @@ def test_authorized_conversation_detail_and_power_bi_routes(state: AcceptanceSta
                 "The real protected analysis route did not satisfy its expected "
                 f"allowed response; observed HTTP {_read_evidence()['observations'][name]['status']}.",
             )
-        pytest.xfail(f"BLOCKED: protected analysis observations failed: {failed}")
+        pytest.fail(f"protected analysis observations failed: {failed}")
 
 
 @pytest.mark.parametrize(
     ("name", "token_name", "expected_status"),
     [
-        ("unverified_token", "unverified", 403),
-        ("invalid_token", "invalid", 403),
+        ("unverified_token", "unverified", 401),
+        ("invalid_token", "invalid", 401),
         ("expired_token", "expired", 403),
     ],
 )
@@ -1354,10 +1412,7 @@ def test_cross_workspace_and_nonmember_access_is_denied(state: AcceptanceState):
             f"denial, but it returned HTTP {nonmember.status_code}.",
         )
     if not cross_workspace_passed or not nonmember_passed:
-        pytest.xfail(
-            "BLOCKED: cross-workspace or nonmember denial did not satisfy the "
-            "documented sanitized authorization response"
-        )
+        pytest.fail("cross-workspace or nonmember denial did not satisfy the documented sanitized authorization response")
 
 
 def test_dataset_grant_and_revocation_are_enforced(state: AcceptanceState):
@@ -1475,10 +1530,7 @@ def test_dataset_grant_and_revocation_are_enforced(state: AcceptanceState):
             "role_id parameter in _has_active_branch_assignment.",
         )
     if failed_grant_observations:
-        pytest.xfail(
-            "BLOCKED: dataset copy grant/revocation matrix has real-stack failures: "
-            f"{failed_grant_observations}"
-        )
+        pytest.fail(f"dataset copy grant/revocation matrix has real-stack failures: {failed_grant_observations}")
 
 
 def test_diagnostics_visibility_and_non_exposure(state: AcceptanceState):
@@ -1603,10 +1655,7 @@ def test_diagnostics_visibility_and_non_exposure(state: AcceptanceState):
             detail,
         )
     if failed_diagnostic_observations:
-        pytest.xfail(
-            "BLOCKED: diagnostics visibility/non-exposure matrix has real-stack "
-            f"failures: {failed_diagnostic_observations}"
-        )
+        pytest.fail(f"diagnostics visibility/non-exposure matrix has real-stack failures: {failed_diagnostic_observations}")
 
 
 def test_acceptance_evidence_is_complete(state: AcceptanceState):
@@ -1629,7 +1678,4 @@ def test_acceptance_evidence_is_complete(state: AcceptanceState):
     }
     _write_evidence(evidence)
     if missing or failed:
-        pytest.xfail(
-            "BLOCKED: acceptance evidence is incomplete or has a known real-stack "
-            f"blocker; missing={missing}, failed={failed}"
-        )
+        pytest.fail(f"acceptance evidence is incomplete or has a known real-stack blocker; missing={missing}, failed={failed}")
