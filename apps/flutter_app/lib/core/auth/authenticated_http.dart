@@ -959,6 +959,8 @@ class AuthenticatedHttpTransport {
         consent.operation != PrivacyOperation.datasetContent ||
         consent.destination != destination.toString() ||
         consent.scopeId != resource.id ||
+        consent.datasetId != resource.id ||
+        consent.canonicalResourceId != resource.id ||
         consent.principalId != session.user.id ||
         consent.workspaceId != workspace.id ||
         consent.revisionId != resource.revisionId ||
@@ -967,11 +969,11 @@ class AuthenticatedHttpTransport {
         AuthenticatedTransportFailure.consentRequired,
       );
     OutboundPrivacyGuard.requireConsent(consent);
-    return {
+    return Map<String, String>.unmodifiable({
       'Authorization': 'Bearer ${session.accessToken}',
       'X-InsightFlow-Workspace-ID': workspace.id,
       'X-InsightFlow-Resource-ID': resource.id,
-    };
+    });
   }
 
   Future<Map<String, String>> _contentHeaders(

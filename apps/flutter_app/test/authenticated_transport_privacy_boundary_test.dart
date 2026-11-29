@@ -159,10 +159,43 @@ void main() {
     );
   });
 
+  test('consent binds dataset and canonical resource independently', () {
+    final consent = PrivacyConsent.request(
+      operation: PrivacyOperation.datasetContent,
+      destination: 'https://example.test/data',
+      scopeId: 'dataset-1',
+      datasetId: 'dataset-1',
+      canonicalResourceId: 'resource-1',
+      principalId: 'principal-1',
+      workspaceId: 'workspace-1',
+      revisionId: 'rev-1',
+      contentDescription: 'customer rows',
+      expiresAt: DateTime.utc(2099),
+    );
+    PrivacyConsent.grant(consent);
+    expect(PrivacyConsent.has(consent), isTrue);
+    expect(
+      PrivacyConsent.has(
+        PrivacyConsent.request(
+          operation: consent.operation,
+          destination: consent.destination,
+          scopeId: consent.scopeId,
+          datasetId: consent.datasetId,
+          canonicalResourceId: 'resource-2',
+          principalId: consent.principalId,
+          workspaceId: consent.workspaceId,
+          revisionId: consent.revisionId,
+          contentDescription: consent.contentDescription,
+          expiresAt: consent.expiresAt,
+        ),
+      ),
+      isFalse,
+    );
+  });
+
   test('final hand-off uses one authorized session snapshot', () {
-    final source = File(
-      'lib/core/auth/authenticated_http.dart',
-    ).readAsStringSync();
+    final source = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
     expect(
       source,
       contains('final workspace = await _resolveWorkspace(session);'),
@@ -220,9 +253,8 @@ void main() {
   );
 
   test('transport source has no raw, multipart, stream, or Dio bypass', () {
-    final source = File(
-      'lib/core/auth/authenticated_http.dart',
-    ).readAsStringSync();
+    final source = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
     expect(source, contains('ensureSession()'));
     expect(source, contains('_hasCurrentBearerSession'));
     expect(source, contains('getControlPlane'));
