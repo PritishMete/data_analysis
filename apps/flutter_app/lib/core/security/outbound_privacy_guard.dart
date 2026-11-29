@@ -7,6 +7,11 @@ class PrivacyConsentRequest {
     required this.operation,
     required this.destination,
     required this.scopeId,
+    required this.principalId,
+    required this.workspaceId,
+    required this.revisionId,
+    required this.contentDescription,
+    required this.expiresAt,
     this.dataDescription = '',
     this.operationDescription = '',
     this.sensitiveContent = '',
@@ -14,11 +19,22 @@ class PrivacyConsentRequest {
   final PrivacyOperation operation;
   final String destination;
   final String scopeId;
+  final String principalId;
+  final String workspaceId;
+  final String revisionId;
+  final String contentDescription;
+  final DateTime expiresAt;
   final String dataDescription;
   final String operationDescription;
   final String sensitiveContent;
   bool get isComplete =>
-      destination.trim().isNotEmpty && scopeId.trim().isNotEmpty;
+      destination.trim().isNotEmpty &&
+      scopeId.trim().isNotEmpty &&
+      principalId.trim().isNotEmpty &&
+      workspaceId.trim().isNotEmpty &&
+      revisionId.trim().isNotEmpty &&
+      contentDescription.trim().isNotEmpty;
+  bool get isUnexpired => DateTime.now().toUtc().isBefore(expiresAt.toUtc());
 }
 
 class PrivacyConsentDenied implements Exception {
@@ -32,13 +48,18 @@ class PrivacyConsent {
   PrivacyConsent._();
   static final Set<String> _granted = <String>{};
   static String _key(PrivacyConsentRequest r) =>
-      '${r.operation.name}|${r.destination}|${r.scopeId}|${r.dataDescription}|${r.operationDescription}|${r.sensitiveContent}';
+      '${r.operation.name}|${r.destination}|${r.scopeId}|${r.principalId}|${r.workspaceId}|${r.revisionId}|${r.contentDescription}|${r.dataDescription}|${r.operationDescription}|${r.sensitiveContent}';
   static bool has(PrivacyConsentRequest r) =>
-      r.isComplete && _granted.contains(_key(r));
+      r.isComplete && r.isUnexpired && _granted.contains(_key(r));
   static PrivacyConsentRequest request({
     required PrivacyOperation operation,
     required String destination,
     required String scopeId,
+    required String principalId,
+    required String workspaceId,
+    required String revisionId,
+    required String contentDescription,
+    required DateTime expiresAt,
     String dataDescription = '',
     String operationDescription = '',
     String sensitiveContent = '',
@@ -46,6 +67,11 @@ class PrivacyConsent {
     operation: operation,
     destination: destination,
     scopeId: scopeId,
+    principalId: principalId,
+    workspaceId: workspaceId,
+    revisionId: revisionId,
+    contentDescription: contentDescription,
+    expiresAt: expiresAt,
     dataDescription: dataDescription,
     operationDescription: operationDescription,
     sensitiveContent: sensitiveContent,
