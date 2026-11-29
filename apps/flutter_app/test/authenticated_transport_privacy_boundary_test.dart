@@ -27,7 +27,7 @@ void main() {
     );
     final resource = CanonicalResource.fromServerResponse(
       http.Response(
-        '{"dataset_id":"dataset-1","workspace_id":"workspace-1","status":"active"}',
+        '{"dataset_id":"dataset-1","workspace_id":"workspace-1","revision_id":"rev-1","content_description":"customer rows","status":"active"}',
         200,
       ),
     );
@@ -48,12 +48,47 @@ void main() {
       operation: PrivacyOperation.datasetContent,
       destination: 'https://example.test/data',
       scopeId: 'dataset-1',
+      principalId: 'principal-1',
+      workspaceId: 'workspace-1',
+      revisionId: 'rev-1',
+      contentDescription: 'customer rows',
+      expiresAt: DateTime.utc(2099),
     );
     PrivacyConsent.grant(consent);
     PrivacyConsent.revoke(consent);
     expect(
       () => OutboundPrivacyGuard.requireConsent(consent),
       throwsA(isA<PrivacyConsentDenied>()),
+    );
+  });
+
+  test('expired consent is denied even when it was explicitly granted', () {
+    final consent = PrivacyConsent.request(
+      operation: PrivacyOperation.datasetContent,
+      destination: 'https://example.test/data',
+      scopeId: 'dataset-1',
+      principalId: 'principal-1',
+      workspaceId: 'workspace-1',
+      revisionId: 'rev-1',
+      contentDescription: 'customer rows',
+      expiresAt: DateTime.utc(2020),
+    );
+    PrivacyConsent.grant(consent);
+    expect(
+      () => OutboundPrivacyGuard.requireConsent(consent),
+      throwsA(isA<PrivacyConsentDenied>()),
+    );
+  });
+
+  test('server resource requires revision and content description', () {
+    expect(
+      CanonicalResource.fromServerResponse(
+        http.Response(
+          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","status":"active"}',
+          200,
+        ),
+      ),
+      isNull,
     );
   });
 
@@ -67,12 +102,19 @@ void main() {
     final resource = CanonicalResource.fromServerJson({
       'dataset_id': 'dataset-1',
       'workspace_id': 'workspace-1',
+      'revision_id': 'rev-1',
+      'content_description': 'customer rows',
       'status': 'active',
     });
     final consent = PrivacyConsent.request(
       operation: PrivacyOperation.datasetContent,
       destination: 'https://example.test/data',
       scopeId: 'dataset-1',
+      principalId: 'principal-1',
+      workspaceId: 'workspace-1',
+      revisionId: 'rev-1',
+      contentDescription: 'customer rows',
+      expiresAt: DateTime.utc(2099),
     );
     PrivacyConsent.grant(consent);
     expect(
@@ -92,6 +134,11 @@ void main() {
       operation: PrivacyOperation.datasetContent,
       destination: 'https://example.test/data',
       scopeId: 'dataset-1',
+      principalId: 'principal-1',
+      workspaceId: 'workspace-1',
+      revisionId: 'rev-1',
+      contentDescription: 'customer rows',
+      expiresAt: DateTime.utc(2099),
     );
     PrivacyConsent.grant(request);
     expect(
@@ -123,7 +170,7 @@ void main() {
       );
       final resource = CanonicalResource.fromServerResponse(
         http.Response(
-          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","status":"active"}',
+          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","revision_id":"rev-1","content_description":"customer rows","status":"active"}',
           200,
         ),
       );
@@ -131,6 +178,11 @@ void main() {
         operation: PrivacyOperation.datasetContent,
         destination: 'https://example.test/data',
         scopeId: 'dataset-1',
+        principalId: 'principal-1',
+        workspaceId: 'workspace-1',
+        revisionId: 'rev-1',
+        contentDescription: 'customer rows',
+        expiresAt: DateTime.utc(2099),
       );
       PrivacyConsent.grant(request);
       expect(
@@ -169,7 +221,7 @@ void main() {
       );
       final resource = CanonicalResource.fromServerResponse(
         http.Response(
-          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","status":"active"}',
+          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","revision_id":"rev-1","content_description":"customer rows","status":"active"}',
           200,
         ),
       )!;
@@ -177,6 +229,11 @@ void main() {
         operation: PrivacyOperation.datasetContent,
         destination: 'https://example.test/data',
         scopeId: resource.id,
+        principalId: 'principal-1',
+        workspaceId: 'workspace-1',
+        revisionId: 'rev-1',
+        contentDescription: 'customer rows',
+        expiresAt: DateTime.utc(2099),
       );
       PrivacyConsent.grant(consent);
       expect(
