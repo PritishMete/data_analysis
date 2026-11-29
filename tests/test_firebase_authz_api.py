@@ -169,6 +169,33 @@ def test_unverified_token_is_rejected_before_protected_api(monkeypatch):
     assert response.json()["detail"] == "Email verification required."
 
 
+def test_valid_unverified_supabase_token_is_forbidden_not_unauthorized(monkeypatch):
+    monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+    calls = []
+
+    def verify(token, require_email_verified=True):
+        calls.append(require_email_verified)
+        return {"uid": "alice", "email_verified": False}
+
+    monkeypatch.setattr(auth_middleware, "verify_supabase_access_token", verify)
+    from main import app
+
+    response = TestClient(app).get(
+        "/transform/history/test",
+        headers={
+            "Authorization": "Bearer valid",
+            "X-InsightFlow-Workspace-ID": "workspace",
+            "X-InsightFlow-Resource-ID": "sheet",
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Email verification required."
+    assert calls == [False]
+
+
 def test_authz_me_reports_pending_unregistered_user(monkeypatch):
     from firebase_authz import routes
     monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
