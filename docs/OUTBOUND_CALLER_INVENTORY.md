@@ -29,12 +29,12 @@ tests, generated files, and local-only files without protected hand-offs:
 13. `lib/core/services/powerbi_detail_analysis_service.dart` — protected multipart; blocked
 14. `lib/core/services/system_diagnostics_service.dart` — injected diagnostics; exception
 15. `lib/features/auth/account_management_screen.dart` — control plane; blocked
-16. `lib/features/auth/authorization_management_screen.dart` — authz/control plane; blocked
+16. `lib/features/auth/authorization_management_screen.dart` — authz/control plane; GET migrated, mutations blocked
 17. `lib/features/auth/company_registration_screen.dart` — control plane; blocked
 18. `lib/features/auth/employee_invitation_password_setup_screen.dart` — control plane; blocked
 19. `lib/features/auth/employee_profile_onboarding_screen.dart` — control plane; blocked
 20. `lib/features/auth/managed_dataset_access_workspace.dart` — protected JSON/multipart/stream; blocked
-21. `lib/features/auth/management_shell.dart` — control plane; blocked
+21. `lib/features/auth/management_shell.dart` — control plane; mixed GET/POST, blocked
 22. `lib/features/auth/organization_onboarding_screen.dart` — control plane; blocked
 23. `lib/features/dashboard/data_screen.dart` — protected orchestration; blocked
 
@@ -48,7 +48,7 @@ tests, generated files, and local-only files without protected hand-offs:
 | Managed datasets | `managed_dataset_access_workspace.dart` | Highest-risk JSON, multipart, and streamed upload paths; migration blocked pending exact boundary API. |
 | Power BI | `powerbi_detail_analysis_service.dart` | Multipart callers retained; formats and endpoints preserved. |
 | Excel interop/auth | `excel_interop_web.dart`, `data_screen.dart`, `authenticated_http.dart` authz helpers | Excel-local operations stay local; boundary-owned auth helpers unchanged. |
-| Auth / registration | registration, onboarding, invitation, authorization, account, and management screens | Direct auth/control-plane paths retained; no error suppression added. |
+| Auth / registration | registration, onboarding, invitation, authorization, account, and management screens | Authorization management GET migrated to `getControlPlane`; POST/PUT/DELETE/multipart auth actions remain direct because the documented transport has no corresponding operation. No error suppression added. |
 | Local-only services | local LLM, categorization, pipeline, and metadata lookup helpers | No protected workbook hand-off; no migration required. |
 | Dio upload helper | `file_upload_handler_fixed.dart` | One legacy Dio helper remains explicitly tracked. |
 
@@ -68,6 +68,23 @@ guessed API: protected content callers need a server-derived resource plus
 consent, while the present boundary has no multipart/streaming method and no
 POST control-plane method. Caller-derived IDs remain explicitly rejected by
 the zero-handoff test.
+
+## v5 result
+
+- Migrated: 1 protected control-plane caller (authorization management GET).
+- Remaining: 22 maintained caller files; 39 of the historical 40 direct
+  `package:http` matches remain outside the transport boundary, plus the one
+  tracked Dio helper. These are content calls, unsupported verbs/multipart
+  uploads, local/public exceptions, or boundary-owned helpers.
+- Exceptions: heartbeat/public health, local categorization/location/metadata,
+  and Excel-local interop paths remain outside the protected content boundary.
+- Bypasses: 0 new bypasses. Existing direct protected calls are explicitly
+  documented exceptions pending a multipart/PUT/DELETE/control-plane API;
+  caller-derived workspace/resource values were not promoted to transport
+  authority.
+
+Focused verification: `flutter test test/privacy_caller_migration_test.dart
+test/authenticated_transport_privacy_boundary_test.dart` — 5/5 passed.
 
 Files intentionally not edited: `lib/core/auth/authenticated_http.dart`,
 `lib/core/security/outbound_privacy_guard.dart`, backend routes/origins,

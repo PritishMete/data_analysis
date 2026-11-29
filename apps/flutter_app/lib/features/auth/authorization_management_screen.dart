@@ -66,13 +66,11 @@ class _AuthorizationManagementScreenState
       _error = null;
     });
     try {
-      final headers = await supabaseAuthHeaders();
-      if (insightFlowWorkspaceId.isNotEmpty) {
-        headers['X-InsightFlow-Workspace-ID'] = insightFlowWorkspaceId;
-      }
-      final response = await http.get(
+      // Management metadata is control-plane data. Resolve the workspace from
+      // the server-authoritative membership response instead of trusting the
+      // caller's cached workspace header.
+      final response = await AuthenticatedHttpTransport().getControlPlane(
         Uri.parse('$insightFlowBackendBaseUrl/v1/authz/management'),
-        headers: headers,
       );
       if (response.statusCode != 200) {
         final decoded = jsonDecode(response.body);
