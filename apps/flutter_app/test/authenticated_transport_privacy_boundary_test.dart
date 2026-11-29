@@ -159,6 +159,28 @@ void main() {
     );
   });
 
+  test('final hand-off uses one authorized session snapshot', () {
+    final source = File(
+      'lib/core/auth/authenticated_http.dart',
+    ).readAsStringSync();
+    expect(
+      source,
+      contains('final workspace = await _resolveWorkspace(session);'),
+    );
+    expect(
+      source,
+      contains("'Authorization': 'Bearer \${session.accessToken}'"),
+    );
+    expect(
+      source,
+      isNot(
+        contains(
+          "'Authorization': 'Bearer \${(await _session()).accessToken}'",
+        ),
+      ),
+    );
+  });
+
   test(
     'local-only content denial happens before session or client hand-off',
     () async {

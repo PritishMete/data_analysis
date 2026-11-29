@@ -6,4 +6,6 @@ Dataset-derived or user-content requests use `getJson`, `postJson`, `requestJson
 
 Use `getControlPlane` or `sendControlPlane` for legitimate authenticated control-plane calls that do not carry dataset-derived content. The backend remains authoritative for bearer validity, membership, ownership, grants, and revocation; client headers are hints, never authorization. `attachSupabaseAuth` and `supabaseAuthHeaders` apply the same current-session and expiry checks, so stale in-memory tokens cannot be attached. The transport does not expose a protected-header accessor or raw client.
 
+At the final protected hand-off, the transport snapshots one validated session and uses that same principal and bearer token for workspace resolution, consent comparison, and request headers. A refresh or session change cannot silently mix authorization from one principal with transport credentials from another; unavailable, stale, expired, revoked, malformed, or mismatched context fails closed before the client receives the request.
+
 Agent G must not migrate callers in this change. For a content request, first obtain the resource from a successful authenticated server response, construct consent for that exact destination and resource scope, and pass both to the transport. Never pass caller-supplied IDs as proof of authorization.
