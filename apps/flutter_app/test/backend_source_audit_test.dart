@@ -47,8 +47,10 @@ void main() {
     final upload = File('lib/core/services/file_upload_handler_fixed.dart').readAsStringSync();
     expect(auth, contains("'Authorization': 'Bearer "));
     expect(auth, contains('/v1/authz/'));
-    expect(upload, contains('FormData()'));
-    expect(upload, contains('MultipartFile.fromFile'));
+    expect(upload, contains('AuthenticatedHttpTransport'));
+    expect(upload, contains('http.MultipartFile'));
+    expect(upload, contains('required CanonicalResource resource'));
+    expect(upload, contains('required PrivacyConsentRequest consent'));
     expect(upload, contains('/upload'));
   });
 
