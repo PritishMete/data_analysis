@@ -534,6 +534,22 @@ def _seed_authorization_data() -> str:
     conn.autocommit = True
     try:
         with conn.cursor() as cursor:
+            fixture_principals = (
+                OWNER_PRINCIPAL,
+                BRANCH_HEAD_PRINCIPAL,
+                EMPLOYEE_PRINCIPAL,
+                OUTSIDER_PRINCIPAL,
+                SUSPENDED_PRINCIPAL,
+                REVOKED_PRINCIPAL,
+            )
+            # Remove memberships by fixture identity before deleting the named
+            # organizations. A prior acceptance run can leave a fixed fixture
+            # principal attached to another local organization; deleting only
+            # ORG_A/ORG_B then lets _workspace() observe an ambiguous fallback.
+            cursor.execute(
+                "DELETE FROM organization_members WHERE principal_id = ANY(%s)",
+                (list(fixture_principals),),
+            )
             for organization_id in (ORG_A, ORG_B):
                 cursor.execute(
                     """
@@ -559,14 +575,7 @@ def _seed_authorization_data() -> str:
                     "DELETE FROM organizations WHERE organization_id=%s",
                     (organization_id,),
                 )
-            for principal_id in (
-                OWNER_PRINCIPAL,
-                BRANCH_HEAD_PRINCIPAL,
-                EMPLOYEE_PRINCIPAL,
-                OUTSIDER_PRINCIPAL,
-                SUSPENDED_PRINCIPAL,
-                REVOKED_PRINCIPAL,
-            ):
+            for principal_id in fixture_principals:
                 cursor.execute(
                     "DELETE FROM identity_bindings WHERE principal_id=%s",
                     (principal_id,),
@@ -733,6 +742,20 @@ def _seed_authorization_data() -> str:
                     LOCATION_B,
                 ),
             )
+            cursor.execute(
+                """
+                SELECT count(*)
+                FROM organization_members
+                WHERE principal_id=%s AND status='active'
+                """,
+                (BRANCH_HEAD_PRINCIPAL,),
+            )
+            branch_head_memberships = int(cursor.fetchone()[0])
+            if branch_head_memberships != 1:
+                raise AssertionError(
+                    "acceptance fixture ownership invariant failed: "
+                    f"branch head has {branch_head_memberships} active memberships"
+                )
             cursor.execute("SELECT current_setting('server_version')")
             server_version = str(cursor.fetchone()[0])
     finally:
