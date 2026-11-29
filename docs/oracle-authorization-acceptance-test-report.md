@@ -1,7 +1,7 @@
 # Oracle authorization acceptance retest v3
 
-Date: 2026-11-29  
-Branch: `codex/oracle-authorization-acceptance-retest-v3-20261129`  
+Date: 2026-11-29
+Branch: `codex/oracle-authorization-acceptance-retest-v3-20261129`
 Base SHA: `62641340598bca75de90e254c0cac2f2a2abde7c`
 
 ## Result
