@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
@@ -27,7 +29,7 @@ void main() {
     );
     final resource = CanonicalResource.fromServerResponse(
       http.Response(
-        '{"dataset_id":"dataset-1","workspace_id":"workspace-1","status":"active"}',
+        '{"dataset_id":"dataset-1","workspace_id":"workspace-1","revision":"v1","status":"active","content_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
         200,
       ),
     );
@@ -87,6 +89,48 @@ void main() {
     expect(client.calls, 0);
   });
 
+  test('server resource preserves revision, content identity, and lifecycle status', () {
+    final resource = CanonicalResource.fromServerResponse(
+      http.Response(jsonEncode({
+        'dataset_id': 'dataset-1',
+        'workspace_id': 'workspace-1',
+        'revision': 'v2',
+        'current_version': 'v2',
+        'status': 'ready',
+        'content_sha256': 'a' * 64,
+        'schema_sha256': 'b' * 64,
+      }), 200),
+    );
+
+    expect(resource, isNotNull);
+    expect(resource!.id, 'dataset-1');
+    expect(resource.revision, 'v2');
+    expect(resource.contentSha256, 'a' * 64);
+    expect(resource.schemaSha256, 'b' * 64);
+    expect(resource.status, 'ready');
+  });
+
+  test('deleted or incomplete server resource cannot reach content transport', () {
+    expect(
+      CanonicalResource.fromServerResponse(http.Response(jsonEncode({
+        'dataset_id': 'dataset-1',
+        'workspace_id': 'workspace-1',
+        'revision': 'v2',
+        'status': 'deleted',
+        'content_sha256': 'a' * 64,
+      }), 200)),
+      isNull,
+    );
+    expect(
+      CanonicalResource.fromServerResponse(http.Response(jsonEncode({
+        'dataset_id': 'dataset-1',
+        'workspace_id': 'workspace-1',
+        'status': 'ready',
+      }), 200)),
+      isNull,
+    );
+  });
+
   test('operation, destination, and scope must match at final hand-off', () {
     final request = PrivacyConsent.request(
       operation: PrivacyOperation.datasetContent,
@@ -123,7 +167,7 @@ void main() {
       );
       final resource = CanonicalResource.fromServerResponse(
         http.Response(
-          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","status":"active"}',
+          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","revision":"v1","status":"active","content_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
           200,
         ),
       );
@@ -169,7 +213,7 @@ void main() {
       );
       final resource = CanonicalResource.fromServerResponse(
         http.Response(
-          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","status":"active"}',
+          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","revision":"v1","status":"active","content_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
           200,
         ),
       )!;

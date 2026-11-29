@@ -665,9 +665,21 @@ class AuthenticatedWorkspace {
 }
 
 class CanonicalResource {
-  const CanonicalResource._(this.id, this.workspaceId, this._serverDerived);
+  const CanonicalResource._(
+    this.id,
+    this.workspaceId,
+    this.revision,
+    this.contentSha256,
+    this.schemaSha256,
+    this.status,
+    this._serverDerived,
+  );
   final String id;
   final String workspaceId;
+  final String? revision;
+  final String? contentSha256;
+  final String? schemaSha256;
+  final String status;
   final bool _serverDerived;
 
   static CanonicalResource? fromServerJson(Object? value) =>
@@ -698,9 +710,27 @@ class CanonicalResource {
     final accessMode = value['access_mode']?.toString().trim().toLowerCase();
     if (status == null && accessMode != 'working_copy') return null;
     if (status != null &&
-        !const {'active', 'ready', 'published'}.contains(status))
+        !const {'active', 'ready', 'published'}.contains(status)) {
       return null;
-    return CanonicalResource._(ids.single, workspace, serverDerived);
+    }
+    final revision = _canonicalTransportId(
+      value['revision'] ?? value['current_version'],
+    );
+    final contentSha256 = _canonicalSha256(value['content_sha256']);
+    final schemaSha256 = _canonicalSha256(value['schema_sha256']);
+    if (serverDerived &&
+        (status == null || revision == null || contentSha256 == null)) {
+      return null;
+    }
+    return CanonicalResource._(
+      ids.single,
+      workspace,
+      revision,
+      contentSha256,
+      schemaSha256,
+      status ?? accessMode!,
+      serverDerived,
+    );
   }
 }
 
@@ -709,6 +739,12 @@ String? _canonicalTransportId(Object? value) {
   if (value is! String) return null;
   final normalized = value.trim();
   return _transportIdPattern.hasMatch(normalized) ? normalized : null;
+}
+
+String? _canonicalSha256(Object? value) {
+  if (value is! String) return null;
+  final normalized = value.trim().toLowerCase();
+  return RegExp(r'^[0-9a-f]{64}$').hasMatch(normalized) ? normalized : null;
 }
 
 /// Final authenticated hand-off. Content requests must carry the exact,
