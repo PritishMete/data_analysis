@@ -665,9 +665,17 @@ class AuthenticatedWorkspace {
 }
 
 class CanonicalResource {
-  const CanonicalResource._(this.id, this.workspaceId, this._serverDerived);
+  const CanonicalResource._(
+    this.id,
+    this.workspaceId,
+    this.revisionId,
+    this.contentDescription,
+    this._serverDerived,
+  );
   final String id;
   final String workspaceId;
+  final String revisionId;
+  final String contentDescription;
   final bool _serverDerived;
 
   static CanonicalResource? fromServerJson(Object? value) =>
@@ -693,14 +701,29 @@ class CanonicalResource {
       }
     }
     final workspace = _canonicalTransportId(value['workspace_id']);
-    if (ids.length != 1 || workspace == null) return null;
+    final revision = _canonicalTransportId(
+      value['revision_id'] ?? value['version_id'],
+    );
+    final description = value['content_description']?.toString().trim();
+    if (ids.length != 1 ||
+        workspace == null ||
+        revision == null ||
+        description == null ||
+        description.isEmpty)
+      return null;
     final status = value['status']?.toString().trim().toLowerCase();
     final accessMode = value['access_mode']?.toString().trim().toLowerCase();
     if (status == null && accessMode != 'working_copy') return null;
     if (status != null &&
         !const {'active', 'ready', 'published'}.contains(status))
       return null;
-    return CanonicalResource._(ids.single, workspace, serverDerived);
+    return CanonicalResource._(
+      ids.single,
+      workspace,
+      revision,
+      description,
+      serverDerived,
+    );
   }
 }
 
@@ -922,6 +945,7 @@ class AuthenticatedHttpTransport {
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.consentRequired,
       );
+    final session = await _session();
     final workspace = await resolveWorkspace();
     if (resource.workspaceId != workspace.id)
       throw const AuthenticatedTransportException(
@@ -930,7 +954,11 @@ class AuthenticatedHttpTransport {
     if (destination == null ||
         consent.operation != PrivacyOperation.datasetContent ||
         consent.destination != destination.toString() ||
-        consent.scopeId != resource.id)
+        consent.scopeId != resource.id ||
+        consent.principalId != session.user.id ||
+        consent.workspaceId != workspace.id ||
+        consent.revisionId != resource.revisionId ||
+        consent.contentDescription != resource.contentDescription)
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.consentRequired,
       );
