@@ -47,16 +47,18 @@ enum DataSourceMode { excel, uploadedFile, excelLive }
 PrivacyConsentRequest buildDataScreenConsentRequest({
   required PrivacyOperation operation,
   required String destination,
+  required String scopeId,
   required String dataDescription,
   required String operationDescription,
+  required String sensitiveContent,
 }) {
   return PrivacyConsent.request(
     operation: operation,
     destination: destination,
-    explanation:
-        'Data: $dataDescription\n'
-        'Operation: $operationDescription\n'
-        'Destination: $destination',
+    scopeId: scopeId,
+    dataDescription: dataDescription,
+    operationDescription: operationDescription,
+    sensitiveContent: sensitiveContent,
   );
 }
 
@@ -380,8 +382,21 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   FileUploadResult? uploadedFile;
   bool isUploadingFile = false;
   bool canUploadDataset = false;
+  int _privacyScopeRevision = 0;
 
   String? get currentFileName => uploadedFile?.fileName;
+
+  String get _privacyScopeId {
+    if (isManagedDatasetSession) {
+      return 'managed:${widget.managedDatasetId ?? ''}:'
+          '${widget.managedVersionId ?? ''}:${widget.managedWorkingCopyId ?? ''}';
+    }
+    if (dataSourceMode == DataSourceMode.uploadedFile) {
+      return 'uploaded:$_privacyScopeRevision:${uploadedFile?.fileName ?? 'unknown'}';
+    }
+    return 'workbook:$_privacyScopeRevision:'
+        '${useActiveSelection ? 'active-selection' : (selectedSourceSheet ?? activeSheetName)}';
+  }
 
   Uint8List? get currentFileBytes {
     final rows = uploadedFile?.rows;
@@ -500,7 +515,11 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     {"id": "PIPELINES", "label": "PIPELINES", "icon": Icons.tune},
     {"id": "NEURAL_CHAT", "label": "AI CHAT", "icon": Icons.code},
     {"id": "AI_ANALYTICS", "label": "AI ANALYTICS", "icon": Icons.auto_awesome},
-    {"id": "ANALYTICS_REFERENCE", "label": "ANALYTICS GUIDE", "icon": Icons.menu_book_outlined},
+    {
+      "id": "ANALYTICS_REFERENCE",
+      "label": "ANALYTICS GUIDE",
+      "icon": Icons.menu_book_outlined,
+    },
     {"id": "OVERVIEW", "label": "OVERVIEW", "icon": Icons.layers},
     {"id": "PREVIEW", "label": "PREVIEW", "icon": Icons.grid_view},
     {"id": "STATS", "label": "STATS", "icon": Icons.analytics},
@@ -589,11 +608,16 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     try {
       final user = InsightFlowSupabaseAuthService.currentSupabaseUser;
       if (user == null) return;
-      final resolution = await resolveInsightFlowOnboardingStateFromBackend(user.id);
+      final resolution = await resolveInsightFlowOnboardingStateFromBackend(
+        user.id,
+      );
       if (!mounted) return;
-      final roles = resolution.roleIds.map((role) => role.toLowerCase()).toSet();
+      final roles = resolution.roleIds
+          .map((role) => role.toLowerCase())
+          .toSet();
       setState(() {
-        canUploadDataset = roles.contains('organization_owner') ||
+        canUploadDataset =
+            roles.contains('organization_owner') ||
             roles.contains('branch_head');
       });
     } catch (_) {
@@ -797,18 +821,15 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         (hasCity && (hasRegion || hasCountry));
     if (!schemaLikely) return;
     if (secureLocalOnly) return;
-    final allowed = await _allowRemoteOperation(
-      operation: PrivacyOperation.remoteFileUpload,
+    final consent = await _allowRemoteOperation(
+      operation: PrivacyOperation.locationEnrichment,
       destination: _locationEnrichmentUrl,
       dataDescription: 'the current worksheet rows and column names',
       operationDescription:
           'detect and propose missing location values remotely',
     );
-    if (!allowed) return;
-    _requireRemoteConsent(
-      operation: PrivacyOperation.remoteFileUpload,
-      destination: _locationEnrichmentUrl,
-    );
+    if (consent == null) return;
+    _requireRemoteConsent(consent);
 
     final signature = headers.join('|') + '::' + rows.length.toString();
     if (_locationDatasetSignature == signature && _locationPromptShown) return;
@@ -826,6 +847,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       final result = await detectMissingLocations(
         columns: headers,
         rows: records,
+        consent: consent,
       );
       if (!mounted ||
           result['success'] != true ||
@@ -926,6 +948,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       final result = await pickAndParseFile();
       if (result == null) return;
       setState(() {
+        _privacyScopeRevision++;
         uploadedFile = result;
         dataSourceMode = DataSourceMode.uploadedFile;
         analysisData = null;
@@ -948,6 +971,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
   void clearUploadedFile() {
     setState(() {
+      _privacyScopeRevision++;
       uploadedFile = null;
       dataSourceMode = DataSourceMode.excel;
       analysisData = null;
@@ -1282,7 +1306,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   static final String _agenticCommandUrl = "$_backendBaseUrl/agentic_command";
   static final String _agenticFilterPlanUrl =
       "$_backendBaseUrl/agentic_filter_plan";
-  static final String _currencyRatesUrl = "$_backendBaseUrl/currency/rates";
   static final String _legacyCommandUrl = "$_backendBaseUrl/parse_command";
   static final String _agenticSheetNameUrl =
       "$_backendBaseUrl/agentic_sheet_name";
@@ -1299,20 +1322,67 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       "$_backendBaseUrl/analysis_business_context";
   static const Duration _sentimentRequestTimeout = Duration(minutes: 4);
 
-  Future<bool> _ensureRemoteConsent({
+  String _sensitiveContentFor(PrivacyOperation operation) {
+    switch (operation) {
+      case PrivacyOperation.remoteFileUpload:
+        return 'raw workbook/file bytes, worksheet rows, filenames, schemas, '
+            'selected values, and derived dataset content as described above';
+      case PrivacyOperation.powerBiDetailAnalysis:
+        return 'selected file bytes, filenames, schemas, filter values, and '
+            'derived analytical content';
+      case PrivacyOperation.datasetCleaning:
+        return 'raw workbook/file bytes, rows, schemas, cleaning instructions, '
+            'and derived cleaned data';
+      case PrivacyOperation.chatPlanning:
+        return 'the query, schema/sheet names, selected values, filters, and '
+            'derived analytical context described above';
+      case PrivacyOperation.conversationState:
+        return 'selected entities, filters, queries, schemas, and derived '
+            'conversation/report context';
+      case PrivacyOperation.locationEnrichment:
+        return 'worksheet rows, location fields, filenames, and derived '
+            'location suggestions';
+      case PrivacyOperation.currencyRates:
+        return 'currency codes only; no workbook rows or amounts';
+      case PrivacyOperation.commandFeedback:
+        return 'the user command and correction metadata, which may contain '
+            'typed values or schema names';
+      case PrivacyOperation.telemetry:
+        return 'allowlisted diagnostics only; no workbook data, tokens, or '
+            'response bodies';
+    }
+  }
+
+  PrivacyConsentRequest _remoteConsentRequest({
+    required PrivacyOperation operation,
+    required String destination,
+    required String dataDescription,
+    required String operationDescription,
+  }) {
+    return buildDataScreenConsentRequest(
+      operation: operation,
+      destination: destination,
+      scopeId: _privacyScopeId,
+      dataDescription: dataDescription,
+      operationDescription: operationDescription,
+      sensitiveContent: _sensitiveContentFor(operation),
+    );
+  }
+
+  Future<PrivacyConsentRequest?> _ensureRemoteConsent({
     required PrivacyOperation operation,
     required String destination,
     required String dataDescription,
     required String operationDescription,
   }) async {
-    final request = buildDataScreenConsentRequest(
+    final request = _remoteConsentRequest(
       operation: operation,
       destination: destination,
       dataDescription: dataDescription,
       operationDescription: operationDescription,
     );
-    if (PrivacyConsent.has(operation, destination)) return true;
-    if (!mounted) return false;
+    if (PrivacyConsent.has(request)) return request;
+    if (!mounted) return null;
 
     final allowed = await GlassDialog.show<bool>(
       context: context,
@@ -1334,31 +1404,45 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         ),
       ],
     );
-    if (allowed != true) return false;
+    if (allowed != true) return null;
     PrivacyConsent.grant(request);
-    return true;
+    return request;
   }
 
-  Future<bool> _allowRemoteOperation({
+  Future<PrivacyConsentRequest?> _allowRemoteOperation({
     required PrivacyOperation operation,
     required String destination,
     required String dataDescription,
     required String operationDescription,
   }) async {
-    final allowed = await _ensureRemoteConsent(
+    final request = await _ensureRemoteConsent(
       operation: operation,
       destination: destination,
       dataDescription: dataDescription,
       operationDescription: operationDescription,
     );
-    if (!allowed) return false;
+    if (request == null) return null;
     try {
-      _requireRemoteConsent(operation: operation, destination: destination);
-      return true;
+      _requireRemoteConsent(request);
+      return request;
     } on PrivacyConsentDenied {
-      return false;
+      return null;
     }
   }
+
+  /// Shared consent entry point for child screens that own a remote service
+  /// call but use this screen's dataset-scope identity and privacy controls.
+  Future<PrivacyConsentRequest?> requestRemoteConsent({
+    required PrivacyOperation operation,
+    required String destination,
+    required String dataDescription,
+    required String operationDescription,
+  }) => _allowRemoteOperation(
+    operation: operation,
+    destination: destination,
+    dataDescription: dataDescription,
+    operationDescription: operationDescription,
+  );
 
   bool _canUseSecureLocalAgenticCommand(String userText) {
     final lower = userText.toLowerCase();
@@ -1397,7 +1481,15 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         availableSheets: availableSheets,
       );
     }
-    final allowed = await _allowRemoteOperation(
+    if (secureLocalOnly) {
+      return {
+        'action': 'unknown',
+        'confidence': 0.0,
+        'privacy_denied': true,
+        'message': 'Remote command planning is disabled in secure local mode.',
+      };
+    }
+    final consent = await _allowRemoteOperation(
       operation: PrivacyOperation.chatPlanning,
       destination: _agenticCommandUrl,
       dataDescription:
@@ -1406,7 +1498,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       operationDescription:
           'ask the remote action planner to classify the requested operation',
     );
-    if (!allowed) {
+    if (consent == null) {
       return {
         'action': 'unknown',
         'confidence': 0.0,
@@ -1414,22 +1506,21 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         'message': _remoteConsentBlockedMessage(_agenticCommandUrl),
       };
     }
-    _requireRemoteConsent(
-      operation: PrivacyOperation.chatPlanning,
-      destination: _agenticCommandUrl,
-    );
+    _requireRemoteConsent(consent);
     return parseAgenticCommand(
       userText: userText,
       availableColumns: detectedHeaders,
       availableSheets: availableSheets,
+      consent: consent,
     );
   }
 
   Future<Map<String, dynamic>> _executeNaturalCommandForScreen({
     required String userText,
   }) async {
+    PrivacyConsentRequest? requestConsent;
     if (!secureLocalOnly) {
-      final allowed = await _allowRemoteOperation(
+      final consent = await _allowRemoteOperation(
         operation: PrivacyOperation.chatPlanning,
         destination: _legacyCommandUrl,
         dataDescription:
@@ -1438,22 +1529,21 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         operationDescription:
             'ask the remote legacy command planner for an operation',
       );
-      if (!allowed) {
+      if (consent == null) {
         return {
           'success': false,
           'privacy_denied': true,
           'message': _remoteConsentBlockedMessage(_legacyCommandUrl),
         };
       }
-      _requireRemoteConsent(
-        operation: PrivacyOperation.chatPlanning,
-        destination: _legacyCommandUrl,
-      );
+      _requireRemoteConsent(consent);
+      requestConsent = consent;
     }
     return executeNaturalCommand(
       userText: userText,
       availableColumns: detectedHeaders,
       availableSheets: availableSheets,
+      consent: requestConsent,
     );
   }
 
@@ -1462,8 +1552,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     required String operation,
     Map<String, dynamic>? context,
   }) async {
+    PrivacyConsentRequest? requestConsent;
     if (!secureLocalOnly) {
-      final allowed = await _allowRemoteOperation(
+      final consent = await _allowRemoteOperation(
         operation: PrivacyOperation.chatPlanning,
         destination: _agenticSheetNameUrl,
         dataDescription:
@@ -1472,24 +1563,20 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         operationDescription:
             'derive a destination worksheet name with the remote planner',
       );
-      if (!allowed) return null;
-      _requireRemoteConsent(
-        operation: PrivacyOperation.chatPlanning,
-        destination: _agenticSheetNameUrl,
-      );
+      if (consent == null) return null;
+      _requireRemoteConsent(consent);
+      requestConsent = consent;
     }
     return suggestAgenticSheetName(
       query: query,
       operation: operation,
       context: context,
+      consent: requestConsent,
     );
   }
 
-  void _requireRemoteConsent({
-    required PrivacyOperation operation,
-    required String destination,
-  }) {
-    OutboundPrivacyGuard.requireConsent(operation, destination: destination);
+  void _requireRemoteConsent(PrivacyConsentRequest request) {
+    OutboundPrivacyGuard.requireConsent(request);
   }
 
   String _remoteConsentBlockedMessage(String destination) =>
@@ -1816,25 +1903,24 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
     final privacyContext = await _buildFilterPlannerPrivacyContext(text);
     Map<String, dynamic>? plan;
-    final plannerAllowed =
-        privacyContext != null &&
-        await _allowRemoteOperation(
-          operation: PrivacyOperation.chatPlanning,
-          destination: _agenticFilterPlanUrl,
-          dataDescription:
-              'the filter question with detected values replaced by '
-              'placeholders and worksheet column names',
-          operationDescription:
-              'plan predicates for a filter that will execute locally',
-        );
-    if (plannerAllowed) {
-      _requireRemoteConsent(
+    PrivacyConsentRequest? plannerConsent;
+    if (privacyContext != null && !secureLocalOnly) {
+      plannerConsent = await _allowRemoteOperation(
         operation: PrivacyOperation.chatPlanning,
         destination: _agenticFilterPlanUrl,
+        dataDescription:
+            'the filter question with detected values replaced by '
+            'placeholders and worksheet column names',
+        operationDescription:
+            'plan predicates for a filter that will execute locally',
       );
+    }
+    if (plannerConsent != null) {
+      _requireRemoteConsent(plannerConsent);
       final response = await parseAgenticFilterPlan(
-        userText: privacyContext.sanitizedQuery,
+        userText: privacyContext!.sanitizedQuery,
         availableColumns: detectedHeaders,
+        consent: plannerConsent,
       );
       if (response['success'] == true && response['plan'] is Map) {
         plan = Map<String, dynamic>.from(response['plan'] as Map);
@@ -2525,58 +2611,27 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         }
         rows.add(row);
       }
-    // The local categorizer may call the backend only for exchange rates when
-    // an explicit currency conversion is requested. Gate that delegated
-    // metadata-only lookup here; workbook rows remain in the local service.
-    final requestedTargetCurrency = config['targetCurrency']?.toString().trim();
-    final explicitInrRequest = RegExp(
-      r'\b(?:inr|indian\s+rupees?|rupees?)\b|₹',
-      caseSensitive: false,
-    ).hasMatch(userText);
-    if (secureLocalOnly &&
-        ((requestedTargetCurrency?.isNotEmpty ?? false) ||
-            explicitInrRequest)) {
-      final allowed = await _allowRemoteOperation(
-        operation: PrivacyOperation.chatPlanning,
-        destination: _currencyRatesUrl,
-        dataDescription:
-            'currency codes derived from the selected worksheet columns; no row values',
-        operationDescription:
-            'fetch exchange rates used by the local currency conversion',
-      );
-      if (!allowed) {
-        return {
-          "success": false,
-          "error": _remoteConsentBlockedMessage(_currencyRatesUrl),
-        };
-      }
-      _requireRemoteConsent(
-        operation: PrivacyOperation.chatPlanning,
-        destination: _currencyRatesUrl,
-      );
-    }
+      PrivacyConsentRequest? categorizeConsent;
       if (!secureLocalOnly) {
-        final allowed = await _allowRemoteOperation(
+        categorizeConsent = await _allowRemoteOperation(
           operation: PrivacyOperation.remoteFileUpload,
           destination: _agenticCategorizeUrl,
           dataDescription: 'the current worksheet rows and column names',
           operationDescription: 'categorize the dataset with the remote agent',
         );
-        if (!allowed) {
+        if (categorizeConsent == null) {
           return {
             "success": false,
             "error": _remoteConsentBlockedMessage(_agenticCategorizeUrl),
           };
         }
-        _requireRemoteConsent(
-          operation: PrivacyOperation.remoteFileUpload,
-          destination: _agenticCategorizeUrl,
-        );
+        _requireRemoteConsent(categorizeConsent!);
       }
       final response = await executeAgenticCategorization(
         userText: userText,
         rows: rows,
         categorize: config,
+        consent: categorizeConsent,
       );
       if (response["success"] == true &&
           response["local"] == true &&
@@ -2596,6 +2651,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               uploadedFile?.fileName.replaceFirst(RegExp(r'\.[^.]+$'), '') ??
               'dataset';
           setState(() {
+            _privacyScopeRevision++;
             uploadedFile = FileUploadResult(
               rows: localMatrix,
               fileName: '${originalName}_categorized.csv',
@@ -3814,7 +3870,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         };
       } else {
         final destination = isSentimentQuery ? _sentimentUrl : _smartQueryUrl;
-        final allowed = await _allowRemoteOperation(
+        final consent = await _allowRemoteOperation(
           operation: PrivacyOperation.remoteFileUpload,
           destination: destination,
           dataDescription: managedRemoteSession
@@ -3828,13 +3884,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               ? 'analyze sentiment remotely'
               : 'answer the data question with the remote query service',
         );
-        if (!allowed) {
+        if (consent == null) {
           throw StateError(_remoteConsentBlockedMessage(destination));
         }
-        _requireRemoteConsent(
-          operation: PrivacyOperation.remoteFileUpload,
-          destination: destination,
-        );
         final uri = Uri.parse(destination);
         final fields = <String, String>{};
         if (isSentimentQuery) {
@@ -3866,17 +3918,15 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           final request = http.Request('POST', uri);
           request.headers.addAll(await supabaseAuthHeaders());
           if (insightFlowWorkspaceId.isNotEmpty) {
-            request.headers['X-InsightFlow-Workspace-ID'] = insightFlowWorkspaceId;
+            request.headers['X-InsightFlow-Workspace-ID'] =
+                insightFlowWorkspaceId;
           }
           request.headers['X-InsightFlow-Resource-ID'] =
               (workingCopyId != null && workingCopyId.isNotEmpty)
-                  ? workingCopyId
-                  : widget.managedDatasetId!.trim();
+              ? workingCopyId
+              : widget.managedDatasetId!.trim();
           request.bodyFields = fields;
-          _requireRemoteConsent(
-            operation: PrivacyOperation.remoteFileUpload,
-            destination: destination,
-          );
+          _requireRemoteConsent(consent);
           final streamedResponse = await request.send().timeout(
             isSentimentQuery
                 ? _sentimentRequestTimeout
@@ -3891,7 +3941,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           final request = http.MultipartRequest('POST', uri);
           request.headers.addAll(await supabaseAuthHeaders());
           if (insightFlowWorkspaceId.isNotEmpty) {
-            request.headers['X-InsightFlow-Workspace-ID'] = insightFlowWorkspaceId;
+            request.headers['X-InsightFlow-Workspace-ID'] =
+                insightFlowWorkspaceId;
           }
           request.fields.addAll(fields);
           request.files.add(
@@ -3901,10 +3952,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               filename: 'data_source.csv',
             ),
           );
-          _requireRemoteConsent(
-            operation: PrivacyOperation.remoteFileUpload,
-            destination: destination,
-          );
+          _requireRemoteConsent(consent);
           final streamedResponse = await request.send().timeout(
             isSentimentQuery
                 ? _sentimentRequestTimeout
@@ -4525,24 +4573,21 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         : "auto";
 
     if (rawStrategy == "backtrack") {
+      PrivacyConsentRequest? backtrackConsent;
       if (!secureLocalOnly) {
-        final allowed = await _allowRemoteOperation(
+        backtrackConsent = await _allowRemoteOperation(
           operation: PrivacyOperation.remoteFileUpload,
           destination: _dynamicBacktrackUrl,
           dataDescription: 'the current worksheet rows and formula columns',
           operationDescription:
               'infer and fill missing values with the remote cleaner',
         );
-        if (!allowed) {
+        if (backtrackConsent == null) {
           return {
             "success": false,
             "error": _remoteConsentBlockedMessage(_dynamicBacktrackUrl),
           };
         }
-        _requireRemoteConsent(
-          operation: PrivacyOperation.remoteFileUpload,
-          destination: _dynamicBacktrackUrl,
-        );
       }
       final options = {
         "sheetName": (!useActiveSelection && selectedSourceSheet != null)
@@ -4555,7 +4600,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             ? config["sourceFormulaColumn"].toString().trim()
             : null,
       };
-      return await backtrackFillMissing(json.encode(options));
+      return await backtrackFillMissing(
+        json.encode(options),
+        consent: backtrackConsent,
+      );
     }
 
     // command_agent.py's single-action fill_missing uses "auto" for
@@ -5182,13 +5230,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           "error": "Remote cleaning is disabled in secure local mode.",
         };
       }
-      final allowed = await _allowRemoteOperation(
+      final consent = await _allowRemoteOperation(
         operation: PrivacyOperation.datasetCleaning,
         destination: _cleanDataUrl,
         dataDescription: 'the current worksheet rows and cleaning steps',
         operationDescription: 'run the requested cleaning pipeline remotely',
       );
-      if (!allowed) {
+      if (consent == null) {
         return {
           "success": false,
           "error": _remoteConsentBlockedMessage(_cleanDataUrl),
@@ -5248,10 +5296,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         ),
       );
 
-      _requireRemoteConsent(
-        operation: PrivacyOperation.datasetCleaning,
-        destination: _cleanDataUrl,
-      );
+      _requireRemoteConsent(consent);
       final streamedResponse = await request.send().timeout(
         const Duration(seconds: 60),
       );
@@ -5833,6 +5878,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       );
       setState(() => pipelineProcessing = false);
       if (localResult.success) {
+        _privacyScopeRevision++;
         final originalName = uploadedFile!.fileName.replaceFirst(
           RegExp(r'\.[^.]+$'),
           '',
@@ -6183,7 +6229,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       ).replace(queryParameters: query);
     }
     final destination = uri.toString();
-    final allowed = await _allowRemoteOperation(
+    final consent = await _allowRemoteOperation(
       operation: PrivacyOperation.remoteFileUpload,
       destination: destination,
       dataDescription:
@@ -6191,16 +6237,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           'preview, which stays in the authorized remote workspace',
       operationDescription: 'load the managed dataset profile remotely',
     );
-    if (!allowed) {
+    if (consent == null) {
       throw StateError(_remoteConsentBlockedMessage(destination));
     }
-    _requireRemoteConsent(
-      operation: PrivacyOperation.remoteFileUpload,
-      destination: destination,
-    );
-    final response = await http.get(uri, headers: headers).timeout(
-      const Duration(seconds: 30),
-    );
+    _requireRemoteConsent(consent);
+    final response = await http
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 30));
     final decoded = decodeBackendResponse(
       response.body,
       statusCode: response.statusCode,
@@ -6225,20 +6268,22 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                   .toList()
             : <Map<String, dynamic>>[];
         final cleanHeaders = schema.isNotEmpty
-            ? schema.map((item) => item['column_name']?.toString() ?? '').toList()
+            ? schema
+                  .map((item) => item['column_name']?.toString() ?? '')
+                  .toList()
             : (decoded['column_names'] is List
-                ? (decoded['column_names'] as List)
-                    .map((item) => item?.toString() ?? '')
-                    .toList()
-                : <String>[]);
+                  ? (decoded['column_names'] as List)
+                        .map((item) => item?.toString() ?? '')
+                        .toList()
+                  : <String>[]);
         if (cleanHeaders.isEmpty || (decoded['row_count'] ?? 0) <= 0) {
           throw "Managed dataset is not READY or contains no data.";
         }
         final preview = decoded['preview'] is List
             ? (decoded['preview'] as List)
-                .whereType<List>()
-                .map((row) => List<dynamic>.from(row))
-                .toList()
+                  .whereType<List>()
+                  .map((row) => List<dynamic>.from(row))
+                  .toList()
             : <List<dynamic>>[];
         final missing = decoded['missing_values'] is Map
             ? Map<String, dynamic>.from(decoded['missing_values'] as Map)
@@ -6268,13 +6313,12 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             },
             "missing_values": missing,
             "unique_values": unique,
-            "distribution": {
-              "unique_values": unique,
-            },
+            "distribution": {"unique_values": unique},
             "preview": _rowsToMapRows(preview, cleanHeaders),
             "sample": _rowsToMapRows(preview, cleanHeaders),
             "describe": <Map<String, dynamic>>[],
-            "info": decoded['info']?.toString() ??
+            "info":
+                decoded['info']?.toString() ??
                 'Managed dataset profile loaded from Supabase PostgreSQL.',
             "duplicates": {"count": 0, "status": "not_profiled"},
           };
@@ -6388,13 +6432,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       final String csvData = rows
           .map((row) => row.map(escapeCsvValue).join(','))
           .join('\n');
-      final allowed = await _allowRemoteOperation(
+      final consent = await _allowRemoteOperation(
         operation: PrivacyOperation.remoteFileUpload,
         destination: _analysisUrl,
         dataDescription: 'the current worksheet or selected file rows',
         operationDescription: 'scan the dataset with the remote analyzer',
       );
-      if (!allowed) {
+      if (consent == null) {
         throw StateError(_remoteConsentBlockedMessage(_analysisUrl));
       }
       final request = http.MultipartRequest('POST', Uri.parse(_analysisUrl));
@@ -6406,10 +6450,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           filename: 'data_source.csv',
         ),
       );
-      _requireRemoteConsent(
-        operation: PrivacyOperation.remoteFileUpload,
-        destination: _analysisUrl,
-      );
+      _requireRemoteConsent(consent);
       final streamedResponse = await request.send();
       final body = await streamedResponse.stream.bytesToString();
       final Map<String, dynamic> decoded = decodeBackendResponse(
@@ -6558,13 +6599,13 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       final String csvData = rows
           .map((row) => row.map(escapeCsvValue).join(','))
           .join('\n');
-      final allowed = await _allowRemoteOperation(
+      final consent = await _allowRemoteOperation(
         operation: PrivacyOperation.remoteFileUpload,
         destination: _reportUrl,
         dataDescription: 'the current worksheet or selected file rows',
         operationDescription: 'generate an AI report with the remote analyzer',
       );
-      if (!allowed) {
+      if (consent == null) {
         throw StateError(_remoteConsentBlockedMessage(_reportUrl));
       }
       final request = http.MultipartRequest('POST', Uri.parse(_reportUrl));
@@ -6576,10 +6617,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           filename: 'data_source.csv',
         ),
       );
-      _requireRemoteConsent(
-        operation: PrivacyOperation.remoteFileUpload,
-        destination: _reportUrl,
-      );
+      _requireRemoteConsent(consent);
       final streamedResponse = await request.send().timeout(
         const Duration(seconds: 90),
       );
@@ -6680,7 +6718,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         );
         return;
       }
-      final allowed = await _allowRemoteOperation(
+      final consent = await _allowRemoteOperation(
         operation: PrivacyOperation.chatPlanning,
         destination: _businessContextUrl,
         dataDescription:
@@ -6689,7 +6727,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         operationDescription:
             'retrieve business-context suggestions from the remote planner',
       );
-      if (!allowed) {
+      if (consent == null) {
         setState(
           () => businessContextError = _remoteConsentBlockedMessage(
             _businessContextUrl,
@@ -6701,10 +6739,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         for (final t in suggestedAnalysisTypes)
           (t['id'] ?? '').toString(): (t['title'] ?? t['id'] ?? '').toString(),
       };
-      _requireRemoteConsent(
-        operation: PrivacyOperation.chatPlanning,
-        destination: _businessContextUrl,
-      );
+      _requireRemoteConsent(consent);
       final response = await http
           .post(
             Uri.parse(_businessContextUrl),
@@ -6793,14 +6828,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         return;
       }
       final csvData = await _buildCurrentCsvPayload();
-      final allowed = await _allowRemoteOperation(
+      final consent = await _allowRemoteOperation(
         operation: PrivacyOperation.remoteFileUpload,
         destination: _focusedReportUrl,
         dataDescription: 'the current worksheet or selected file rows',
         operationDescription:
             'generate the selected focused report sections remotely',
       );
-      if (!allowed) {
+      if (consent == null) {
         throw StateError(_remoteConsentBlockedMessage(_focusedReportUrl));
       }
       final selectedTypes = reportAnalysisOptions
@@ -6821,10 +6856,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           filename: 'data_source.csv',
         ),
       );
-      _requireRemoteConsent(
-        operation: PrivacyOperation.remoteFileUpload,
-        destination: _focusedReportUrl,
-      );
+      _requireRemoteConsent(consent);
       final streamedResponse = await request.send().timeout(
         const Duration(seconds: 90),
       );
@@ -6880,18 +6912,30 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.lock_outline, color: Color(0xFFFFB65E), size: 34),
+                const Icon(
+                  Icons.lock_outline,
+                  color: Color(0xFFFFB65E),
+                  size: 34,
+                ),
                 const SizedBox(height: 12),
                 const Text(
                   'AI Analytics access is not authorized',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 const Text(
                   'The backend has not granted the analysis.run capability for this account. Return to your Management Cell workspace or contact your administrator.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFFB6D3EC), fontSize: 12, height: 1.45),
+                  style: TextStyle(
+                    color: Color(0xFFB6D3EC),
+                    fontSize: 12,
+                    height: 1.45,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextButton(
@@ -6945,9 +6989,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             Positioned(
               top: 12,
               right: 18,
-              child: SafeArea(
-                child: InsightFlowFloatingBrand(),
-              ),
+              child: SafeArea(child: InsightFlowFloatingBrand()),
             ),
 
             Positioned(
@@ -6971,7 +7013,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             // anchors to a corner and can't do a full-width bar, so this is
             // a plain Positioned row instead — same fixed-at-bottom result,
             // just not routed through the FAB slot.
-            if (selectedView != 'NEURAL_CHAT' && selectedView != 'AI_ANALYTICS' && selectedView != 'ANALYTICS_REFERENCE')
+            if (selectedView != 'NEURAL_CHAT' &&
+                selectedView != 'AI_ANALYTICS' &&
+                selectedView != 'ANALYTICS_REFERENCE')
               Positioned(
                 left: 20,
                 right: 20,
@@ -7005,60 +7049,58 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   Widget _buildGlassAppBar() {
     return GlassContainer(
       useOwnLayer: true,
-      quality: isRunningInsideOffice ? GlassQuality.minimal : GlassQuality.standard,
+      quality: isRunningInsideOffice
+          ? GlassQuality.minimal
+          : GlassQuality.standard,
       settings: TechColors.panelGlass,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       shape: const LiquidRoundedSuperellipse(borderRadius: 0),
       child: Row(
-          children: [
-            const Icon(
-              Icons.terminal,
-              color: TechColors.borderActive,
+        children: [
+          const Icon(Icons.terminal, color: TechColors.borderActive, size: 18),
+          const SizedBox(width: 10),
+          const Text(
+            'CORE // DATA-ENGINE',
+            style: TextStyle(
+              color: TechColors.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'monospace',
+            ),
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Access management',
+            onPressed: () => openInsightFlowManagement(context),
+            icon: const Icon(
+              Icons.admin_panel_settings_outlined,
               size: 18,
+              color: TechColors.textPrimary,
             ),
-            const SizedBox(width: 10),
-            const Text(
-              'CORE // DATA-ENGINE',
-              style: TextStyle(
-                color: TechColors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                fontFamily: 'monospace',
+          ),
+          IconButton(
+            tooltip: 'Account',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const AccountManagementScreen(),
               ),
             ),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Access management',
-              onPressed: () => openInsightFlowManagement(context),
-              icon: const Icon(
-                Icons.admin_panel_settings_outlined,
-                size: 18,
-                color: TechColors.textPrimary,
-              ),
+            icon: const Icon(
+              Icons.account_circle_outlined,
+              size: 18,
+              color: TechColors.textPrimary,
             ),
-            IconButton(
-              tooltip: 'Account',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const AccountManagementScreen(),
-                ),
-              ),
-              icon: const Icon(
-                Icons.account_circle_outlined,
-                size: 18,
-                color: TechColors.textPrimary,
-              ),
+          ),
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: InsightFlowSupabaseAuthService.signOut,
+            icon: const Icon(
+              Icons.logout,
+              size: 18,
+              color: TechColors.textPrimary,
             ),
-            IconButton(
-              tooltip: 'Sign out',
-              onPressed: InsightFlowSupabaseAuthService.signOut,
-              icon: const Icon(
-                Icons.logout,
-                size: 18,
-                color: TechColors.textPrimary,
-              ),
-            ),
-          ],
+          ),
+        ],
       ),
     );
   }

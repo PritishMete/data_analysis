@@ -2,38 +2,70 @@ import 'dart:convert';
 import 'privacy_mode.dart';
 
 class OutboundPrivacyGuard {
-  static void requireConsent(
-    PrivacyOperation operation, {
-    required String destination,
-  }) {
-    if (!PrivacyConsent.has(operation, destination)) {
-      throw PrivacyConsentDenied(operation, destination: destination);
+  static void requireConsent(PrivacyConsentRequest request) {
+    if (!PrivacyConsent.has(request)) {
+      throw PrivacyConsentDenied(
+        request.operation,
+        destination: request.destination,
+        scopeId: request.scopeId,
+      );
     }
   }
 
-  static void requireFileUploadConsent({required String destination}) =>
-      requireConsent(
-        PrivacyOperation.remoteFileUpload,
-        destination: destination,
+  /// Fail closed for service APIs that accept a request from a UI layer. A
+  /// missing request is not an implicit authorization and is rejected before
+  /// a request body, multipart part, or stream is handed to a transport.
+  static void requireConsentFor({
+    required PrivacyOperation operation,
+    required String destination,
+    required PrivacyConsentRequest? request,
+  }) {
+    if (request == null) {
+      throw PrivacyConsentDenied(operation, destination: destination);
+    }
+    if (request.operation != operation || request.destination != destination) {
+      throw ArgumentError.value(
+        request,
+        'request',
+        'Consent must match the operation and exact destination.',
       );
+    }
+    requireConsent(request);
+  }
 
-  static void requirePowerBiConsent({required String destination}) =>
-      requireConsent(
-        PrivacyOperation.powerBiDetailAnalysis,
-        destination: destination,
+  static void requireFileUploadConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.remoteFileUpload);
+  }
+
+  static void requirePowerBiConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.powerBiDetailAnalysis);
+  }
+
+  static void requireDatasetCleaningConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.datasetCleaning);
+  }
+
+  static void requireChatPlanningConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.chatPlanning);
+  }
+
+  static void requireTelemetryConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.telemetry);
+  }
+
+  static void _requireOperation(
+    PrivacyConsentRequest request,
+    PrivacyOperation expected,
+  ) {
+    if (request.operation != expected) {
+      throw ArgumentError.value(
+        request.operation,
+        'request.operation',
+        'Expected ${expected.name} consent.',
       );
-
-  static void requireDatasetCleaningConsent({required String destination}) =>
-      requireConsent(
-        PrivacyOperation.datasetCleaning,
-        destination: destination,
-      );
-
-  static void requireChatPlanningConsent({required String destination}) =>
-      requireConsent(PrivacyOperation.chatPlanning, destination: destination);
-
-  static void requireTelemetryConsent({required String destination}) =>
-      requireConsent(PrivacyOperation.telemetry, destination: destination);
+    }
+    requireConsent(request);
+  }
 
   static const Set<String> forbiddenKeys = {
     'rows',

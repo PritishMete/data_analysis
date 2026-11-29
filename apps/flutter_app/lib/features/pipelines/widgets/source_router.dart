@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/backend_origin.dart';
 
 import '../../../core/services/powerbi_detail_analysis_service.dart';
+import '../../../core/security/privacy_mode.dart';
 import '../../dashboard/data_screen.dart';
 import 'shared/glass_picker_sheet.dart';
 
@@ -21,7 +22,8 @@ class SourceRouter extends StatelessWidget {
   const SourceRouter({super.key, required this.state});
 
   _SourceTab get _currentTab {
-    if (state.showDetailAnalysis && state.canUploadDataset) return _SourceTab.detailAnalysis;
+    if (state.showDetailAnalysis && state.canUploadDataset)
+      return _SourceTab.detailAnalysis;
     if (state.dataSourceMode == DataSourceMode.uploadedFile) {
       return _SourceTab.uploadedFile;
     }
@@ -309,7 +311,7 @@ class SourceRouter extends StatelessWidget {
         GlassButton(
           onTap: state.isDetailAnalysisLoading
               ? () {}
-              : _runPowerBiDetailAnalysis,
+              : () => _runPowerBiDetailAnalysis(context),
           enabled: !state.isDetailAnalysisLoading,
           width: double.infinity,
           height: 46,
@@ -339,8 +341,15 @@ class SourceRouter extends StatelessWidget {
     );
   }
 
-  Future<void> _runPowerBiDetailAnalysis() async {
+  Future<void> _runPowerBiDetailAnalysis(BuildContext context) async {
     if (!state.canUploadDataset) return;
+    if (secureLocalOnly) {
+      state.setState(() {
+        state.detailAnalysisError =
+            'Power BI detail analysis is disabled in secure local mode.';
+      });
+      return;
+    }
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['csv', 'tsv', 'xlsx', 'xlsm', 'xls', 'json'],
@@ -348,6 +357,44 @@ class SourceRouter extends StatelessWidget {
       withData: true,
     );
     if (picked == null || picked.files.isEmpty) return;
+
+    final destination = PowerBiDetailAnalysisService.endpoint.toString();
+    final scopeId =
+        'powerbi:${picked.files.map((file) => file.name).join('|')}';
+    final consent = buildDataScreenConsentRequest(
+      operation: PrivacyOperation.powerBiDetailAnalysis,
+      destination: destination,
+      scopeId: scopeId,
+      dataDescription:
+          'the selected Power BI file bytes and filenames for detail analysis',
+      operationDescription:
+          'profile the selected datasets and produce a detail-analysis report',
+      sensitiveContent:
+          'raw file bytes, workbook rows, schemas, identifiers, and derived '
+          'analysis results',
+    );
+    if (!PrivacyConsent.has(consent)) {
+      final allowed = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: const Text('Allow remote Power BI analysis?'),
+          content: Text(consent.explanation),
+          actions: [
+            CupertinoDialogAction(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Deny'),
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Allow destination'),
+            ),
+          ],
+        ),
+      );
+      if (allowed != true) return;
+      PrivacyConsent.grant(consent);
+    }
 
     state.setState(() {
       state.isDetailAnalysisLoading = true;
@@ -358,7 +405,10 @@ class SourceRouter extends StatelessWidget {
           .toList();
     });
     try {
-      final result = await PowerBiDetailAnalysisService().analyze(picked.files);
+      final result = await PowerBiDetailAnalysisService().analyze(
+        picked.files,
+        consent: consent,
+      );
       if (!state.mounted) return;
       state.setState(() => state.detailAnalysisResult = result);
     } catch (error) {

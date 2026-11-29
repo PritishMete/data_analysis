@@ -6,10 +6,16 @@ import 'package:http/http.dart' as http;
 import '../../detail_analysis_router.dart';
 import '../config/backend_origin.dart';
 import '../security/outbound_privacy_guard.dart';
+import '../security/privacy_mode.dart';
 
 /// Requests a privacy-safe intent plan. No file bytes, schemas, or values are
 /// included; only abstract roles derived from the selected file extensions.
 class ChatReasoningService {
+  ChatReasoningService({http.Client? client})
+    : _client = client ?? http.Client();
+
+  final http.Client _client;
+
   static Uri get endpoint =>
       Uri.parse('$insightFlowBackendOrigin/v1/chat/plan');
 
@@ -17,10 +23,9 @@ class ChatReasoningService {
     String query,
     List<PlatformFile> files, {
     DetailAnalysisRoute? previousRoute,
+    PrivacyConsentRequest? consent,
   }) async {
-    OutboundPrivacyGuard.requireChatPlanningConsent(
-      destination: endpoint.toString(),
-    );
+    if (secureLocalOnly) return null;
     final roles = <String>{};
     for (final file in files) {
       final name = file.name.toLowerCase();
@@ -39,7 +44,12 @@ class ChatReasoningService {
         context['last_dataset_role'] = previousRoute.subIntent!.split(':').last;
       }
     }
-    final response = await http
+    OutboundPrivacyGuard.requireConsentFor(
+      operation: PrivacyOperation.chatPlanning,
+      destination: endpoint.toString(),
+      request: consent,
+    );
+    final response = await _client
         .post(
           endpoint,
           headers: const {'content-type': 'application/json'},

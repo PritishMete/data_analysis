@@ -1,4 +1,6 @@
 // lib/core/interop/excel_interop_stub.dart
+import '../security/privacy_mode.dart';
+
 // Used on Android / Desktop targets where Office.js is unavailable.
 
 Future<String?> fetchExcelSelection() async => null;
@@ -17,7 +19,8 @@ Future<Map<String, dynamic>> executeLocalFilterQuery(String optionsJson) async {
   return {
     "success": false,
     "processedRows": 0,
-    "error": "Local Excel filter execution is only available via Excel Web Add-ins.",
+    "error":
+        "Local Excel filter execution is only available via Excel Web Add-ins.",
   };
 }
 
@@ -29,7 +32,10 @@ Future<Map<String, dynamic>> executePipeline(String optionsJson) async {
   };
 }
 
-Future<List<String>> detectDelimiters(String? sheetName, String columnName) async => [];
+Future<List<String>> detectDelimiters(
+  String? sheetName,
+  String columnName,
+) async => [];
 
 Future<Map<String, dynamic>> splitColumnPipeline({
   required String? sourceSheet,
@@ -49,7 +55,8 @@ Future<Map<String, dynamic>> buildWrapRowsTable(String optionsJson) async {
   return {
     "success": false,
     "processedRows": 0,
-    "error": "Table builder (WRAPROWS) is only available via Excel Web Add-ins.",
+    "error":
+        "Table builder (WRAPROWS) is only available via Excel Web Add-ins.",
   };
 }
 
@@ -72,7 +79,11 @@ Future<Map<String, dynamic>> addComputedColumn(String optionsJson) async {
     "error": "Add-column is only available via Excel Web Add-ins.",
   };
 }
-Future<Map<String, dynamic>> backtrackFillMissing(String optionsJson) async {
+
+Future<Map<String, dynamic>> backtrackFillMissing(
+  String optionsJson, {
+  PrivacyConsentRequest? consent,
+}) async {
   return {
     "success": false,
     "processedRows": 0,
@@ -82,7 +93,9 @@ Future<Map<String, dynamic>> backtrackFillMissing(String optionsJson) async {
 
 /// Writes range-binning formulas into the workbook (stub — Excel Web
 /// Add-in only).
-Future<Map<String, dynamic>> writeRangeBinningFormulas(String optionsJson) async {
+Future<Map<String, dynamic>> writeRangeBinningFormulas(
+  String optionsJson,
+) async {
   return {
     "success": false,
     "processedRows": 0,
@@ -96,14 +109,17 @@ Future<Map<String, dynamic>> writeQueryResultToSheet(String optionsJson) async {
   return {
     "success": false,
     "processedRows": 0,
-    "error": "Writing query results to a sheet is only available via Excel Web Add-ins.",
+    "error":
+        "Writing query results to a sheet is only available via Excel Web Add-ins.",
   };
 }
 
 /// Writes the Quality_Report worksheet — single implementation, used by both
 /// the automatic per-scan sync and the explicit export button (stub — Excel
 /// Web Add-in only).
-Future<Map<String, dynamic>> writeQualityReportWorksheet(String optionsJson) async {
+Future<Map<String, dynamic>> writeQualityReportWorksheet(
+  String optionsJson,
+) async {
   return {
     "success": false,
     "sheet": null,
@@ -111,13 +127,18 @@ Future<Map<String, dynamic>> writeQualityReportWorksheet(String optionsJson) asy
     "error": "Quality report export is only available via Excel Web Add-ins.",
   };
 }
-Future<Map<String, dynamic>> appendStaticColumn(String optionsJson) async => {"success": false, "error": "Excel Web interop unavailable."};
+
+Future<Map<String, dynamic>> appendStaticColumn(String optionsJson) async => {
+  "success": false,
+  "error": "Excel Web interop unavailable.",
+};
 
 /// Native chart creation is available only in the Excel Web Add-in.
 Future<Map<String, dynamic>> createNativeExcelChart(String optionsJson) async {
   return {
     "success": false,
     "processedRows": 0,
-    "error": "Native Excel chart creation is only available via Excel Web Add-ins.",
+    "error":
+        "Native Excel chart creation is only available via Excel Web Add-ins.",
   };
 }

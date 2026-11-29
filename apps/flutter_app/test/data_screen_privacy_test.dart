@@ -12,8 +12,10 @@ void main() {
     final request = buildDataScreenConsentRequest(
       operation: PrivacyOperation.remoteFileUpload,
       destination: 'https://oracle.example/analyze',
+      scopeId: 'worksheet-revision-1',
       dataDescription: 'the selected worksheet rows',
       operationDescription: 'run a remote analysis',
+      sensitiveContent: 'raw worksheet values, schemas, and derived data',
     );
 
     expect(request.explanation, contains('Data: the selected worksheet rows'));
@@ -29,8 +31,14 @@ void main() {
 
     expect(
       () => OutboundPrivacyGuard.requireConsent(
-        PrivacyOperation.remoteFileUpload,
-        destination: destination,
+        buildDataScreenConsentRequest(
+          operation: PrivacyOperation.remoteFileUpload,
+          destination: destination,
+          scopeId: 'worksheet-revision-1',
+          dataDescription: 'selected worksheet rows',
+          operationDescription: 'run a remote analysis',
+          sensitiveContent: 'raw worksheet values and schemas',
+        ),
       ),
       throwsA(isA<PrivacyConsentDenied>()),
     );
@@ -40,22 +48,24 @@ void main() {
     final request = buildDataScreenConsentRequest(
       operation: PrivacyOperation.remoteFileUpload,
       destination: 'https://oracle.example/analyze',
+      scopeId: 'worksheet-revision-1',
       dataDescription: 'selected workbook rows',
       operationDescription: 'analyze the workbook',
+      sensitiveContent: 'raw workbook values, schemas, and derived data',
     );
     PrivacyConsent.grant(request);
 
+    expect(() => OutboundPrivacyGuard.requireConsent(request), returnsNormally);
     expect(
       () => OutboundPrivacyGuard.requireConsent(
-        request.operation,
-        destination: request.destination,
-      ),
-      returnsNormally,
-    );
-    expect(
-      () => OutboundPrivacyGuard.requireConsent(
-        request.operation,
-        destination: 'https://other.example/analyze',
+        buildDataScreenConsentRequest(
+          operation: request.operation,
+          destination: 'https://other.example/analyze',
+          scopeId: request.scopeId,
+          dataDescription: request.dataDescription,
+          operationDescription: request.operationDescription,
+          sensitiveContent: request.sensitiveContent,
+        ),
       ),
       throwsA(isA<PrivacyConsentDenied>()),
     );
@@ -65,24 +75,18 @@ void main() {
     final request = buildDataScreenConsentRequest(
       operation: PrivacyOperation.datasetCleaning,
       destination: 'https://oracle.example/clean_data',
+      scopeId: 'worksheet-revision-1',
       dataDescription: 'the current worksheet rows',
       operationDescription: 'clean the dataset remotely',
+      sensitiveContent:
+          'raw worksheet values, schemas, and derived cleaned data',
     );
     PrivacyConsent.grant(request);
-    expect(
-      () => OutboundPrivacyGuard.requireConsent(
-        request.operation,
-        destination: request.destination,
-      ),
-      returnsNormally,
-    );
+    expect(() => OutboundPrivacyGuard.requireConsent(request), returnsNormally);
 
     PrivacyConsent.revoke(request);
     expect(
-      () => OutboundPrivacyGuard.requireConsent(
-        request.operation,
-        destination: request.destination,
-      ),
+      () => OutboundPrivacyGuard.requireConsent(request),
       throwsA(isA<PrivacyConsentDenied>()),
     );
   });
@@ -91,31 +95,29 @@ void main() {
     final first = buildDataScreenConsentRequest(
       operation: PrivacyOperation.remoteFileUpload,
       destination: 'https://oracle.example/analyze',
+      scopeId: 'worksheet-revision-1',
       dataDescription: 'worksheet rows',
       operationDescription: 'analyze remotely',
+      sensitiveContent: 'raw worksheet values and schemas',
     );
     final second = buildDataScreenConsentRequest(
       operation: PrivacyOperation.chatPlanning,
       destination: 'https://oracle.example/agentic_command',
+      scopeId: 'worksheet-revision-1',
       dataDescription: 'schema metadata',
       operationDescription: 'plan a command remotely',
+      sensitiveContent: 'schema names and typed query values',
     );
     PrivacyConsent.grant(first);
     PrivacyConsent.grant(second);
     PrivacyConsent.revokeAll();
 
     expect(
-      () => OutboundPrivacyGuard.requireConsent(
-        first.operation,
-        destination: first.destination,
-      ),
+      () => OutboundPrivacyGuard.requireConsent(first),
       throwsA(isA<PrivacyConsentDenied>()),
     );
     expect(
-      () => OutboundPrivacyGuard.requireConsent(
-        second.operation,
-        destination: second.destination,
-      ),
+      () => OutboundPrivacyGuard.requireConsent(second),
       throwsA(isA<PrivacyConsentDenied>()),
     );
   });
@@ -131,7 +133,6 @@ void main() {
       '_cleanDataUrl',
       '_agenticCommandUrl',
       '_agenticFilterPlanUrl',
-      '_currencyRatesUrl',
       '_legacyCommandUrl',
       '_agenticSheetNameUrl',
       '_agenticCategorizeUrl',
@@ -143,7 +144,7 @@ void main() {
       '_loadManagedDatasetProfile',
       'http.MultipartRequest',
       'http.Request',
-      'http.get',
+      '.get(uri',
       '.post(',
       'request.send()',
       '_ensureRemoteConsent',

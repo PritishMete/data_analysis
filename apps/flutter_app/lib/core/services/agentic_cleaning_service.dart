@@ -24,10 +24,9 @@ class AgenticCleaningService {
   static Future<Map<String, dynamic>> previewSteps({
     required String text,
     required List<String> availableColumns,
+    PrivacyConsentRequest? consent,
+    http.Client? client,
   }) async {
-    OutboundPrivacyGuard.requireDatasetCleaningConsent(
-      destination: '$_agenticCleaningBackendUrl/agentic_clean_preview',
-    );
     if (secureLocalOnly) {
       return {
         "steps": [],
@@ -36,9 +35,18 @@ class AgenticCleaningService {
       };
     }
     try {
-      final res = await http
+      final uri = Uri.parse(
+        "$_agenticCleaningBackendUrl/agentic_clean_preview",
+      );
+      OutboundPrivacyGuard.requireConsentFor(
+        operation: PrivacyOperation.datasetCleaning,
+        destination: uri.toString(),
+        request: consent,
+      );
+      final transport = client ?? http.Client();
+      final res = await transport
           .post(
-            Uri.parse("$_agenticCleaningBackendUrl/agentic_clean_preview"),
+            uri,
             headers: {"Content-Type": "application/json"},
             body: jsonEncode({
               "text": text,
@@ -46,6 +54,7 @@ class AgenticCleaningService {
             }),
           )
           .timeout(const Duration(seconds: 15));
+      if (client == null) transport.close();
       return jsonDecode(res.body) as Map<String, dynamic>;
     } catch (e) {
       return {
@@ -64,10 +73,9 @@ class AgenticCleaningService {
     required String fileName,
     required String query,
     String outputSheetName = "Cleaned_Data",
+    PrivacyConsentRequest? consent,
+    http.Client? client,
   }) async {
-    OutboundPrivacyGuard.requireDatasetCleaningConsent(
-      destination: '$_agenticCleaningBackendUrl/agentic_clean_data',
-    );
     if (secureLocalOnly) {
       return CleaningResult(
         success: false,
@@ -91,7 +99,14 @@ class AgenticCleaningService {
       request.fields['text'] = query;
       request.fields['output_sheet_name'] = outputSheetName;
 
-      final streamedResponse = await request.send();
+      OutboundPrivacyGuard.requireConsentFor(
+        operation: PrivacyOperation.datasetCleaning,
+        destination: request.url.toString(),
+        request: consent,
+      );
+      final transport = client ?? http.Client();
+      final streamedResponse = await transport.send(request);
+      if (client == null) transport.close();
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200) {
@@ -128,11 +143,15 @@ class AgenticCleaningService {
     required List<int> fileBytes,
     required String fileName,
     required String query,
+    PrivacyConsentRequest? consent,
+    http.Client? client,
   }) async {
     final result = await cleanWithQuery(
       fileBytes: fileBytes,
       fileName: fileName,
       query: query,
+      consent: consent,
+      client: client,
     );
 
     if (!result.success) {

@@ -11,6 +11,10 @@ enum PrivacyOperation {
   powerBiDetailAnalysis,
   datasetCleaning,
   chatPlanning,
+  conversationState,
+  locationEnrichment,
+  currencyRates,
+  commandFeedback,
   telemetry,
 }
 
@@ -18,19 +22,46 @@ class PrivacyConsentRequest {
   const PrivacyConsentRequest({
     required this.operation,
     required this.destination,
-    required this.explanation,
+    required this.scopeId,
+    required this.dataDescription,
+    required this.operationDescription,
+    required this.sensitiveContent,
   });
 
   final PrivacyOperation operation;
+
+  /// The exact URI used by the request, including query parameters.
   final String destination;
-  final String explanation;
+
+  /// A stable, non-secret identifier for the current dataset revision/scope.
+  /// Do not use raw workbook values here.
+  final String scopeId;
+  final String dataDescription;
+  final String operationDescription;
+  final String sensitiveContent;
+
+  String get explanation =>
+      'Data scope: $scopeId\n'
+      'Data: $dataDescription\n'
+      'Operation: $operationDescription\n'
+      'Destination: $destination\n'
+      'Sensitive content: $sensitiveContent';
+
+  bool get isComplete => [
+    destination,
+    scopeId,
+    dataDescription,
+    operationDescription,
+    sensitiveContent,
+  ].every((value) => value.trim().isNotEmpty);
 }
 
 class PrivacyConsentDenied implements Exception {
-  const PrivacyConsentDenied(this.operation, {this.destination});
+  const PrivacyConsentDenied(this.operation, {this.destination, this.scopeId});
 
   final PrivacyOperation operation;
   final String? destination;
+  final String? scopeId;
 
   @override
   String toString() =>
@@ -45,27 +76,58 @@ class PrivacyConsent {
 
   static final Set<String> _granted = <String>{};
 
-  static String _key(PrivacyOperation operation, String destination) =>
-      '${operation.name}|$destination';
+  static String _key(PrivacyConsentRequest request) => [
+    request.operation.name,
+    request.destination,
+    request.scopeId,
+    request.dataDescription,
+    request.operationDescription,
+    request.sensitiveContent,
+  ].join('|');
 
-  static bool has(PrivacyOperation operation, String destination) =>
-      _granted.contains(_key(operation, destination));
+  static bool has(PrivacyConsentRequest request) =>
+      request.isComplete && _granted.contains(_key(request));
 
-  static void grant(PrivacyConsentRequest request) =>
-      _granted.add(_key(request.operation, request.destination));
+  static void grant(PrivacyConsentRequest request) {
+    _validate(request);
+    _granted.add(_key(request));
+  }
 
-  static void revoke(PrivacyConsentRequest request) =>
-      _granted.remove(_key(request.operation, request.destination));
+  static void revoke(PrivacyConsentRequest request) {
+    _validate(request);
+    _granted.remove(_key(request));
+  }
 
   static PrivacyConsentRequest request({
     required PrivacyOperation operation,
     required String destination,
-    required String explanation,
-  }) => PrivacyConsentRequest(
-    operation: operation,
-    destination: destination,
-    explanation: explanation,
-  );
+    required String scopeId,
+    required String dataDescription,
+    required String operationDescription,
+    required String sensitiveContent,
+  }) {
+    final result = PrivacyConsentRequest(
+      operation: operation,
+      destination: destination,
+      scopeId: scopeId,
+      dataDescription: dataDescription,
+      operationDescription: operationDescription,
+      sensitiveContent: sensitiveContent,
+    );
+    _validate(result);
+    return result;
+  }
+
+  static void _validate(PrivacyConsentRequest request) {
+    if (!request.isComplete) {
+      throw ArgumentError.value(
+        request,
+        'request',
+        'Consent must identify the exact destination, data scope, data, '
+            'operation, and sensitive content.',
+      );
+    }
+  }
 
   static void revokeAll() => _granted.clear();
 }

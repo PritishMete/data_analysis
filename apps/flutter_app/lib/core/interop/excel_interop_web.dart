@@ -7,6 +7,7 @@ import 'dart:js_interop';
 import 'package:http/http.dart' as http;
 import '../auth/authenticated_http.dart';
 import '../config/backend_origin.dart';
+import '../security/outbound_privacy_guard.dart';
 import '../security/privacy_mode.dart';
 
 // ── JS Bindings ──────────────────────────────────────────────────────────────
@@ -27,10 +28,17 @@ external JSPromise<JSString?> _getActiveWorksheetName();
 external JSPromise<JSString?> _getSheetData(JSString sheetName);
 
 @JS('jsDetectDelimiters')
-external JSPromise<JSArray<JSString>> _jsDetectDelimiters(JSString? sheetName, JSString columnName);
+external JSPromise<JSArray<JSString>> _jsDetectDelimiters(
+  JSString? sheetName,
+  JSString columnName,
+);
 
 @JS('jsSplitColumnPipeline')
-external JSPromise<JSObject> _jsSplitColumnPipeline(JSString? sourceSheet, JSString columnName, JSString delimiter);
+external JSPromise<JSObject> _jsSplitColumnPipeline(
+  JSString? sourceSheet,
+  JSString columnName,
+  JSString delimiter,
+);
 
 @JS('jsBuildWrapRowsTable')
 external JSPromise<JSObject> _jsBuildWrapRowsTable(JSString optionsJson);
@@ -57,7 +65,9 @@ external JSPromise<JSObject> _jsAppendStaticColumn(JSString optionsJson);
 external JSPromise<JSObject> _createNativeExcelChart(JSString optionsJson);
 
 @JS('jsWriteQualityReportWorksheet')
-external JSPromise<JSObject> _jsWriteQualityReportWorksheet(JSString optionsJson);
+external JSPromise<JSObject> _jsWriteQualityReportWorksheet(
+  JSString optionsJson,
+);
 
 // ── Extension Type for Type-Safe JS Responses ──────────────────────────────
 
@@ -81,7 +91,8 @@ extension type PipelineResponse._(JSObject _) implements JSObject {
   external String? get pivotPlacement;
 }
 
-extension type QualityReportWorksheetResponse._(JSObject _) implements JSObject {
+extension type QualityReportWorksheetResponse._(JSObject _)
+    implements JSObject {
   external bool get success;
   external String? get sheet;
   external int get rowsWritten;
@@ -148,7 +159,8 @@ external JSPromise<JSString?> _establishInsightFlowSourceFromActiveWorksheet();
 
 Future<String?> establishInsightFlowSourceFromActiveWorksheet() async {
   try {
-    final result = await _establishInsightFlowSourceFromActiveWorksheet().toDart;
+    final result =
+        await _establishInsightFlowSourceFromActiveWorksheet().toDart;
     if (result == null || result.isNull || result.isUndefined) return null;
     return result.toDart;
   } catch (_) {
@@ -157,7 +169,9 @@ Future<String?> establishInsightFlowSourceFromActiveWorksheet() async {
 }
 
 @JS('setInsightFlowSourceWorksheetName')
-external JSPromise<JSBoolean> _setInsightFlowSourceWorksheetName(JSString sheetName);
+external JSPromise<JSBoolean> _setInsightFlowSourceWorksheetName(
+  JSString sheetName,
+);
 
 Future<String?> getInsightFlowSourceWorksheetName() async {
   try {
@@ -171,7 +185,9 @@ Future<String?> getInsightFlowSourceWorksheetName() async {
 
 Future<bool> setInsightFlowSourceWorksheetName(String sheetName) async {
   try {
-    return (await _setInsightFlowSourceWorksheetName(sheetName.toJS).toDart).toDart;
+    return (await _setInsightFlowSourceWorksheetName(
+      sheetName.toJS,
+    ).toDart).toDart;
   } catch (_) {
     return false;
   }
@@ -187,7 +203,6 @@ Future<String?> fetchSheetData(String sheetName) async {
     return null;
   }
 }
-
 
 /// Executes a filter-only query directly inside Office.js. This keeps the
 /// workbook data in Excel and avoids the expensive Excel -> Dart JSON -> Dart
@@ -254,9 +269,15 @@ Future<Map<String, dynamic>> executePipeline(String optionsJson) async {
 }
 
 /// Analyzes column data to suggest discovered text delimiters.
-Future<List<String>> detectDelimiters(String? sheetName, String columnName) async {
+Future<List<String>> detectDelimiters(
+  String? sheetName,
+  String columnName,
+) async {
   try {
-    final jsArr = await _jsDetectDelimiters(sheetName?.toJS, columnName.toJS).toDart;
+    final jsArr = await _jsDetectDelimiters(
+      sheetName?.toJS,
+      columnName.toJS,
+    ).toDart;
     final List<String> delimiters = [];
     for (int i = 0; i < jsArr.length; i++) {
       delimiters.add(jsArr[i].toDart);
@@ -410,10 +431,16 @@ Future<Map<String, dynamic>> addComputedColumn(String optionsJson) async {
 ///   "targetColumn": "DiscountPct"
 /// }
 /// ```
-Future<Map<String, dynamic>> backtrackFillMissing(String optionsJson) async {
+Future<Map<String, dynamic>> backtrackFillMissing(
+  String optionsJson, {
+  PrivacyConsentRequest? consent,
+}) async {
   try {
     if (secureLocalOnly) {
-      return {"success": false, "error": "Remote backtrack fill is disabled in secure local mode."};
+      return {
+        "success": false,
+        "error": "Remote backtrack fill is disabled in secure local mode.",
+      };
     }
     // 1. Parse the options. sheetName is nullable — null means "use the
     // active selection" (see _executeAgenticFillMissing in data_screen.dart),
@@ -421,12 +448,14 @@ Future<Map<String, dynamic>> backtrackFillMissing(String optionsJson) async {
     final Map<String, dynamic> options = jsonDecode(optionsJson);
     final String? sheetName = options['sheetName'] as String?;
     final String targetColumn = options['targetColumn'];
-    final String? sourceFormulaColumn = options['sourceFormulaColumn'] as String?;
+    final String? sourceFormulaColumn =
+        options['sourceFormulaColumn'] as String?;
 
     // 2. Fetch the raw data as a 2D array — from the named sheet, or from
     // the active selection when no sheet name was given.
-    final String? rawDataJson =
-    sheetName != null ? await fetchSheetData(sheetName) : await fetchExcelSelection();
+    final String? rawDataJson = sheetName != null
+        ? await fetchSheetData(sheetName)
+        : await fetchExcelSelection();
     if (rawDataJson == null) {
       return {"success": false, "error": "Failed to read sheet data."};
     }
@@ -451,9 +480,18 @@ Future<Map<String, dynamic>> backtrackFillMissing(String optionsJson) async {
 
     // 4. Send data to the actual Python backend (same host as every other
     // route in this file — see _cleanDataUrl's counterpart in data_screen.dart).
-    final Uri apiUrl = Uri.parse('$insightFlowBackendOrigin/api/clean/dynamic_backtrack');
+    final Uri apiUrl = Uri.parse(
+      '$insightFlowBackendOrigin/api/clean/dynamic_backtrack',
+    );
 
-    final requestHeaders = await authHeaders(resourceId: sheetName ?? 'active-sheet');
+    final requestHeaders = await authHeaders(
+      resourceId: sheetName ?? 'active-sheet',
+    );
+    OutboundPrivacyGuard.requireConsentFor(
+      operation: PrivacyOperation.remoteFileUpload,
+      destination: apiUrl.toString(),
+      request: consent,
+    );
     final response = await http.post(
       apiUrl,
       headers: {"Content-Type": "application/json", ...requestHeaders},
@@ -473,7 +511,8 @@ Future<Map<String, dynamic>> backtrackFillMissing(String optionsJson) async {
       }
 
       // 5. Extract column keys from the returned records for the write function
-      final List<String> outColumns = (cleanedData.first as Map<String, dynamic>).keys.toList();
+      final List<String> outColumns =
+          (cleanedData.first as Map<String, dynamic>).keys.toList();
 
       // 6. Write the cleanedData back to Excel using the generic write interop
       // When sheetName was null (active-selection mode), there's no sheet
@@ -482,7 +521,7 @@ Future<Map<String, dynamic>> backtrackFillMissing(String optionsJson) async {
       final writeOptions = jsonEncode({
         "targetSheetName": sheetName ?? "Backtrack_Result",
         "columns": outColumns,
-        "rows": cleanedData
+        "rows": cleanedData,
       });
 
       final writeResult = await writeQueryResultToSheet(writeOptions);
@@ -494,7 +533,10 @@ Future<Map<String, dynamic>> backtrackFillMissing(String optionsJson) async {
       };
     } else {
       final errorBody = jsonDecode(response.body);
-      return {"success": false, "error": errorBody['detail'] ?? "Backend API Error"};
+      return {
+        "success": false,
+        "error": errorBody['detail'] ?? "Backend API Error",
+      };
     }
   } catch (e) {
     return {"success": false, "error": e.toString()};
@@ -533,7 +575,7 @@ Future<Map<String, dynamic>> writeQueryResultToSheet(String optionsJson) async {
 }
 
 /// Creates or replaces an editable native Excel chart on an existing result worksheet.
-Future<Map<String,dynamic>> createNativeExcelChart(String optionsJson) async {
+Future<Map<String, dynamic>> createNativeExcelChart(String optionsJson) async {
   try {
     final obj = await _createNativeExcelChart(optionsJson.toJS).toDart;
     final response = PipelineResponse._(obj);
@@ -606,7 +648,9 @@ Future<Map<String, dynamic>> appendStaticColumn(String optionsJson) async {
   }
 }
 
-Future<Map<String, dynamic>> writeRangeBinningFormulas(String optionsJson) async {
+Future<Map<String, dynamic>> writeRangeBinningFormulas(
+  String optionsJson,
+) async {
   try {
     final jsObj = await _jsWriteRangeBinningFormulas(optionsJson.toJS).toDart;
     if (jsObj == null || jsObj.isNull || jsObj.isUndefined) {
@@ -659,7 +703,9 @@ Future<Map<String, dynamic>> writeRangeBinningFormulas(String optionsJson) async
 /// `activate` defaults to true; pass false to leave the user's current
 /// sheet/selection undisturbed (used by the background sync).
 /// See DataScreenState._buildQualityReportPayload() for how this is built.
-Future<Map<String, dynamic>> writeQualityReportWorksheet(String optionsJson) async {
+Future<Map<String, dynamic>> writeQualityReportWorksheet(
+  String optionsJson,
+) async {
   try {
     final jsObj = await _jsWriteQualityReportWorksheet(optionsJson.toJS).toDart;
     if (jsObj == null || jsObj.isNull || jsObj.isUndefined) {

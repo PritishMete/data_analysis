@@ -110,10 +110,9 @@ class DataCleaningService {
     required List<int> fileBytes,
     required String fileName,
     CleaningConfig? config,
+    PrivacyConsentRequest? consent,
+    http.Client? client,
   }) async {
-    OutboundPrivacyGuard.requireDatasetCleaningConsent(
-      destination: '$_backendUrl/clean_data',
-    );
     if (secureLocalOnly) {
       return CleaningResult(
         success: false,
@@ -142,7 +141,14 @@ class DataCleaningService {
         (config ?? CleaningConfig()).toJson(),
       );
 
-      final streamedResponse = await request.send();
+      OutboundPrivacyGuard.requireConsentFor(
+        operation: PrivacyOperation.datasetCleaning,
+        destination: request.url.toString(),
+        request: consent,
+      );
+      final transport = client ?? http.Client();
+      final streamedResponse = await transport.send(request);
+      if (client == null) transport.close();
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200) {
@@ -205,12 +211,16 @@ class DataCleaningService {
     required List<int> fileBytes,
     required String fileName,
     CleaningConfig? config,
+    PrivacyConsentRequest? consent,
+    http.Client? client,
   }) async {
     // Step 1: Clean data
     final cleaningResult = await cleanData(
       fileBytes: fileBytes,
       fileName: fileName,
       config: config,
+      consent: consent,
+      client: client,
     );
 
     if (!cleaningResult.success) {

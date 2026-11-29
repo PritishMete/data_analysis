@@ -14,13 +14,18 @@ final String backendUrl = insightFlowBackendOrigin;
 const int chunkSizeBytes = 1024 * 1024; // 1MB chunks for streaming
 
 class FileUploadHandler {
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(seconds: 60),
-      sendTimeout: const Duration(seconds: 60),
-    ),
-  );
+  FileUploadHandler({Dio? dio})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 30),
+              receiveTimeout: const Duration(seconds: 60),
+              sendTimeout: const Duration(seconds: 60),
+            ),
+          );
+
+  final Dio _dio;
 
   /// Upload a file via streaming to avoid OutOfMemory errors
   ///
@@ -30,8 +35,8 @@ class FileUploadHandler {
   Future<Map<String, dynamic>> uploadLargeFile(
     String filePath, {
     required Function(int, int) onProgress,
+    PrivacyConsentRequest? consent,
   }) async {
-    OutboundPrivacyGuard.requireFileUploadConsent(destination: backendUrl);
     if (secureLocalOnly) {
       return {
         "success": false,
@@ -64,8 +69,14 @@ class FileUploadHandler {
       );
 
       // Upload with progress callback
+      final destination = '$backendUrl/upload';
+      OutboundPrivacyGuard.requireConsentFor(
+        operation: PrivacyOperation.remoteFileUpload,
+        destination: destination,
+        request: consent,
+      );
       final response = await _dio.post(
-        '$backendUrl/upload',
+        destination,
         data: formData,
         onSendProgress: (int sent, int total) {
           onProgress(sent, total);
