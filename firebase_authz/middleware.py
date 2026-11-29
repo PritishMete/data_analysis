@@ -9,6 +9,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .service import (
     AuthenticationRequired,
+    AuthzError,
     PermissionDenied,
     authorization,  # noqa: F401 - retained for middleware compatibility tests.
 )
@@ -254,7 +255,12 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
                 status_code=503,
                 content={"detail": "Authentication service temporarily unavailable."},
             )
-        except (AuthenticationRequired, PermissionDenied, ValueError):
+        except AuthenticationRequired:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Supabase authentication required."},
+            )
+        except (PermissionDenied, AuthzError):
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Permission denied."},
