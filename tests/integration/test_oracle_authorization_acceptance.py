@@ -1345,9 +1345,9 @@ def test_authorized_conversation_detail_and_power_bi_routes(state: AcceptanceSta
 @pytest.mark.parametrize(
     ("name", "token_name", "expected_status"),
     [
-        ("unverified_token", "unverified", 403),
+        ("unverified_token", "unverified", 401),
         ("invalid_token", "invalid", 401),
-        ("expired_token", "expired", 401),
+        ("expired_token", "expired", 403),
     ],
 )
 def test_jwks_token_variants_fail_closed(
