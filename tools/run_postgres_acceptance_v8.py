@@ -57,7 +57,19 @@ def _run(
     *,
     env: dict[str, str] | None = None,
     timeout: int | None = None,
+    output_path: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
+    if output_path is not None:
+        with output_path.open("w", encoding="utf-8", newline="") as output:
+            return subprocess.run(
+                command,
+                cwd=ROOT,
+                env=env,
+                text=True,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                timeout=timeout,
+            )
     return subprocess.run(
         command,
         cwd=ROOT,
@@ -214,6 +226,8 @@ def main() -> int:
     started_at = _utc_now()
     data_dir = Path(tempfile.gettempdir()) / f"insightflow-authz-postgres-16-v11-{run_id}"
     env_file = Path(tempfile.gettempdir()) / f"insightflow-authz-v11-{run_id}.env"
+    setup_log = Path(tempfile.gettempdir()) / f"insightflow-authz-v11-{run_id}.setup.log"
+    teardown_log = Path(tempfile.gettempdir()) / f"insightflow-authz-v11-{run_id}.teardown.log"
     setup_command = [
         "powershell",
         "-NoProfile",
@@ -272,7 +286,7 @@ def main() -> int:
     runner_exception = ""
     teardown_result: subprocess.CompletedProcess[str] | None = None
     try:
-        setup_result = _run(setup_command)
+        setup_result = _run(setup_command, timeout=60, output_path=setup_log)
         if setup_result.returncode == 0:
             values = _read_env_file(env_file)
             child_env = os.environ.copy()
@@ -312,7 +326,7 @@ def main() -> int:
         runner_exception = f"{type(exc).__name__}: {exc}"
     finally:
         try:
-            teardown_result = _run(teardown_command)
+            teardown_result = _run(teardown_command, timeout=60, output_path=teardown_log)
         except Exception as exc:  # pragma: no cover - environment-specific runner failure
             runner_exception = runner_exception or f"teardown {type(exc).__name__}: {exc}"
         env_file.unlink(missing_ok=True)
@@ -387,16 +401,26 @@ def main() -> int:
             "observations": payload.get("observations", {}),
             "matrix": matrix,
             "logs": {
-                "setup_stdout": _redact_log(_decode(setup_result.stdout if setup_result else "")),
-                "setup_stderr": _redact_log(_decode(setup_result.stderr if setup_result else "")),
+                "setup_stdout": _redact_log(
+                    setup_log.read_text(encoding="utf-8", errors="replace")
+                    if setup_log.exists()
+                    else ""
+                ),
+                "setup_stderr": "",
                 "pytest_stdout": _redact_log(pytest_stdout),
                 "pytest_stderr": _redact_log(pytest_stderr),
-                "teardown_stdout": _redact_log(_decode(teardown_result.stdout if teardown_result else "")),
-                "teardown_stderr": _redact_log(_decode(teardown_result.stderr if teardown_result else "")),
+                "teardown_stdout": _redact_log(
+                    teardown_log.read_text(encoding="utf-8", errors="replace")
+                    if teardown_log.exists()
+                    else ""
+                ),
+                "teardown_stderr": "",
             },
         }
     )
     _write_json(RUN_HISTORY, history)
+    setup_log.unlink(missing_ok=True)
+    teardown_log.unlink(missing_ok=True)
 
     observations = payload.get("observations", {})
     passed = sum(1 for item in observations.values() if item.get("passed"))
