@@ -649,6 +649,7 @@ enum AuthenticatedTransportFailure {
   resourceUnverified,
   workspaceMismatch,
   consentRequired,
+  requestMismatch,
 }
 
 class AuthenticatedTransportException implements Exception {
@@ -781,12 +782,6 @@ class AuthenticatedHttpTransport {
     }
   }
 
-  Future<Map<String, String>> headers(
-    Uri destination, {
-    CanonicalResource? resource,
-    PrivacyConsentRequest? consent,
-  }) => _contentHeaders(destination, resource: resource, consent: consent);
-
   Future<http.Response> getJson(
     Uri uri, {
     CanonicalResource? resource,
@@ -805,6 +800,67 @@ class AuthenticatedHttpTransport {
   Future<http.Response> getControlPlane(Uri uri) async => _client
       .get(uri, headers: await _controlHeaders())
       .timeout(_requestTimeout);
+
+  /// Builds and sends a protected request only after all boundary checks.
+  Future<http.StreamedResponse> sendProtected(
+    Uri uri, {
+    required String method,
+    required Future<http.BaseRequest> Function(Map<String, String> headers)
+    build,
+    CanonicalResource? resource,
+    PrivacyConsentRequest? consent,
+  }) async {
+    final headers = await _contentHeaders(
+      uri,
+      resource: resource,
+      consent: consent,
+    );
+    final request = await build(Map<String, String>.unmodifiable(headers));
+    if (request.url != uri ||
+        request.method.toUpperCase() != method.toUpperCase()) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.requestMismatch,
+      );
+    }
+    request.headers.addAll(headers);
+    return _client.send(request).timeout(_requestTimeout);
+  }
+
+  Future<http.Response> requestJson(
+    Uri uri, {
+    required String method,
+    Object? body,
+    CanonicalResource? resource,
+    PrivacyConsentRequest? consent,
+  }) async {
+    final streamed = await sendProtected(
+      uri,
+      method: method,
+      resource: resource,
+      consent: consent,
+      build: (headers) async => http.Request(method, uri)
+        ..headers.addAll(headers)
+        ..headers['Content-Type'] = 'application/json'
+        ..body = jsonEncode(body ?? const {}),
+    );
+    return http.Response.fromStream(streamed);
+  }
+
+  Future<http.StreamedResponse> sendControlPlane(
+    Uri uri, {
+    required Future<http.BaseRequest> Function(Map<String, String> headers)
+    build,
+  }) async {
+    final headers = await _controlHeaders();
+    final request = await build(Map<String, String>.unmodifiable(headers));
+    if (request.url != uri) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.requestMismatch,
+      );
+    }
+    request.headers.addAll(headers);
+    return _client.send(request).timeout(_requestTimeout);
+  }
 
   Future<Map<String, String>> _controlHeaders() async {
     final session = await _session();
