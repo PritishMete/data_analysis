@@ -1038,7 +1038,7 @@ class AuthenticatedHttpTransport {
     if (session.tokenType.trim().toLowerCase() != 'bearer') return false;
     if (session.user.id.trim().isEmpty) return false;
     final expiresAt = session.expiresAt;
-    return expiresAt == null ||
+    return expiresAt != null &&
         expiresAt > DateTime.now().millisecondsSinceEpoch ~/ 1000 + 30;
   }
 }

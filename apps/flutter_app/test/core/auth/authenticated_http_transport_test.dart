@@ -34,7 +34,10 @@ class _RecordingClient extends http.BaseClient {
   }
 }
 
-Session? _session({String accessToken = 'access-token'}) => Session.fromJson({
+const _testAccessToken =
+    'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJleHAiOjQxMDI0NDQ4MDB9.signature';
+
+Session? _session({String accessToken = _testAccessToken}) => Session.fromJson({
   'access_token': accessToken,
   'refresh_token': 'refresh-token',
   'token_type': 'bearer',
@@ -141,6 +144,27 @@ void main() {
       client: client,
       sessionProvider: () async =>
           _session(accessToken: _jwtWithExpiry(DateTime.now().millisecondsSinceEpoch ~/ 1000 - 60)),
+      workspaceHintProvider: () => null,
+    );
+
+    await expectLater(
+      transport.getJson(
+        Uri.parse('https://example.test/v1/protected'),
+        resource: _resource('workspace-1'),
+      ),
+      throwsA(isA<AuthenticatedTransportException>()),
+    );
+
+    expect(client.requests, isEmpty);
+  });
+
+  test('session without a parseable expiry prevents every network request', () async {
+    final client = _RecordingClient((request, body) {
+      throw StateError('unexpected network request');
+    });
+    final transport = AuthenticatedHttpTransport(
+      client: client,
+      sessionProvider: () async => _session(accessToken: 'opaque-token'),
       workspaceHintProvider: () => null,
     );
 
@@ -322,7 +346,7 @@ void main() {
       expect(client.requests[1].request.url.path, '/v1/authz/me');
       expect(
         _header(protectedRequest.request, 'Authorization'),
-        'Bearer access-token',
+        'Bearer $_testAccessToken',
       );
       expect(
         _header(protectedRequest.request, 'X-InsightFlow-Workspace-ID'),
@@ -399,7 +423,10 @@ void main() {
       final protectedRequest = client.requests.last.request;
       expect(response.statusCode, 200);
       expect(protectedRequest.method, 'GET');
-      expect(_header(protectedRequest, 'Authorization'), 'Bearer access-token');
+      expect(
+        _header(protectedRequest, 'Authorization'),
+        'Bearer $_testAccessToken',
+      );
       expect(
         _header(protectedRequest, 'X-InsightFlow-Workspace-ID'),
         'workspace-1',
@@ -442,14 +469,14 @@ void main() {
 
       final protectedRequest = client.requests.last;
       expect(dioHeaders, {
-        'Authorization': 'Bearer access-token',
+        'Authorization': 'Bearer $_testAccessToken',
         'X-InsightFlow-Workspace-ID': 'workspace-1',
         'X-InsightFlow-Resource-ID': 'resource-1',
       });
       expect(protectedRequest.request, isA<http.MultipartRequest>());
       expect(
         _header(protectedRequest.request, 'Authorization'),
-        'Bearer access-token',
+        'Bearer $_testAccessToken',
       );
       expect(
         _header(protectedRequest.request, 'X-InsightFlow-Workspace-ID'),
@@ -614,7 +641,7 @@ void main() {
     expect(client.requests, hasLength(2));
     expect(
       _header(client.requests.last.request, 'Authorization'),
-      'Bearer access-token',
+      'Bearer $_testAccessToken',
     );
   });
 }
