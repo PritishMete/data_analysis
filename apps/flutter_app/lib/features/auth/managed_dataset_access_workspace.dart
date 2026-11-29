@@ -894,38 +894,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if (file.size > 100 * 1024 * 1024) {
         throw StateError('This CSV exceeds the 100 MB managed-dataset upload limit.');
       }
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse(
-          insightFlowBackendBaseUrl +
-              '/v1/managed-datasets/' +
-              Uri.encodeComponent(datasetId) +
-              '/proposals',
-        ),
-      );
-      request.headers.addAll(await _headers());
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          'file',
-          file.bytes!,
-          filename: file.name,
-        ),
-      );
-      final response = await request.send().timeout(const Duration(minutes: 5));
-      final body = await response.stream.bytesToString();
-      dynamic decoded;
-      try {
-        decoded = jsonDecode(body);
-      } catch (_) {}
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw StateError(
-          decoded is Map && decoded['detail'] != null
-              ? decoded['detail'].toString()
-              : 'Proposal submission was rejected.',
-        );
-      }
-      _snack('Dataset proposal submitted for Branch Head review.');
-      await _loadProposals();
+      throw StateError('Proposal upload is blocked: canonical resource lifecycle and exact consent hand-off are unavailable.');
     } catch (e) {
       _snack(e);
     }
@@ -1053,6 +1022,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   Future<void> _download() async {
     final id = selected?['dataset_id']?.toString();
     if (id == null) return;
+    _snack('Download is blocked until the server returns a canonical resource and exact consent context.');
+    return;
+    /*
     try {
       final v = profile?['version_id']?.toString();
       var path = '/v1/managed-datasets/' + id + '/download';
@@ -1089,6 +1061,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if (!filename.toLowerCase().endsWith('.csv')) filename += '.csv';
       await FilePicker.platform.saveFile(dialogTitle: 'Save managed dataset', fileName: filename, bytes: r.bodyBytes);
     } catch (e) { _snack(e); }
+    */
   }
 
   Future<String?> _promptDatasetName(String suggestedName) async {
@@ -1394,10 +1367,6 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         );
       }
 
-      final path = datasetId == null
-          ? '/v1/managed-datasets'
-          : '/v1/managed-datasets/' + Uri.encodeComponent(datasetId) + '/versions';
-
       // Hash locally and ask the backend about duplicates BEFORE sending
       // the CSV bytes. This is the fast path that makes the alert appear
       // without waiting for a potentially large multipart upload.
@@ -1437,8 +1406,6 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       _cancelUploadRequested = false;
       _uploadProgress = 0;
       StateSetter? updateUploadDialog;
-      final uploadClient = http.Client();
-      _activeUploadClient = uploadClient;
       if (mounted) {
         setState(() {});
         uploadDialogOpen = true;
@@ -1471,50 +1438,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         ));
       }
       Future<http.StreamedResponse> sendUpload({String? replaceId, bool confirmDuplicate = false}) async {
-        final request = http.MultipartRequest(
-          'POST',
-          Uri.parse(insightFlowBackendBaseUrl + path),
-        );
-        request.headers.addAll(uploadHeaders);
-        if (datasetName != null) request.fields['dataset_name'] = datasetName;
-        if (replaceId != null) request.fields['replace_dataset_id'] = replaceId;
-        if (confirmDuplicate) request.fields['confirm_duplicate'] = 'true';
-        request.files.add(http.MultipartFile.fromBytes(
-          'file',
-          file.bytes!,
-          filename: file.name,
-        ));
-        // Forward the multipart body as a stream so the UI can report actual
-        // bytes sent instead of showing an indefinite spinner for large CSVs.
-        final body = request.finalize();
-        final outgoing = http.StreamedRequest('POST', request.url)
-          ..headers.addAll(request.headers)
-          ..contentLength = request.contentLength;
-        final responseFuture = uploadClient.send(outgoing);
-        var sentBytes = 0;
-        final progressClock = Stopwatch()..start();
-        await outgoing.sink.addStream(body.transform(
-          StreamTransformer<List<int>, List<int>>.fromHandlers(
-            handleData: (chunk, sink) {
-              sentBytes += chunk.length;
-              final totalBytes = outgoing.contentLength ?? 0;
-              final isFinalChunk = totalBytes > 0 && sentBytes >= totalBytes;
-              // Throttle rebuilds for large CSVs; update at most every 100 ms.
-              if (totalBytes > 0 && mounted &&
-                  (progressClock.elapsedMilliseconds >= 100 || isFinalChunk)) {
-                _uploadProgress = (sentBytes / totalBytes).clamp(0.0, 1.0);
-                progressClock
-                  ..reset()
-                  ..start();
-                setState(() {});
-                updateUploadDialog?.call(() {});
-              }
-              sink.add(chunk);
-            },
-          ),
-        )).timeout(const Duration(minutes: 5));
-        await outgoing.sink.close();
-        return responseFuture.timeout(const Duration(minutes: 5));
+        throw StateError('Managed upload is blocked: canonical resource lifecycle and exact consent hand-off are unavailable.');
       }
 
       var response = await sendUpload(

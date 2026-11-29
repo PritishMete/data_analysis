@@ -252,6 +252,55 @@ void main() {
   );
 
   test(
+    'stream body factory is not opened when context validation fails',
+    () async {
+      final client = _CaptureClient();
+      var bodyOpened = false;
+      final transport = AuthenticatedHttpTransport(
+        client: client,
+        localOnly: false,
+        sessionProvider: () async => null,
+      );
+      final resource = CanonicalResource.fromServerResponse(
+        http.Response(
+          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","revision_id":"rev-1","content_description":"customer rows","status":"active"}',
+          200,
+        ),
+      );
+      final consent = PrivacyConsent.request(
+        operation: PrivacyOperation.datasetContent,
+        destination: 'https://example.test/upload',
+        scopeId: 'dataset-1',
+        principalId: 'principal-1',
+        workspaceId: 'workspace-1',
+        revisionId: 'rev-1',
+        contentDescription: 'customer rows',
+        expiresAt: DateTime.utc(2099),
+      );
+      PrivacyConsent.grant(consent);
+
+      expect(
+        () => transport.sendProtectedStream(
+          Uri.parse(consent.destination),
+          method: 'POST',
+          requestHeaders: const {'Content-Type': 'application/octet-stream'},
+          contentLength: 1,
+          resource: resource,
+          consent: consent,
+          body: () {
+            bodyOpened = true;
+            return Stream<List<int>>.value(const [1]);
+          },
+        ),
+        throwsA(isA<AuthenticatedTransportException>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(bodyOpened, isFalse);
+      expect(client.calls, 0);
+    },
+  );
+
+  test(
     'control-plane stream is separate and still fails before hand-off',
     () async {
       final client = _CaptureClient();

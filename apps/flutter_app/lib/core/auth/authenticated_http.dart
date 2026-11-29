@@ -849,6 +849,39 @@ class AuthenticatedHttpTransport {
     return _client.send(request).timeout(_requestTimeout);
   }
 
+  /// Sends a protected request whose body is produced only after all
+  /// session, workspace, resource, consent, destination, and method checks.
+  /// The transport owns the sink lifecycle so callers cannot start a body
+  /// transfer before the final authorization hand-off.
+  Future<http.StreamedResponse> sendProtectedStream(
+    Uri uri, {
+    required String method,
+    required Map<String, String> requestHeaders,
+    required int contentLength,
+    required Stream<List<int>> Function() body,
+    CanonicalResource? resource,
+    PrivacyConsentRequest? consent,
+  }) async {
+    final headers = await _contentHeaders(
+      uri,
+      resource: resource,
+      consent: consent,
+    );
+    final request = http.StreamedRequest(method, uri)
+      ..headers.addAll(requestHeaders)
+      ..contentLength = contentLength
+      ..headers.addAll(headers);
+    final responseFuture = _client.send(request).timeout(_requestTimeout);
+    try {
+      await request.sink.addStream(body()).timeout(_requestTimeout);
+      await request.sink.close();
+      return await responseFuture;
+    } catch (_) {
+      request.sink.close();
+      rethrow;
+    }
+  }
+
   Future<http.Response> requestJson(
     Uri uri, {
     required String method,

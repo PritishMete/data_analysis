@@ -48,38 +48,33 @@ class FileUploadHandler {
       }
 
       final uri = Uri.parse('$backendUrl/upload');
-      final response = await AuthenticatedHttpTransport().sendProtected(
+      final multipart = http.MultipartRequest('POST', uri)
+        ..files.add(
+          http.MultipartFile(
+            'file',
+            http.ByteStream(file.openRead()),
+            fileSizeBytes,
+            filename: file.path.split(RegExp(r'[/\\]')).last,
+          ),
+        );
+      final response = await AuthenticatedHttpTransport().sendProtectedStream(
         uri,
         method: 'POST',
+        requestHeaders: multipart.headers,
+        contentLength: multipart.contentLength,
         resource: resource,
         consent: consent,
-        build: (_) async {
-          final multipart = http.MultipartRequest('POST', uri)
-            ..files.add(
-              http.MultipartFile(
-                'file',
-                http.ByteStream(file.openRead()),
-                fileSizeBytes,
-                filename: file.path.split(RegExp(r'[/\\]')).last,
-              ),
-            );
-          final outgoing = http.StreamedRequest('POST', uri)
-            ..headers.addAll(multipart.headers)
-            ..contentLength = multipart.contentLength;
+        body: () {
           var sent = 0;
-          final body = multipart.finalize().transform(
+          return multipart.finalize().transform(
             StreamTransformer<List<int>, List<int>>.fromHandlers(
               handleData: (chunk, sink) {
                 sent += chunk.length;
-                onProgress(sent, outgoing.contentLength ?? fileSizeBytes);
+                onProgress(sent, multipart.contentLength);
                 sink.add(chunk);
               },
             ),
           );
-          unawaited(
-            outgoing.sink.addStream(body).then((_) => outgoing.sink.close()),
-          );
-          return outgoing;
         },
       );
       final body = await response.stream.bytesToString();
