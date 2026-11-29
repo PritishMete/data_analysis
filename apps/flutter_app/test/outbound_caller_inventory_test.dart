@@ -10,6 +10,10 @@ void main() {
     expect(source, contains('AuthenticatedHttpTransport'));
     expect(source, contains('managed_dataset_access_workspace.dart'));
     expect(source, contains('file_upload_handler_fixed.dart'));
+    expect(RegExp(r'^\d+\. `lib/', multiLine: true).allMatches(source),
+        hasLength(23));
+    expect(source, contains('40 direct'));
+    expect(source, contains('one Dio helper'));
   });
 
   test('boundary-owned files remain present and unmodified by caller work', () {
