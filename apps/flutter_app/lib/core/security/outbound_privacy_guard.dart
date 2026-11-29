@@ -12,13 +12,23 @@ class PrivacyConsentRequest {
     required this.revisionId,
     required this.contentDescription,
     required this.expiresAt,
+    String? datasetId,
+    String? canonicalResourceId,
     this.dataDescription = '',
     this.operationDescription = '',
     this.sensitiveContent = '',
-  });
+  }) : datasetId = datasetId ?? scopeId,
+       canonicalResourceId = canonicalResourceId ?? scopeId;
   final PrivacyOperation operation;
   final String destination;
   final String scopeId;
+
+  /// The dataset bound to this grant. Kept separate from [scopeId] for the
+  /// unified transport contract while preserving existing callers.
+  final String datasetId;
+
+  /// The exact server-derived resource identity authorized by this grant.
+  final String canonicalResourceId;
   final String principalId;
   final String workspaceId;
   final String revisionId;
@@ -30,6 +40,8 @@ class PrivacyConsentRequest {
   bool get isComplete =>
       destination.trim().isNotEmpty &&
       scopeId.trim().isNotEmpty &&
+      datasetId.trim().isNotEmpty &&
+      canonicalResourceId.trim().isNotEmpty &&
       principalId.trim().isNotEmpty &&
       workspaceId.trim().isNotEmpty &&
       revisionId.trim().isNotEmpty &&
@@ -48,7 +60,7 @@ class PrivacyConsent {
   PrivacyConsent._();
   static final Set<String> _granted = <String>{};
   static String _key(PrivacyConsentRequest r) =>
-      '${r.operation.name}|${r.destination}|${r.scopeId}|${r.principalId}|${r.workspaceId}|${r.revisionId}|${r.contentDescription}|${r.dataDescription}|${r.operationDescription}|${r.sensitiveContent}';
+      '${r.operation.name}|${r.destination}|${r.scopeId}|${r.datasetId}|${r.canonicalResourceId}|${r.principalId}|${r.workspaceId}|${r.revisionId}|${r.expiresAt.toUtc().toIso8601String()}|${r.contentDescription}|${r.dataDescription}|${r.operationDescription}|${r.sensitiveContent}';
   static bool has(PrivacyConsentRequest r) =>
       r.isComplete && r.isUnexpired && _granted.contains(_key(r));
   static PrivacyConsentRequest request({
@@ -60,6 +72,8 @@ class PrivacyConsent {
     required String revisionId,
     required String contentDescription,
     required DateTime expiresAt,
+    String? datasetId,
+    String? canonicalResourceId,
     String dataDescription = '',
     String operationDescription = '',
     String sensitiveContent = '',
@@ -72,6 +86,8 @@ class PrivacyConsent {
     revisionId: revisionId,
     contentDescription: contentDescription,
     expiresAt: expiresAt,
+    datasetId: datasetId,
+    canonicalResourceId: canonicalResourceId,
     dataDescription: dataDescription,
     operationDescription: operationDescription,
     sensitiveContent: sensitiveContent,
