@@ -180,6 +180,7 @@ def _authorize_dataset(
             dataset is None
             or dataset.organization_id != str(context["organization_id"])
             or dataset.status in {"deleted", "deleting"}
+            or dataset.status == "inactive"
         ):
             raise FileNotFoundError("Dataset not found.")
     finally:
@@ -388,7 +389,10 @@ def list_authorized_datasets(
         for dataset, scope in page:
             if privileged:
                 item = _structured_summary(
-                    dataset, len(repo.list_versions(dataset.dataset_id))
+                    dataset,
+                    len(repo.list_versions(dataset.dataset_id)),
+                    workspace_id=str(context["workspace_id"]),
+                    principal_id=str(context["principal_id"]),
                 )
                 item["location_id"] = (
                     str(scope.get("location_id"))
@@ -407,7 +411,12 @@ def list_authorized_datasets(
                     or dataset.dataset_id
                 )
                 item = {
-                    "dataset_id": dataset.dataset_id,
+                    **_structured_summary(
+                        dataset,
+                        len(repo.list_versions(dataset.dataset_id)),
+                        workspace_id=str(context["workspace_id"]),
+                        principal_id=str(context["principal_id"]),
+                    ),
                     "display_name": display_name,
                     "dataset_name": display_name,
                     "location_id": (
@@ -423,12 +432,6 @@ def list_authorized_datasets(
                             if scope.get("location_id") is not None
                             else None
                         )
-                    ),
-                    "status": dataset.status,
-                    "created_at": (
-                        dataset.created_at.isoformat()
-                        if dataset.created_at
-                        else None
                     ),
                     "access_mode": "copy_only",
                 }
@@ -461,7 +464,12 @@ def get_managed_dataset(
         dataset = repo.get_by_id(dataset_id)
         if dataset is None or dataset.organization_id != organization_id:
             raise FileNotFoundError("Dataset not found.")
-        return _structured_summary(dataset, len(repo.list_versions(dataset_id)))
+        return _structured_summary(
+            dataset,
+            len(repo.list_versions(dataset_id)),
+            workspace_id=str(context["workspace_id"]),
+            principal_id=str(context["principal_id"]),
+        )
     finally:
         repo.db.close()
 
@@ -515,7 +523,12 @@ def get_managed_dataset_profile(
             for column in columns
         ]
         return {
-            **_structured_summary(dataset, len(repo.list_versions(dataset_id))),
+            **_structured_summary(
+                dataset,
+                len(repo.list_versions(dataset_id)),
+                workspace_id=str(context["workspace_id"]),
+                principal_id=str(context["principal_id"]),
+            ),
             "version_id": version.version_id,
             "version_status": version.status,
             "schema": column_stats,
