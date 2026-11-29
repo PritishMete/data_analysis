@@ -159,6 +159,61 @@ void main() {
     );
   });
 
+  test('consent binds dataset and canonical resource independently', () {
+    final consent = PrivacyConsent.request(
+      operation: PrivacyOperation.datasetContent,
+      destination: 'https://example.test/data',
+      scopeId: 'dataset-1',
+      datasetId: 'dataset-1',
+      canonicalResourceId: 'resource-1',
+      principalId: 'principal-1',
+      workspaceId: 'workspace-1',
+      revisionId: 'rev-1',
+      contentDescription: 'customer rows',
+      expiresAt: DateTime.utc(2099),
+    );
+    PrivacyConsent.grant(consent);
+    expect(PrivacyConsent.has(consent), isTrue);
+    expect(
+      PrivacyConsent.has(
+        PrivacyConsent.request(
+          operation: consent.operation,
+          destination: consent.destination,
+          scopeId: consent.scopeId,
+          datasetId: consent.datasetId,
+          canonicalResourceId: 'resource-2',
+          principalId: consent.principalId,
+          workspaceId: consent.workspaceId,
+          revisionId: consent.revisionId,
+          contentDescription: consent.contentDescription,
+          expiresAt: consent.expiresAt,
+        ),
+      ),
+      isFalse,
+    );
+  });
+
+  test('final hand-off uses one authorized session snapshot', () {
+    final source = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
+    expect(
+      source,
+      contains('final workspace = await _resolveWorkspace(session);'),
+    );
+    expect(
+      source,
+      contains("'Authorization': 'Bearer \${session.accessToken}'"),
+    );
+    expect(
+      source,
+      isNot(
+        contains(
+          "'Authorization': 'Bearer \${(await _session()).accessToken}'",
+        ),
+      ),
+    );
+  });
+
   test(
     'local-only content denial happens before session or client hand-off',
     () async {
@@ -198,9 +253,8 @@ void main() {
   );
 
   test('transport source has no raw, multipart, stream, or Dio bypass', () {
-    final source = File(
-      'lib/core/auth/authenticated_http.dart',
-    ).readAsStringSync();
+    final source = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
     expect(source, contains('ensureSession()'));
     expect(source, contains('_hasCurrentBearerSession'));
     expect(source, contains('getControlPlane'));
@@ -247,55 +301,6 @@ void main() {
         ),
         throwsA(isA<AuthenticatedTransportException>()),
       );
-      expect(client.calls, 0);
-    },
-  );
-
-  test(
-    'stream body factory is not opened when context validation fails',
-    () async {
-      final client = _CaptureClient();
-      var bodyOpened = false;
-      final transport = AuthenticatedHttpTransport(
-        client: client,
-        localOnly: false,
-        sessionProvider: () async => null,
-      );
-      final resource = CanonicalResource.fromServerResponse(
-        http.Response(
-          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","revision_id":"rev-1","content_description":"customer rows","status":"active"}',
-          200,
-        ),
-      );
-      final consent = PrivacyConsent.request(
-        operation: PrivacyOperation.datasetContent,
-        destination: 'https://example.test/upload',
-        scopeId: 'dataset-1',
-        principalId: 'principal-1',
-        workspaceId: 'workspace-1',
-        revisionId: 'rev-1',
-        contentDescription: 'customer rows',
-        expiresAt: DateTime.utc(2099),
-      );
-      PrivacyConsent.grant(consent);
-
-      expect(
-        () => transport.sendProtectedStream(
-          Uri.parse(consent.destination),
-          method: 'POST',
-          requestHeaders: const {'Content-Type': 'application/octet-stream'},
-          contentLength: 1,
-          resource: resource,
-          consent: consent,
-          body: () {
-            bodyOpened = true;
-            return Stream<List<int>>.value(const [1]);
-          },
-        ),
-        throwsA(isA<AuthenticatedTransportException>()),
-      );
-      await Future<void>.delayed(Duration.zero);
-      expect(bodyOpened, isFalse);
       expect(client.calls, 0);
     },
   );

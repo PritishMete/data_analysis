@@ -763,6 +763,10 @@ class AuthenticatedHttpTransport {
 
   Future<AuthenticatedWorkspace> resolveWorkspace() async {
     final session = await _session();
+    return _resolveWorkspace(session);
+  }
+
+  Future<AuthenticatedWorkspace> _resolveWorkspace(Session session) async {
     final response = await _client
         .get(
           _authzMeUri,
@@ -849,39 +853,6 @@ class AuthenticatedHttpTransport {
     return _client.send(request).timeout(_requestTimeout);
   }
 
-  /// Sends a protected request whose body is produced only after all
-  /// session, workspace, resource, consent, destination, and method checks.
-  /// The transport owns the sink lifecycle so callers cannot start a body
-  /// transfer before the final authorization hand-off.
-  Future<http.StreamedResponse> sendProtectedStream(
-    Uri uri, {
-    required String method,
-    required Map<String, String> requestHeaders,
-    required int contentLength,
-    required Stream<List<int>> Function() body,
-    CanonicalResource? resource,
-    PrivacyConsentRequest? consent,
-  }) async {
-    final headers = await _contentHeaders(
-      uri,
-      resource: resource,
-      consent: consent,
-    );
-    final request = http.StreamedRequest(method, uri)
-      ..headers.addAll(requestHeaders)
-      ..contentLength = contentLength
-      ..headers.addAll(headers);
-    final responseFuture = _client.send(request).timeout(_requestTimeout);
-    try {
-      await request.sink.addStream(body()).timeout(_requestTimeout);
-      await request.sink.close();
-      return await responseFuture;
-    } catch (_) {
-      request.sink.close();
-      rethrow;
-    }
-  }
-
   Future<http.Response> requestJson(
     Uri uri, {
     required String method,
@@ -920,7 +891,7 @@ class AuthenticatedHttpTransport {
 
   Future<Map<String, String>> _controlHeaders() async {
     final session = await _session();
-    final workspace = await resolveWorkspace();
+    final workspace = await _resolveWorkspace(session);
     return {
       'Authorization': 'Bearer ${session.accessToken}',
       'X-InsightFlow-Workspace-ID': workspace.id,
@@ -979,7 +950,7 @@ class AuthenticatedHttpTransport {
         AuthenticatedTransportFailure.consentRequired,
       );
     final session = await _session();
-    final workspace = await resolveWorkspace();
+    final workspace = await _resolveWorkspace(session);
     if (resource.workspaceId != workspace.id)
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.workspaceMismatch,
@@ -988,6 +959,8 @@ class AuthenticatedHttpTransport {
         consent.operation != PrivacyOperation.datasetContent ||
         consent.destination != destination.toString() ||
         consent.scopeId != resource.id ||
+        consent.datasetId != resource.id ||
+        consent.canonicalResourceId != resource.id ||
         consent.principalId != session.user.id ||
         consent.workspaceId != workspace.id ||
         consent.revisionId != resource.revisionId ||
@@ -996,11 +969,11 @@ class AuthenticatedHttpTransport {
         AuthenticatedTransportFailure.consentRequired,
       );
     OutboundPrivacyGuard.requireConsent(consent);
-    return {
-      'Authorization': 'Bearer ${(await _session()).accessToken}',
+    return Map<String, String>.unmodifiable({
+      'Authorization': 'Bearer ${session.accessToken}',
       'X-InsightFlow-Workspace-ID': workspace.id,
       'X-InsightFlow-Resource-ID': resource.id,
-    };
+    });
   }
 
   Future<Map<String, String>> _contentHeaders(
