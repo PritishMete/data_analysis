@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'supabase_auth_service.dart';
 import '../interop/excel_mutation_authorization.dart';
@@ -618,6 +619,444 @@ Future<Map<String, String>> supabaseAuthHeaders({String? resourceId}) async {
     headers['X-InsightFlow-Resource-ID'] = _safeResourceId(resourceId);
   }
   return headers;
+}
+
+enum AuthenticatedTransportFailure {
+  sessionUnavailable,
+  authorizationUnavailable,
+  workspaceUnavailable,
+  resourceRequired,
+  resourceUnverified,
+  workspaceMismatch,
+}
+
+class AuthenticatedTransportException implements Exception {
+  const AuthenticatedTransportException(this.failure);
+
+  final AuthenticatedTransportFailure failure;
+
+  @override
+  String toString() => 'Authenticated transport failed: ${failure.name}.';
+}
+
+/// A workspace selected from an authenticated server authorization response.
+class AuthenticatedWorkspace {
+  const AuthenticatedWorkspace._(this.id);
+
+  final String id;
+}
+
+/// A resource identifier accepted only from a server-shaped resource record.
+///
+/// `fromServerJson` parses shape only. It deliberately does not prove that the
+/// caller obtained the map from a server, so the transport rejects values made
+/// by that factory. Use `fromServerResponse` for transport context; the
+/// backend still independently verifies ownership, grants, and revocation.
+class CanonicalResource {
+  const CanonicalResource._(
+    this.id,
+    this.workspaceId,
+    this._provenance,
+  );
+
+  final String id;
+  final String workspaceId;
+  final _CanonicalResourceProvenance _provenance;
+
+  static CanonicalResource? fromServerJson(Object? value) {
+    return _parse(value, _CanonicalResourceProvenance.callerSupplied);
+  }
+
+  static CanonicalResource? fromServerResponse(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) return null;
+    try {
+      return _parse(
+        jsonDecode(response.body),
+        _CanonicalResourceProvenance.authenticatedServerResponse,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static CanonicalResource? _parse(
+    Object? value,
+    _CanonicalResourceProvenance provenance,
+  ) {
+    if (value is! Map) return null;
+
+    final resourceIds = <String>[];
+    for (final key in const ['resource_id', 'dataset_id', 'working_copy_id']) {
+      if (!value.containsKey(key) || value[key] == null) continue;
+      final id = _canonicalContextId(value[key]);
+      if (id == null) return null;
+      resourceIds.add(id);
+    }
+    if (resourceIds.length != 1) return null;
+
+    final workspaceId = _canonicalContextId(value['workspace_id']);
+    if (workspaceId == null) return null;
+
+    final rawStatus = value['status'];
+    final status = rawStatus == null ? null : _canonicalStatus(rawStatus);
+    if (rawStatus != null && status == null) return null;
+    final rawAccessMode = value['access_mode'];
+    final accessMode = rawAccessMode == null
+        ? null
+        : _canonicalStatus(rawAccessMode);
+    if (rawAccessMode != null && accessMode == null) return null;
+
+    final usableStatus = const {'active', 'ready', 'published'};
+    final isUsable = status != null
+        ? usableStatus.contains(status)
+        : accessMode == 'working_copy';
+    if (!isUsable) return null;
+
+    return CanonicalResource._(resourceIds.single, workspaceId, provenance);
+  }
+
+  static String? _canonicalStatus(Object? value) {
+    if (value is! String) return null;
+    final normalized = value.trim().toLowerCase();
+    return normalized.isEmpty ? null : normalized;
+  }
+
+  bool get _isAuthenticatedServerResponse =>
+      _provenance == _CanonicalResourceProvenance.authenticatedServerResponse;
+}
+
+enum _CanonicalResourceProvenance {
+  callerSupplied,
+  authenticatedServerResponse,
+}
+
+final _canonicalContextIdPattern = RegExp(r'^[A-Za-z0-9_.:-]{1,128}$');
+
+String? _canonicalContextId(Object? value) {
+  if (value is! String) return null;
+  final normalized = value.trim();
+  return _canonicalContextIdPattern.hasMatch(normalized) ? normalized : null;
+}
+
+String? _canonicalWorkspaceId(Object? value) {
+  return _canonicalContextId(value);
+}
+
+String? _canonicalMembershipStatus(Object? value) {
+  if (value is! String) return null;
+  final normalized = value.trim().toLowerCase();
+  return normalized.isEmpty ? null : normalized;
+}
+
+/// Reusable authenticated boundary for protected requests that already have
+/// a canonical resource from a server response. Existing callers remain on
+/// their current paths until they can supply this resource context.
+class AuthenticatedHttpTransport {
+  AuthenticatedHttpTransport({
+    http.Client? client,
+    Future<Session?> Function()? sessionProvider,
+    String? Function()? workspaceHintProvider,
+    Future<void> Function(String workspaceId)? workspaceHintWriter,
+    Uri? authzMeUri,
+    Duration requestTimeout = const Duration(seconds: 8),
+  }) : _client = client ?? http.Client(),
+       _sessionProvider =
+           sessionProvider ??
+           (() => InsightFlowSupabaseAuthService.ensureSession()),
+       _workspaceHintProvider =
+           workspaceHintProvider ?? (() => insightFlowWorkspaceId),
+       _workspaceHintWriter = workspaceHintWriter,
+       _authzMeUri =
+           authzMeUri ?? Uri.parse('$insightFlowBackendBaseUrl/v1/authz/me'),
+       _requestTimeout = requestTimeout;
+
+  final http.Client _client;
+  final Future<Session?> Function() _sessionProvider;
+  final String? Function() _workspaceHintProvider;
+  final Future<void> Function(String workspaceId)? _workspaceHintWriter;
+  final Uri _authzMeUri;
+  final Duration _requestTimeout;
+
+  Future<AuthenticatedWorkspace> resolveWorkspace() async {
+    final session = await _requireSession();
+    return _resolveWorkspace(session);
+  }
+
+  Future<Map<String, String>> headers({CanonicalResource? resource}) async {
+    return (await _requestContext(resource)).headers;
+  }
+
+  Future<Map<String, dynamic>> dioHeaders({CanonicalResource? resource}) async {
+    return Map<String, dynamic>.from(await headers(resource: resource));
+  }
+
+  Future<http.Response> getJson(Uri uri, {CanonicalResource? resource}) async {
+    final requestContext = await _requestContext(resource);
+    return _client
+        .get(uri, headers: requestContext.headers)
+        .timeout(_requestTimeout);
+  }
+
+  Future<http.Response> postJson(
+    Uri uri, {
+    CanonicalResource? resource,
+    Object? body,
+  }) async {
+    final headers = await this.headers(resource: resource);
+    headers['Content-Type'] = 'application/json';
+    return _client
+        .post(uri, headers: headers, body: jsonEncode(body ?? const {}))
+        .timeout(_requestTimeout);
+  }
+
+  Future<http.Response> postMultipart(
+    Uri uri, {
+    CanonicalResource? resource,
+    Map<String, String> fields = const <String, String>{},
+    List<http.MultipartFile> files = const <http.MultipartFile>[],
+  }) async {
+    final request = http.MultipartRequest('POST', uri)
+      ..fields.addAll(fields)
+      ..files.addAll(files);
+    request.headers.addAll(await headers(resource: resource));
+    final response = await _client.send(request).timeout(_requestTimeout);
+    return http.Response.fromStream(response);
+  }
+
+  Future<Session> _requireSession() async {
+    try {
+      final session = await _sessionProvider().timeout(_requestTimeout);
+      if (session == null || !_hasUsableSession(session)) {
+        throw const AuthenticatedTransportException(
+          AuthenticatedTransportFailure.sessionUnavailable,
+        );
+      }
+      return session;
+    } on AuthenticatedTransportException {
+      rethrow;
+    } catch (_) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.sessionUnavailable,
+      );
+    }
+  }
+
+  Future<_AuthenticatedRequestContext> _requestContext(
+    CanonicalResource? resource,
+  ) async {
+    if (resource == null ||
+        resource.id.trim().isEmpty ||
+        resource.workspaceId.trim().isEmpty) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.resourceRequired,
+      );
+    }
+    if (!resource._isAuthenticatedServerResponse) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.resourceUnverified,
+      );
+    }
+
+    final session = await _requireSession();
+    final workspace = await _resolveWorkspace(session);
+    if (resource.workspaceId != workspace.id) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.workspaceMismatch,
+      );
+    }
+    return _AuthenticatedRequestContext(
+      token: session.accessToken,
+      workspaceId: workspace.id,
+      resourceId: resource.id,
+    );
+  }
+
+  Future<AuthenticatedWorkspace> _resolveWorkspace(Session session) async {
+    String? hint;
+    try {
+      final rawHint = _workspaceHintProvider();
+      if (rawHint != null && rawHint.trim().isNotEmpty) {
+        hint = _canonicalWorkspaceId(rawHint);
+        if (hint == null) {
+          throw const AuthenticatedTransportException(
+            AuthenticatedTransportFailure.workspaceUnavailable,
+          );
+        }
+      }
+    } catch (_) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.workspaceUnavailable,
+      );
+    }
+    final hintedWorkspace = await _fetchWorkspace(session.accessToken, hint);
+    final workspace =
+        hintedWorkspace ??
+        (hint == null || hint.isEmpty
+            ? null
+            : await _fetchWorkspace(session.accessToken, null));
+    if (workspace == null) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.workspaceUnavailable,
+      );
+    }
+
+    final workspaceHintWriter = _workspaceHintWriter;
+    if (workspaceHintWriter != null) {
+      try {
+        await workspaceHintWriter(workspace.id);
+      } catch (_) {
+        // Cache persistence is continuity only; the server response remains
+        // the authorization source for this request.
+      }
+    } else {
+      insightFlowWorkspaceId = workspace.id;
+    }
+    return workspace;
+  }
+
+  Future<AuthenticatedWorkspace?> _fetchWorkspace(
+    String token,
+    String? hint,
+  ) async {
+    final headers = <String, String>{'Authorization': 'Bearer $token'};
+    if (hint != null && hint.isNotEmpty) {
+      headers['X-InsightFlow-Workspace-ID'] = hint;
+    }
+
+    late final http.Response response;
+    try {
+      response = await _client
+          .get(_authzMeUri, headers: headers)
+          .timeout(_requestTimeout);
+    } catch (_) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+    if (response.statusCode != 200) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } catch (_) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+    if (decoded is! Map) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+
+    final membershipStatus = _canonicalMembershipStatus(
+      decoded['membership_status'],
+    );
+    if (membershipStatus == null) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+    final rawWorkspaceId = decoded['workspace_id'];
+    final workspaceId = rawWorkspaceId == null
+        ? null
+        : _canonicalWorkspaceId(rawWorkspaceId);
+    if (rawWorkspaceId != null && workspaceId == null) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+    final workspaces = decoded['workspaces'];
+    if (decoded['workspace_authorized'] is! bool || workspaces is! List) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+
+    const knownMembershipStatuses = {
+      'active',
+      'approved',
+      'disabled',
+      'inactive',
+      'invited',
+      'multiple',
+      'none',
+      'removed',
+      'revoked',
+      'suspended',
+    };
+    if (!knownMembershipStatuses.contains(membershipStatus)) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+
+    final membershipEntries = <MapEntry<String, String>>[];
+    for (final item in workspaces) {
+      if (item is! Map) {
+        throw const AuthenticatedTransportException(
+          AuthenticatedTransportFailure.authorizationUnavailable,
+        );
+      }
+      final itemWorkspaceId = _canonicalWorkspaceId(item['workspace_id']);
+      final itemMembership = _canonicalMembershipStatus(
+        item['membership_status'],
+      );
+      if (itemWorkspaceId == null || itemMembership == null) {
+        throw const AuthenticatedTransportException(
+          AuthenticatedTransportFailure.authorizationUnavailable,
+        );
+      }
+      membershipEntries.add(MapEntry(itemWorkspaceId, itemMembership));
+    }
+    final activeMemberships = membershipEntries
+        .where((entry) => entry.value == 'active')
+        .toList(growable: false);
+
+    if (membershipStatus != 'active' ||
+        decoded['workspace_authorized'] != true ||
+        workspaceId == null ||
+        activeMemberships.length != 1) {
+      return null;
+    }
+
+    final selectedMembership = activeMemberships.single;
+    if (selectedMembership.key != workspaceId ||
+        selectedMembership.value != 'active') {
+      return null;
+    }
+    return AuthenticatedWorkspace._(workspaceId);
+  }
+
+  bool _hasUsableSession(Session session) {
+    final token = session.accessToken;
+    if (token.isEmpty || token.trim() != token) return false;
+    if (session.tokenType.trim().toLowerCase() != 'bearer') return false;
+    if (session.user.id.trim().isEmpty) return false;
+    final expiresAt = session.expiresAt;
+    return expiresAt != null &&
+        expiresAt > DateTime.now().millisecondsSinceEpoch ~/ 1000 + 30;
+  }
+}
+
+class _AuthenticatedRequestContext {
+  _AuthenticatedRequestContext({
+    required String token,
+    required this.workspaceId,
+    required this.resourceId,
+  }) : headers = <String, String>{
+         'Authorization': 'Bearer $token',
+         'X-InsightFlow-Workspace-ID': workspaceId,
+         'X-InsightFlow-Resource-ID': resourceId,
+       };
+
+  final String workspaceId;
+  final String resourceId;
+  final Map<String, String> headers;
 }
 
 Future<String?> _resolveDatasetId(String sourceSheetName) async {
