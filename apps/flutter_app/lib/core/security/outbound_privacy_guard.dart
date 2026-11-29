@@ -1,6 +1,88 @@
 import 'dart:convert';
 
+enum PrivacyOperation { datasetContent, controlPlane }
+
+class PrivacyConsentRequest {
+  const PrivacyConsentRequest({
+    required this.operation,
+    required this.destination,
+    required this.scopeId,
+    this.dataDescription = '',
+    this.operationDescription = '',
+    this.sensitiveContent = '',
+  });
+  final PrivacyOperation operation;
+  final String destination;
+  final String scopeId;
+  final String dataDescription;
+  final String operationDescription;
+  final String sensitiveContent;
+  bool get isComplete =>
+      destination.trim().isNotEmpty && scopeId.trim().isNotEmpty;
+}
+
+class PrivacyConsentDenied implements Exception {
+  const PrivacyConsentDenied(this.operation, {this.destination, this.scopeId});
+  final PrivacyOperation operation;
+  final String? destination;
+  final String? scopeId;
+}
+
+class PrivacyConsent {
+  PrivacyConsent._();
+  static final Set<String> _granted = <String>{};
+  static String _key(PrivacyConsentRequest r) =>
+      '${r.operation.name}|${r.destination}|${r.scopeId}|${r.dataDescription}|${r.operationDescription}|${r.sensitiveContent}';
+  static bool has(PrivacyConsentRequest r) =>
+      r.isComplete && _granted.contains(_key(r));
+  static PrivacyConsentRequest request({
+    required PrivacyOperation operation,
+    required String destination,
+    required String scopeId,
+    String dataDescription = '',
+    String operationDescription = '',
+    String sensitiveContent = '',
+  }) => PrivacyConsentRequest(
+    operation: operation,
+    destination: destination,
+    scopeId: scopeId,
+    dataDescription: dataDescription,
+    operationDescription: operationDescription,
+    sensitiveContent: sensitiveContent,
+  );
+  static void grant(PrivacyConsentRequest r) {
+    if (!r.isComplete) throw ArgumentError.value(r, 'request');
+    _granted.add(_key(r));
+  }
+
+  static void revoke(PrivacyConsentRequest r) => _granted.remove(_key(r));
+  static void revokeAll() => _granted.clear();
+}
+
 class OutboundPrivacyGuard {
+  static void requireConsent(PrivacyConsentRequest request) {
+    if (!PrivacyConsent.has(request)) {
+      throw PrivacyConsentDenied(
+        request.operation,
+        destination: request.destination,
+        scopeId: request.scopeId,
+      );
+    }
+  }
+
+  static void requireConsentFor({
+    required PrivacyOperation operation,
+    required String destination,
+    required PrivacyConsentRequest? request,
+  }) {
+    if (request == null ||
+        request.operation != operation ||
+        request.destination != destination) {
+      throw PrivacyConsentDenied(operation, destination: destination);
+    }
+    requireConsent(request);
+  }
+
   static const Set<String> forbiddenKeys = {
     'rows',
     'row_data',
@@ -36,15 +118,23 @@ class OutboundPrivacyGuard {
     'raw_columns',
   };
 
-  static final RegExp _safeAliasPattern = RegExp(r'^(?:column|field|entity)_[0-9]{3}$', caseSensitive: false);
+  static final RegExp _safeAliasPattern = RegExp(
+    r'^(?:column|field|entity)_[0-9]{3}$',
+    caseSensitive: false,
+  );
 
-  static void validateMetadataOnlyPayload(Object? payload, {String path = 'payload'}) {
+  static void validateMetadataOnlyPayload(
+    Object? payload, {
+    String path = 'payload',
+  }) {
     void scan(dynamic value, String currentPath) {
       if (value is Map) {
         for (final entry in value.entries) {
           final key = entry.key.toString();
           if (forbiddenKeys.contains(key.toLowerCase())) {
-            throw StateError('Forbidden outbound workbook content at $currentPath.$key');
+            throw StateError(
+              'Forbidden outbound workbook content at $currentPath.$key',
+            );
           }
           scan(entry.value, '$currentPath.$key');
         }
@@ -77,7 +167,8 @@ class OutboundPrivacyGuard {
     }
   }
 
-  static bool isSafeAlias(String value) => _safeAliasPattern.hasMatch(value.trim());
+  static bool isSafeAlias(String value) =>
+      _safeAliasPattern.hasMatch(value.trim());
 
   static Map<String, String> buildSequentialAliases(
     List<String> values, {
@@ -98,7 +189,10 @@ class OutboundPrivacyGuard {
     for (final source in sources) {
       final replacement = replacements[source] ?? source;
       if (source.trim().isEmpty) continue;
-      final pattern = RegExp(r'(?<!\w)' + RegExp.escape(source) + r'(?!\w)', caseSensitive: false);
+      final pattern = RegExp(
+        r'(?<!\w)' + RegExp.escape(source) + r'(?!\w)',
+        caseSensitive: false,
+      );
       output = output.replaceAll(pattern, replacement);
     }
     return output;
