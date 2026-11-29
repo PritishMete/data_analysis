@@ -75,7 +75,7 @@ class RequestSizeLimitMiddleware:
         async def replay():
             if buffered:
                 return buffered.pop(0)
-            return {"type": "http.request", "body": b"", "more_body": False}
+            return await receive()
 
         await self.app(scope, replay, send)
 

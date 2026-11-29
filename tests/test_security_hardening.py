@@ -57,6 +57,35 @@ def test_request_size_limit_rejects_chunked_body_without_content_length():
     assert sent[0]["status"] == 413
 
 
+def test_request_size_limit_replays_body_then_preserves_disconnect():
+    downstream_messages = []
+    sent = []
+
+    async def downstream(scope, receive, send):
+        downstream_messages.append(await receive())
+        downstream_messages.append(await receive())
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    messages = iter([
+        {"type": "http.request", "body": b"{}", "more_body": False},
+        {"type": "http.disconnect"},
+    ])
+
+    async def receive():
+        return next(messages)
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "path": "/upload", "headers": [], "client": ("127.0.0.1", 1)}
+    asyncio.run(RequestSizeLimitMiddleware(downstream, max_bytes=10)(scope, receive, send))
+
+    assert downstream_messages[0]["body"] == b"{}"
+    assert downstream_messages[1]["type"] == "http.disconnect"
+    assert sent[0]["status"] == 200
+
+
 def test_database_rate_limiter_returns_retry_information_and_enforces_limit():
     engine = create_engine("sqlite:///:memory:")
     limiter = DatabaseRateLimiter(engine)
