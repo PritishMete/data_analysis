@@ -763,6 +763,10 @@ class AuthenticatedHttpTransport {
 
   Future<AuthenticatedWorkspace> resolveWorkspace() async {
     final session = await _session();
+    return _resolveWorkspace(session);
+  }
+
+  Future<AuthenticatedWorkspace> _resolveWorkspace(Session session) async {
     final response = await _client
         .get(
           _authzMeUri,
@@ -920,7 +924,7 @@ class AuthenticatedHttpTransport {
 
   Future<Map<String, String>> _controlHeaders() async {
     final session = await _session();
-    final workspace = await resolveWorkspace();
+    final workspace = await _resolveWorkspace(session);
     return {
       'Authorization': 'Bearer ${session.accessToken}',
       'X-InsightFlow-Workspace-ID': workspace.id,
@@ -979,7 +983,7 @@ class AuthenticatedHttpTransport {
         AuthenticatedTransportFailure.consentRequired,
       );
     final session = await _session();
-    final workspace = await resolveWorkspace();
+    final workspace = await _resolveWorkspace(session);
     if (resource.workspaceId != workspace.id)
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.workspaceMismatch,
@@ -997,7 +1001,7 @@ class AuthenticatedHttpTransport {
       );
     OutboundPrivacyGuard.requireConsent(consent);
     return {
-      'Authorization': 'Bearer ${(await _session()).accessToken}',
+      'Authorization': 'Bearer ${session.accessToken}',
       'X-InsightFlow-Workspace-ID': workspace.id,
       'X-InsightFlow-Resource-ID': resource.id,
     };
