@@ -15,6 +15,7 @@ if (-not (Test-Path $pgCtl) -or -not (Test-Path $initDb) -or -not (Test-Path $ps
     throw 'PostgreSQL 16 client/server binaries were not found at the expected path.'
 }
 if ($Port -lt 1024 -or $Port -gt 65535) { throw 'Port must be between 1024 and 65535.' }
+if ($Port -eq 5432) { throw 'The default PostgreSQL port 5432 is not permitted for acceptance.' }
 if (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) {
     throw "Refusing to use already-listening port $Port. Existing services are not modified."
 }
