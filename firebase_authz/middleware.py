@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import logging
 from typing import Callable
 
 from fastapi import Request
@@ -9,6 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .service import (
     AuthenticationRequired,
+    AuthzError,
     PermissionDenied,
     authorization,  # noqa: F401 - retained for middleware compatibility tests.
 )
@@ -78,6 +80,7 @@ ROUTE_ACTIONS: list[tuple[str, str, str]] = [
 # dataset_storage.routes plus the proposal/grant services. The middleware must
 # not reinterpret names such as "proposals" or "upload-grants" as dataset IDs.
 MANAGED_DATASET_SERVICE_AUTH_POLICY = ("__service_authorized__", False)
+logger = logging.getLogger(__name__)
 
 
 def managed_dataset_route_policy(method: str, path: str) -> tuple[str, bool] | None:
@@ -254,8 +257,32 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
                 status_code=503,
                 content={"detail": "Authentication service temporarily unavailable."},
             )
-        except (AuthenticationRequired, PermissionDenied, ValueError):
+        except AuthenticationRequired:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Supabase authentication required."},
+            )
+        except PermissionDenied:
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Permission denied."},
+            )
+        except AuthzError:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Permission denied."},
+            )
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={"detail": "Invalid authorization identifier."},
+            )
+        except Exception:
+            logger.exception(
+                "Authorization middleware failed",
+                extra={"method": request.method, "path": request.url.path},
+            )
+            return JSONResponse(
+                status_code=500,
+                content={"detail": "Authorization service failed."},
             )

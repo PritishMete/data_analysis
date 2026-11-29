@@ -447,6 +447,33 @@ def test_production_migration_runner_rejects_invalid_assignment_index(
         runner.run_migrations()
 
 
+def test_runtime_nullable_role_and_branch_predicates_execute_on_postgres(postgres_engine, monkeypatch):
+    """Exercise the repaired nullable bind predicates against the real schema."""
+    monkeypatch.setattr(runner, "connect", lambda: postgres_engine)
+    runner.run_migrations()
+    _seed_manager_assignments(postgres_engine)
+
+    with postgres_engine.begin() as conn:
+        rows = conn.execute(text("""
+            SELECT oa.role_id, oa.location_id
+            FROM organizational_assignments oa
+            WHERE oa.organization_id=:org
+              AND (CAST(:role_id AS TEXT) IS NULL OR oa.role_id=CAST(:role_id AS TEXT))
+              AND (CAST(:branch_id AS TEXT) IS NULL OR oa.location_id=CAST(:branch_id AS TEXT))
+            ORDER BY oa.role_id, oa.location_id
+        """), {"org": "org-a", "role_id": None, "branch_id": "branch-a"}).mappings().all()
+        concrete = conn.execute(text("""
+            SELECT count(*) FROM organizational_assignments
+            WHERE organization_id=:org
+              AND (CAST(:role_id AS TEXT) IS NULL OR role_id=CAST(:role_id AS TEXT))
+              AND (CAST(:branch_id AS TEXT) IS NULL OR location_id=CAST(:branch_id AS TEXT))
+        """), {"org": "org-a", "role_id": "manager", "branch_id": "branch-a"}).scalar_one()
+
+    assert rows
+    assert all(row["location_id"] == "branch-a" for row in rows)
+    assert concrete == 2
+
+
 def test_fastapi_lifespan_runs_required_initialization_before_serving(monkeypatch):
     import main
 
