@@ -3,7 +3,7 @@
 from urllib.parse import urlsplit
 
 
-LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "postgres"})
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 TEST_DB_NAME = "insightflow_authz_test"
 POSTGRES_SCHEMES = frozenset({"postgres", "postgresql", "postgresql+psycopg"})
 

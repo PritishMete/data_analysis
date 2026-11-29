@@ -20,6 +20,11 @@ def test_acceptance_guard_accepts_exact_local_test_database():
             "local",
         ),
         (
+            "postgresql+psycopg://postgres@postgres/insightflow_authz_test",
+            "postgresql+psycopg://postgres@postgres/insightflow_authz_test",
+            "local",
+        ),
+        (
             "postgresql+psycopg://postgres@127.0.0.1:55433/other_database",
             "postgresql+psycopg://postgres@127.0.0.1:55433/other_database",
             "database name",
