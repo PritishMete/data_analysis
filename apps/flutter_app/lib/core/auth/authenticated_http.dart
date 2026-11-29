@@ -626,6 +626,7 @@ enum AuthenticatedTransportFailure {
   authorizationUnavailable,
   workspaceUnavailable,
   resourceRequired,
+  resourceUnverified,
   workspaceMismatch,
 }
 
@@ -646,38 +647,105 @@ class AuthenticatedWorkspace {
 }
 
 /// A resource identifier accepted only from a server-shaped resource record.
-/// The transport still verifies that it belongs to the current server workspace
-/// before sending a protected request.
+///
+/// `fromServerJson` parses shape only. It deliberately does not prove that the
+/// caller obtained the map from a server, so the transport rejects values made
+/// by that factory. Use `fromServerResponse` for transport context; the
+/// backend still independently verifies ownership, grants, and revocation.
 class CanonicalResource {
-  const CanonicalResource._(this.id, this.workspaceId);
+  const CanonicalResource._(
+    this.id,
+    this.workspaceId,
+    this._provenance,
+  );
 
   final String id;
   final String workspaceId;
+  final _CanonicalResourceProvenance _provenance;
 
   static CanonicalResource? fromServerJson(Object? value) {
-    if (value is! Map) return null;
+    return _parse(value, _CanonicalResourceProvenance.callerSupplied);
+  }
 
-    final resourceIds = <String>{
-      for (final key in const ['resource_id', 'dataset_id', 'working_copy_id'])
-        if ((value[key]?.toString().trim() ?? '').isNotEmpty)
-          value[key].toString().trim(),
-    };
-    final workspaceId = value['workspace_id']?.toString().trim() ?? '';
-    final status = value['status']?.toString().trim().toLowerCase() ?? '';
-    if (resourceIds.length != 1 || workspaceId.isEmpty) return null;
-    if (const {
-      'deleted',
-      'deleting',
-      'disabled',
-      'failed',
-      'inactive',
-      'removed',
-      'revoked',
-    }.contains(status)) {
+  static CanonicalResource? fromServerResponse(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) return null;
+    try {
+      return _parse(
+        jsonDecode(response.body),
+        _CanonicalResourceProvenance.authenticatedServerResponse,
+      );
+    } catch (_) {
       return null;
     }
-    return CanonicalResource._(resourceIds.single, workspaceId);
   }
+
+  static CanonicalResource? _parse(
+    Object? value,
+    _CanonicalResourceProvenance provenance,
+  ) {
+    if (value is! Map) return null;
+
+    final resourceIds = <String>[];
+    for (final key in const ['resource_id', 'dataset_id', 'working_copy_id']) {
+      if (!value.containsKey(key) || value[key] == null) continue;
+      final id = _canonicalContextId(value[key]);
+      if (id == null) return null;
+      resourceIds.add(id);
+    }
+    if (resourceIds.length != 1) return null;
+
+    final workspaceId = _canonicalContextId(value['workspace_id']);
+    if (workspaceId == null) return null;
+
+    final rawStatus = value['status'];
+    final status = rawStatus == null ? null : _canonicalStatus(rawStatus);
+    if (rawStatus != null && status == null) return null;
+    final rawAccessMode = value['access_mode'];
+    final accessMode = rawAccessMode == null
+        ? null
+        : _canonicalStatus(rawAccessMode);
+    if (rawAccessMode != null && accessMode == null) return null;
+
+    final usableStatus = const {'active', 'ready', 'published'};
+    final isUsable = status != null
+        ? usableStatus.contains(status)
+        : accessMode == 'working_copy';
+    if (!isUsable) return null;
+
+    return CanonicalResource._(resourceIds.single, workspaceId, provenance);
+  }
+
+  static String? _canonicalStatus(Object? value) {
+    if (value is! String) return null;
+    final normalized = value.trim().toLowerCase();
+    return normalized.isEmpty ? null : normalized;
+  }
+
+  bool get _isAuthenticatedServerResponse =>
+      _provenance == _CanonicalResourceProvenance.authenticatedServerResponse;
+}
+
+enum _CanonicalResourceProvenance {
+  callerSupplied,
+  authenticatedServerResponse,
+}
+
+final _canonicalContextIdPattern = RegExp(r'^[A-Za-z0-9_.:-]{1,128}$');
+
+String? _canonicalContextId(Object? value) {
+  if (value is! String) return null;
+  final normalized = value.trim();
+  return _canonicalContextIdPattern.hasMatch(normalized) ? normalized : null;
+}
+
+String? _canonicalWorkspaceId(Object? value) {
+  return _canonicalContextId(value);
+}
+
+String? _canonicalMembershipStatus(Object? value) {
+  if (value is! String) return null;
+  final normalized = value.trim().toLowerCase();
+  return normalized.isEmpty ? null : normalized;
 }
 
 /// Reusable authenticated boundary for protected requests that already have
@@ -758,7 +826,7 @@ class AuthenticatedHttpTransport {
   Future<Session> _requireSession() async {
     try {
       final session = await _sessionProvider().timeout(_requestTimeout);
-      if (session == null || session.accessToken.trim().isEmpty) {
+      if (session == null || !_hasUsableSession(session)) {
         throw const AuthenticatedTransportException(
           AuthenticatedTransportFailure.sessionUnavailable,
         );
@@ -783,6 +851,11 @@ class AuthenticatedHttpTransport {
         AuthenticatedTransportFailure.resourceRequired,
       );
     }
+    if (!resource._isAuthenticatedServerResponse) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.resourceUnverified,
+      );
+    }
 
     final session = await _requireSession();
     final workspace = await _resolveWorkspace(session);
@@ -801,7 +874,15 @@ class AuthenticatedHttpTransport {
   Future<AuthenticatedWorkspace> _resolveWorkspace(Session session) async {
     String? hint;
     try {
-      hint = _workspaceHintProvider()?.trim();
+      final rawHint = _workspaceHintProvider();
+      if (rawHint != null && rawHint.trim().isNotEmpty) {
+        hint = _canonicalWorkspaceId(rawHint);
+        if (hint == null) {
+          throw const AuthenticatedTransportException(
+            AuthenticatedTransportFailure.workspaceUnavailable,
+          );
+        }
+      }
     } catch (_) {
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.workspaceUnavailable,
@@ -872,25 +953,93 @@ class AuthenticatedHttpTransport {
       );
     }
 
-    final membershipStatus =
-        decoded['membership_status']?.toString().trim().toLowerCase() ?? '';
-    final workspaceId = decoded['workspace_id']?.toString().trim() ?? '';
+    final membershipStatus = _canonicalMembershipStatus(
+      decoded['membership_status'],
+    );
+    if (membershipStatus == null) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+    final rawWorkspaceId = decoded['workspace_id'];
+    final workspaceId = rawWorkspaceId == null
+        ? null
+        : _canonicalWorkspaceId(rawWorkspaceId);
+    if (rawWorkspaceId != null && workspaceId == null) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
     final workspaces = decoded['workspaces'];
+    if (decoded['workspace_authorized'] is! bool || workspaces is! List) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+
+    const knownMembershipStatuses = {
+      'active',
+      'approved',
+      'disabled',
+      'inactive',
+      'invited',
+      'multiple',
+      'none',
+      'removed',
+      'revoked',
+      'suspended',
+    };
+    if (!knownMembershipStatuses.contains(membershipStatus)) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.authorizationUnavailable,
+      );
+    }
+
+    final membershipEntries = <MapEntry<String, String>>[];
+    for (final item in workspaces) {
+      if (item is! Map) {
+        throw const AuthenticatedTransportException(
+          AuthenticatedTransportFailure.authorizationUnavailable,
+        );
+      }
+      final itemWorkspaceId = _canonicalWorkspaceId(item['workspace_id']);
+      final itemMembership = _canonicalMembershipStatus(
+        item['membership_status'],
+      );
+      if (itemWorkspaceId == null || itemMembership == null) {
+        throw const AuthenticatedTransportException(
+          AuthenticatedTransportFailure.authorizationUnavailable,
+        );
+      }
+      membershipEntries.add(MapEntry(itemWorkspaceId, itemMembership));
+    }
+    final activeMemberships = membershipEntries
+        .where((entry) => entry.value == 'active')
+        .toList(growable: false);
+
     if (membershipStatus != 'active' ||
         decoded['workspace_authorized'] != true ||
-        workspaceId.isEmpty ||
-        workspaces is! List) {
+        workspaceId == null ||
+        activeMemberships.length != 1) {
       return null;
     }
 
-    final activeMatches = workspaces.whereType<Map>().where((item) {
-      final itemWorkspaceId = item['workspace_id']?.toString().trim() ?? '';
-      final itemMembership =
-          item['membership_status']?.toString().trim().toLowerCase() ?? '';
-      return itemWorkspaceId == workspaceId && itemMembership == 'active';
-    }).length;
-    if (activeMatches != 1) return null;
+    final selectedMembership = activeMemberships.single;
+    if (selectedMembership.key != workspaceId ||
+        selectedMembership.value != 'active') {
+      return null;
+    }
     return AuthenticatedWorkspace._(workspaceId);
+  }
+
+  bool _hasUsableSession(Session session) {
+    final token = session.accessToken;
+    if (token.isEmpty || token.trim() != token) return false;
+    if (session.tokenType.trim().toLowerCase() != 'bearer') return false;
+    if (session.user.id.trim().isEmpty) return false;
+    final expiresAt = session.expiresAt;
+    return expiresAt == null ||
+        expiresAt > DateTime.now().millisecondsSinceEpoch ~/ 1000 + 30;
   }
 }
 

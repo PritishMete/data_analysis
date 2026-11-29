@@ -34,8 +34,8 @@ class _RecordingClient extends http.BaseClient {
   }
 }
 
-Session? _session() => Session.fromJson({
-  'access_token': 'access-token',
+Session? _session({String accessToken = 'access-token'}) => Session.fromJson({
+  'access_token': accessToken,
   'refresh_token': 'refresh-token',
   'token_type': 'bearer',
   'expires_in': 3600,
@@ -48,6 +48,13 @@ Session? _session() => Session.fromJson({
   },
 });
 
+String _jwtWithExpiry(int expiresAt) {
+  String encode(Object value) =>
+      base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+
+  return '${encode({'alg': 'none', 'typ': 'JWT'})}.${encode({'exp': expiresAt})}.signature';
+}
+
 Map<String, dynamic> _activeWorkspaceResponse(String workspaceId) => {
   'membership_status': 'active',
   'workspace_authorized': true,
@@ -58,11 +65,16 @@ Map<String, dynamic> _activeWorkspaceResponse(String workspaceId) => {
 };
 
 CanonicalResource _resource(String workspaceId) =>
-    CanonicalResource.fromServerJson({
-      'resource_id': 'resource-1',
-      'workspace_id': workspaceId,
-      'status': 'active',
-    })!;
+    CanonicalResource.fromServerResponse(
+      http.Response(
+        jsonEncode({
+          'resource_id': 'resource-1',
+          'workspace_id': workspaceId,
+          'status': 'active',
+        }),
+        200,
+      ),
+    )!;
 
 String? _header(http.BaseRequest request, String name) {
   final entry = request.headers.entries
@@ -120,6 +132,28 @@ void main() {
       expect(client.requests, isEmpty);
     },
   );
+
+  test('known expired session prevents every network request', () async {
+    final client = _RecordingClient((request, body) {
+      throw StateError('unexpected network request');
+    });
+    final transport = AuthenticatedHttpTransport(
+      client: client,
+      sessionProvider: () async =>
+          _session(accessToken: _jwtWithExpiry(DateTime.now().millisecondsSinceEpoch ~/ 1000 - 60)),
+      workspaceHintProvider: () => null,
+    );
+
+    await expectLater(
+      transport.getJson(
+        Uri.parse('https://example.test/v1/protected'),
+        resource: _resource('workspace-1'),
+      ),
+      throwsA(isA<AuthenticatedTransportException>()),
+    );
+
+    expect(client.requests, isEmpty);
+  });
 
   test('missing canonical resource prevents every network request', () async {
     final client = _RecordingClient((request, body) {
@@ -204,6 +238,40 @@ void main() {
     expect(client.requests.single.request.url.path, '/v1/authz/me');
   });
 
+  test('ambiguous active memberships prevent the protected network request', () async {
+    final client = _RecordingClient((request, body) {
+      expect(request.url.path, '/v1/authz/me');
+      return http.Response(
+        jsonEncode({
+          'membership_status': 'active',
+          'workspace_authorized': true,
+          'workspace_id': 'workspace-1',
+          'workspaces': [
+            {'workspace_id': 'workspace-1', 'membership_status': 'active'},
+            {'workspace_id': 'workspace-2', 'membership_status': 'active'},
+          ],
+        }),
+        200,
+      );
+    });
+    final transport = AuthenticatedHttpTransport(
+      client: client,
+      sessionProvider: () async => _session(),
+      workspaceHintProvider: () => null,
+    );
+
+    await expectLater(
+      transport.getJson(
+        Uri.parse('https://example.test/v1/protected'),
+        resource: _resource('workspace-1'),
+      ),
+      throwsA(isA<AuthenticatedTransportException>()),
+    );
+
+    expect(client.requests, hasLength(1));
+    expect(client.requests.single.request.url.path, '/v1/authz/me');
+  });
+
   test(
     'cached workspace is only a hint and server workspace is used',
     () async {
@@ -270,6 +338,40 @@ void main() {
       });
     },
   );
+
+  test('cached workspace mismatch cannot override server selection', () async {
+    final client = _RecordingClient((request, body) {
+      if (request.url.path == '/v1/authz/me') {
+        expect(
+          _header(request, 'X-InsightFlow-Workspace-ID'),
+          'cached-workspace',
+        );
+        return http.Response(
+          jsonEncode(_activeWorkspaceResponse('server-workspace')),
+          200,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final transport = AuthenticatedHttpTransport(
+      client: client,
+      sessionProvider: () async => _session(),
+      workspaceHintProvider: () => 'cached-workspace',
+    );
+
+    final response = await transport.getJson(
+      Uri.parse('https://example.test/v1/protected'),
+      resource: _resource('server-workspace'),
+    );
+
+    final protectedRequest = client.requests.last.request;
+    expect(response.statusCode, 200);
+    expect(client.requests, hasLength(2));
+    expect(
+      _header(protectedRequest, 'X-InsightFlow-Workspace-ID'),
+      'server-workspace',
+    );
+  });
 
   test(
     'valid GET requests carry bearer, workspace, and resource headers',
@@ -378,6 +480,82 @@ void main() {
       }),
       isNull,
     );
+    expect(
+      CanonicalResource.fromServerJson({
+        'resource_id': 42,
+        'workspace_id': 'workspace-1',
+        'status': 'active',
+      }),
+      isNull,
+    );
+    expect(
+      CanonicalResource.fromServerJson({
+        'resource_id': 'resource-1',
+        'workspace_id': 'workspace-1',
+      }),
+      isNull,
+    );
+    expect(
+      CanonicalResource.fromServerJson({
+        'resource_id': 'resource-1',
+        'dataset_id': 'resource-1',
+        'workspace_id': 'workspace-1',
+        'status': 'active',
+      }),
+      isNull,
+    );
+    expect(
+      CanonicalResource.fromServerResponse(
+        http.Response(
+          jsonEncode({
+            'resource_id': 'resource-1',
+            'workspace_id': 'workspace-1',
+            'status': 'revoked',
+          }),
+          200,
+        ),
+      ),
+      isNull,
+    );
+    expect(
+      CanonicalResource.fromServerResponse(
+        http.Response(
+          jsonEncode({
+            'resource_id': 'resource-1',
+            'workspace_id': 'workspace-1',
+            'status': 'active',
+          }),
+          403,
+        ),
+      ),
+      isNull,
+    );
+  });
+
+  test('caller-supplied server-shaped resources prevent protected I/O', () async {
+    final client = _RecordingClient((request, body) {
+      throw StateError('unexpected network request');
+    });
+    final callerSuppliedResource = CanonicalResource.fromServerJson({
+      'resource_id': 'resource-1',
+      'workspace_id': 'workspace-1',
+      'status': 'active',
+    });
+    final transport = AuthenticatedHttpTransport(
+      client: client,
+      sessionProvider: () async => _session(),
+      workspaceHintProvider: () => null,
+    );
+
+    await expectLater(
+      transport.getJson(
+        Uri.parse('https://example.test/v1/protected'),
+        resource: callerSuppliedResource,
+      ),
+      throwsA(isA<AuthenticatedTransportException>()),
+    );
+
+    expect(client.requests, isEmpty);
   });
 
   test(
@@ -410,4 +588,33 @@ void main() {
       expect(client.requests.single.request.url.path, '/v1/authz/me');
     },
   );
+
+  test('backend denial for a revoked grant is preserved', () async {
+    final client = _RecordingClient((request, body) {
+      if (request.url.path == '/v1/authz/me') {
+        return http.Response(
+          jsonEncode(_activeWorkspaceResponse('workspace-1')),
+          200,
+        );
+      }
+      return http.Response('{"detail":"denied"}', 403);
+    });
+    final transport = AuthenticatedHttpTransport(
+      client: client,
+      sessionProvider: () async => _session(),
+      workspaceHintProvider: () => null,
+    );
+
+    final response = await transport.getJson(
+      Uri.parse('https://example.test/v1/protected'),
+      resource: _resource('workspace-1'),
+    );
+
+    expect(response.statusCode, 403);
+    expect(client.requests, hasLength(2));
+    expect(
+      _header(client.requests.last.request, 'Authorization'),
+      'Bearer access-token',
+    );
+  });
 }
