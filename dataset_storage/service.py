@@ -257,8 +257,8 @@ def _structured_summary(
         "status": dataset.status,
         "workspace_id": workspace_id,
         "owner_principal_id": principal_id,
-        "content_sha256": current.file_hash if current else dataset.file_hash,
-        "schema_sha256": current.schema_hash if current else dataset.schema_hash,
+        "content_sha256": getattr(current, "file_hash", None) if current else getattr(dataset, "file_hash", None),
+        "schema_sha256": getattr(current, "schema_hash", None) if current else getattr(dataset, "schema_hash", None),
         "protected_original": True,
         "storage_provider": current.storage_provider if current else dataset.storage_provider,
         "storage_mode": "sql_structured",
@@ -1563,10 +1563,6 @@ def upload_managed_dataset_stream(
     location_id: str | None = None,
 ) -> dict[str, Any]:
     claims = _claims(token)
-    if dataset_id is not None:
-        dataset_id = _canonical_dataset_id(dataset_id)
-    if replace_dataset_id is not None:
-        replace_dataset_id = _canonical_dataset_id(replace_dataset_id)
     requested_new_dataset = dataset_id is None
     if replace_dataset_id is not None:
         if dataset_id is not None and dataset_id != replace_dataset_id:
@@ -1582,6 +1578,11 @@ def upload_managed_dataset_stream(
         )
     else:
         context = _authorize_upload(claims, workspace_id, location_id=location_id)
+
+    if dataset_id is not None:
+        dataset_id = _canonical_dataset_id(dataset_id)
+    if replace_dataset_id is not None:
+        replace_dataset_id = _canonical_dataset_id(replace_dataset_id)
 
     safe_name = _safe_filename(filename)
     safe_dataset_name = _safe_dataset_name(dataset_name, safe_name)
