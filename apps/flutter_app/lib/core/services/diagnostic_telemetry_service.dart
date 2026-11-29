@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/backend_origin.dart';
+import '../security/outbound_privacy_guard.dart';
+import '../security/privacy_mode.dart';
 
 /// Best-effort, privacy-filtered diagnostics delivery. Failures here never
 /// interrupt sign-in, data access, or a user's requested operation.
@@ -20,11 +22,32 @@ class InsightFlowDiagnosticTelemetry {
   static bool _creatingSession = false;
   static DateTime? _expiresAt;
   static Future<void> _serial = Future<void>.value();
-  static String? _correlationId;
+
+  static PrivacyConsentRequest consentRequestFor(Uri destination) =>
+      PrivacyConsent.request(
+        operation: PrivacyOperation.telemetry,
+        destination: destination.toString(),
+        scopeId: 'diagnostics-sanitized-events',
+        dataDescription:
+            'allowlisted diagnostic labels, status codes, and correlation IDs',
+        operationDescription: 'deliver best-effort application diagnostics',
+        sensitiveContent:
+            'no workbook values, filenames, schemas, request bodies, tokens, '
+            'cookies, response bodies, or stack traces',
+      );
+
+  static Uri get _sessionUri =>
+      Uri.parse('$_apiOrigin/v1/diagnostics/sessions');
+  static Uri get _claimUri =>
+      Uri.parse('$_apiOrigin/v1/diagnostics/sessions/claim');
+  static Uri get _eventsUri => Uri.parse('$_apiOrigin/v1/diagnostics/events');
+
+  static bool _telemetryAllowed(Uri destination) =>
+      PrivacyConsent.has(consentRequestFor(destination));
 
   static String correlationId(String prefix) {
-    final value = '$prefix-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
-    _correlationId = value;
+    final value =
+        '$prefix-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
     return value;
   }
 
@@ -38,6 +61,7 @@ class InsightFlowDiagnosticTelemetry {
     String? correlation,
     Map<String, Object?> metadata = const {},
   }) {
+    if (!_telemetryAllowed(_eventsUri)) return;
     // Only fixed labels, status codes and explicitly allowlisted metadata
     // should be passed here. Never pass response bodies, tokens, user content,
     // workbook data, cookies, or request headers.
@@ -50,7 +74,7 @@ class InsightFlowDiagnosticTelemetry {
         'component': component,
         if (operation != null) 'operation': operation,
         if (code != null) 'code': code,
-        if (metadata.isNotEmpty) 'metadata': metadata,
+        if (metadata.isNotEmpty) 'metadata': _sanitizeMetadata(metadata),
       },
       'sanitized_error': code,
     };
@@ -64,9 +88,12 @@ class InsightFlowDiagnosticTelemetry {
   }
 
   static Future<void> _ensureSession() async {
+    if (!_telemetryAllowed(_sessionUri)) return;
     if (_sessionId != null &&
         _expiresAt != null &&
-        DateTime.now().isBefore(_expiresAt!.subtract(const Duration(seconds: 20)))) {
+        DateTime.now().isBefore(
+          _expiresAt!.subtract(const Duration(seconds: 20)),
+        )) {
       return;
     }
     if (_creatingSession) return;
@@ -76,8 +103,10 @@ class InsightFlowDiagnosticTelemetry {
     _expiresAt = null;
     _creatingSession = true;
     try {
+      final uri = _sessionUri;
+      OutboundPrivacyGuard.requireTelemetryConsent(consentRequestFor(uri));
       final response = await _client
-          .post(Uri.parse('$_apiOrigin/v1/diagnostics/sessions'))
+          .post(uri)
           .timeout(const Duration(seconds: 8));
       if (response.statusCode < 200 || response.statusCode >= 300) return;
       final decoded = jsonDecode(response.body);
@@ -94,14 +123,17 @@ class InsightFlowDiagnosticTelemetry {
   }
 
   static Future<void> _tryClaim() async {
+    if (!_telemetryAllowed(_claimUri)) return;
     if (_claimed || _sessionId == null || _claimSecret == null) return;
     if (!Supabase.instance.isInitialized) return;
     final token = Supabase.instance.client.auth.currentSession?.accessToken;
     if (token == null || token.isEmpty) return;
     try {
+      final uri = _claimUri;
+      OutboundPrivacyGuard.requireTelemetryConsent(consentRequestFor(uri));
       final response = await _client
           .post(
-            Uri.parse('$_apiOrigin/v1/diagnostics/sessions/claim'),
+            uri,
             headers: {
               'Authorization': 'Bearer $token',
               'Content-Type': 'application/json',
@@ -123,6 +155,7 @@ class InsightFlowDiagnosticTelemetry {
   }
 
   static Future<void> _flush() async {
+    if (!_telemetryAllowed(_eventsUri)) return;
     final currentSubject = Supabase.instance.isInitialized
         ? Supabase.instance.client.auth.currentUser?.id
         : null;
@@ -149,7 +182,6 @@ class InsightFlowDiagnosticTelemetry {
           : null;
       final authenticated = token != null && token.isNotEmpty;
       if (_claimed && !authenticated) return;
-      final uri = Uri.parse('$_apiOrigin/v1/diagnostics/events');
       final body = <String, dynamic>{
         'session_id': _sessionId,
         'correlation_id': event['correlation_id'],
@@ -160,9 +192,13 @@ class InsightFlowDiagnosticTelemetry {
         if (!authenticated) 'claim_secret': _claimSecret,
       };
       try {
+        if (!_telemetryAllowed(_eventsUri)) return;
+        OutboundPrivacyGuard.requireTelemetryConsent(
+          consentRequestFor(_eventsUri),
+        );
         final response = await _client
             .post(
-              uri,
+              _eventsUri,
               headers: {
                 'Content-Type': 'application/json',
                 if (authenticated) 'Authorization': 'Bearer $token',
@@ -185,5 +221,24 @@ class InsightFlowDiagnosticTelemetry {
         return;
       }
     }
+  }
+
+  static Map<String, Object?> _sanitizeMetadata(Map<String, Object?> input) {
+    const allowedKeys = <String>{
+      'auth_event',
+      'session_available',
+      'completed',
+      'handoff_started',
+      'http_status',
+    };
+    final output = <String, Object?>{};
+    for (final entry in input.entries) {
+      if (!allowedKeys.contains(entry.key)) continue;
+      final value = entry.value;
+      if (value is String || value is num || value is bool || value == null) {
+        output[entry.key] = value;
+      }
+    }
+    return output;
   }
 }

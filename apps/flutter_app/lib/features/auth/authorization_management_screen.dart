@@ -10,6 +10,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
+import '../../core/security/outbound_privacy_guard.dart';
+import '../../core/security/privacy_mode.dart';
 import '../../tech_background.dart';
 import 'auth_glass_widgets.dart';
 import 'account_management_screen.dart';
@@ -51,9 +53,7 @@ class _AuthorizationManagementScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              error.toString().replaceFirst('Bad state: ', ''),
-            ),
+            content: Text(error.toString().replaceFirst('Bad state: ', '')),
           ),
         );
       }
@@ -169,7 +169,8 @@ class _AuthorizationManagementScreenState
       return [const _MetaRow('Status', 'No members in this scope.')];
     }
     final roles = List<String>.from(_snapshot['role_ids'] ?? const []);
-    final owner = roles.contains('organization_owner') || roles.contains('branch_head');
+    final owner =
+        roles.contains('organization_owner') || roles.contains('branch_head');
     return members.expand<Widget>((member) {
       final uid = member['uid']?.toString() ?? '';
       final status = member['membership_status']?.toString() ?? 'active';
@@ -292,14 +293,14 @@ class _AuthorizationManagementScreenState
         .toList();
     final delegatedMemberIds = lead
         ? delegations
-            .expand((d) => (d['member_ids'] as List? ?? const []))
-            .map((e) => e.toString())
-            .toSet()
+              .expand((d) => (d['member_ids'] as List? ?? const []))
+              .map((e) => e.toString())
+              .toSet()
         : <String>{};
     final members = lead
         ? allMembers
-            .where((m) => delegatedMemberIds.contains(m['uid']?.toString()))
-            .toList()
+              .where((m) => delegatedMemberIds.contains(m['uid']?.toString()))
+              .toList()
         : allMembers;
     final datasets = (_snapshot['datasets'] as List? ?? const [])
         .whereType<Map>()
@@ -311,7 +312,8 @@ class _AuthorizationManagementScreenState
     final rows = <Widget>[];
     for (final dataset in datasets) {
       final datasetId = dataset['dataset_id']?.toString() ?? '';
-      final delegatedDataset = lead &&
+      final delegatedDataset =
+          lead &&
           delegations.any(
             (d) => (d['dataset_ids'] as List? ?? const [])
                 .map((e) => e.toString())
@@ -411,7 +413,9 @@ class _AuthorizationManagementScreenState
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Bad state: ', '')),
+          ),
         );
       }
     }
@@ -430,7 +434,9 @@ class _AuthorizationManagementScreenState
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Bad state: ', '')),
+          ),
         );
       }
     }
@@ -441,6 +447,11 @@ class _AuthorizationManagementScreenState
     PlatformFile file,
     String successMessage,
   ) async {
+    if (secureLocalOnly) {
+      throw StateError(
+        'Managed dataset uploads are disabled in secure local mode.',
+      );
+    }
     final size = file.size;
     final stream = file.readStream;
     if (size <= 0 || stream == null) {
@@ -471,6 +482,44 @@ class _AuthorizationManagementScreenState
           filename: file.name,
         ),
       );
+      final consent = PrivacyConsent.request(
+        operation: PrivacyOperation.remoteFileUpload,
+        destination: request.url.toString(),
+        scopeId: 'managed-version:${path}:${file.name}:$size',
+        dataDescription:
+            'the selected CSV file bytes and filename for a managed dataset '
+            'version import',
+        operationDescription: 'upload a new protected dataset version',
+        sensitiveContent:
+            'raw CSV rows, identifiers, schemas, filenames, and derived '
+            'dataset content',
+      );
+      if (!PrivacyConsent.has(consent)) {
+        final allowed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Allow managed dataset upload?'),
+            content: Text(consent.explanation),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('DENY'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('ALLOW DESTINATION'),
+              ),
+            ],
+          ),
+        );
+        if (allowed != true) {
+          throw StateError(
+            'Managed dataset upload was denied; no data was sent.',
+          );
+        }
+        PrivacyConsent.grant(consent);
+      }
+      OutboundPrivacyGuard.requireFileUploadConsent(consent);
       final response = await request.send();
       setState(() => _datasetUploadStatus = 'Validating');
       final body = await response.stream.bytesToString();
@@ -492,22 +541,25 @@ class _AuthorizationManagementScreenState
       if (mounted) setState(() => _datasetUploadStatus = 'Ready');
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(successMessage)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(successMessage)));
       }
     } catch (error) {
       if (mounted) {
         setState(() => _datasetUploadStatus = 'Failed');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Bad state: ', '')),
+          ),
         );
       }
     } finally {
       if (mounted) {
         setState(() {
           _datasetUploading = false;
-          if (_datasetUploadStatus == 'Ready' || _datasetUploadStatus == 'Failed') {
+          if (_datasetUploadStatus == 'Ready' ||
+              _datasetUploadStatus == 'Failed') {
             _datasetUploadStatus = null;
             _datasetUploadFileName = null;
             _datasetUploadFileSize = null;
@@ -553,7 +605,9 @@ class _AuthorizationManagementScreenState
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Bad state: ', '')),
+          ),
         );
       }
     }
@@ -584,7 +638,9 @@ class _AuthorizationManagementScreenState
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Bad state: ', '')),
+          ),
         );
       }
     }
@@ -593,7 +649,8 @@ class _AuthorizationManagementScreenState
   String _formatBytes(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (bytes < 1024 * 1024 * 1024)
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
@@ -640,7 +697,8 @@ class _AuthorizationManagementScreenState
 
     for (final dataset in datasets) {
       final id = dataset['dataset_id']?.toString() ?? '';
-      final name = dataset['original_filename']?.toString() ??
+      final name =
+          dataset['original_filename']?.toString() ??
           dataset['display_name']?.toString() ??
           id;
       final version = dataset['current_version']?.toString() ?? '—';
@@ -652,11 +710,13 @@ class _AuthorizationManagementScreenState
 
       rows.add(_MetaRow(name, '$rowCount rows · $columnCount columns'));
       rows.add(_MetaRow('Version', '$version · ${status.toUpperCase()}'));
-      rows.add(_MetaRow(
-        'Uploaded',
-        '$uploadedBy · ${dataset['created_at']?.toString() ?? '—'}'
-            '${size == null ? '' : ' · $size bytes'}',
-      ));
+      rows.add(
+        _MetaRow(
+          'Uploaded',
+          '$uploadedBy · ${dataset['created_at']?.toString() ?? '—'}'
+              '${size == null ? '' : ' · $size bytes'}',
+        ),
+      );
       rows.add(_MetaRow('Status', status.toUpperCase()));
       rows.add(
         Wrap(
@@ -855,7 +915,8 @@ class _AuthorizationManagementScreenState
     }
 
     final roles = List<String>.from(_snapshot['role_ids'] ?? const []);
-    final isOwner = roles.contains('organization_owner') || roles.contains('branch_head');
+    final isOwner =
+        roles.contains('organization_owner') || roles.contains('branch_head');
     final isManager = roles.contains('manager');
     final isLead = roles.contains('team_lead');
     final isViewer = roles.contains('external_viewer');
@@ -963,10 +1024,7 @@ class _AuthorizationManagementScreenState
             runSpacing: 8,
             children: [
               TextButton(onPressed: _load, child: const Text('Refresh')),
-              TextButton(
-                onPressed: _logout,
-                child: const Text('Log out'),
-              ),
+              TextButton(onPressed: _logout, child: const Text('Log out')),
             ],
           ),
         ),
@@ -999,9 +1057,7 @@ class _PortalGlassScaffold extends StatelessWidget {
         child: Stack(
           children: [
             const Positioned.fill(
-              child: GlassBackgroundSource(
-                child: TechAnimatedBackground(),
-              ),
+              child: GlassBackgroundSource(child: TechAnimatedBackground()),
             ),
             Positioned.fill(
               child: SafeArea(
@@ -1015,7 +1071,12 @@ class _PortalGlassScaffold extends StatelessWidget {
 
                     return SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(horizontal, 10, horizontal, 28),
+                      padding: EdgeInsets.fromLTRB(
+                        horizontal,
+                        10,
+                        horizontal,
+                        28,
+                      ),
                       child: Center(
                         child: SizedBox(
                           width: contentWidth,
@@ -1083,90 +1144,90 @@ class _PortalGlassAppBar extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
         child: Row(
-        children: [
-          // Brand mark is deliberately kept inside the same glass surface,
-          // so the background glow/refraction visibly passes through it.
-          const Icon(
-            Icons.terminal,
-            color: TechColors.borderActive,
-            size: 18,
-          ),
-          const SizedBox(width: 9),
-          const Text(
-            'InsightFlow',
-            style: TextStyle(
-              color: TechColors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              fontFamily: 'monospace',
-              letterSpacing: 0.2,
+          children: [
+            // Brand mark is deliberately kept inside the same glass surface,
+            // so the background glow/refraction visibly passes through it.
+            const Icon(
+              Icons.terminal,
+              color: TechColors.borderActive,
+              size: 18,
             ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            width: 1,
-            height: 20,
-            color: Colors.white.withValues(alpha: 0.16),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Row(
-              children: [
-                Icon(
-                  Icons.admin_panel_settings_outlined,
-                  size: 16,
-                  color: Colors.white.withValues(alpha: 0.58),
-                ),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: TechColors.textPrimary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.42),
-                      fontSize: 9,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          _PortalGlassIconButton(
-            tooltip: 'Account',
-            icon: Icons.account_circle_outlined,
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const AccountManagementScreen(),
+            const SizedBox(width: 9),
+            const Text(
+              'InsightFlow',
+              style: TextStyle(
+                color: TechColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'monospace',
+                letterSpacing: 0.2,
               ),
             ),
-          ),
-          _PortalGlassIconButton(
-            tooltip: 'Sign out',
-            icon: Icons.logout,
-            onPressed: onLogout,
-          ),
-        ],
+            const SizedBox(width: 12),
+            Container(
+              width: 1,
+              height: 20,
+              color: Colors.white.withValues(alpha: 0.16),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.admin_panel_settings_outlined,
+                    size: 16,
+                    color: Colors.white.withValues(alpha: 0.58),
+                  ),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: TechColors.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.42),
+                        fontSize: 9,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            _PortalGlassIconButton(
+              tooltip: 'Account',
+              icon: Icons.account_circle_outlined,
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const AccountManagementScreen(),
+                ),
+              ),
+            ),
+            _PortalGlassIconButton(
+              tooltip: 'Sign out',
+              icon: Icons.logout,
+              onPressed: onLogout,
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
   }
 }
 
@@ -1197,11 +1258,7 @@ class _PortalGlassIconButton extends StatelessWidget {
       glowColor: kDockWhiteGlow.withValues(alpha: kDockGlowAlpha),
       glowRadius: kDockGlowRadius,
       interactionScale: kDockInteractionScale,
-      child: Icon(
-        icon,
-        size: 17,
-        color: TechColors.textPrimary,
-      ),
+      child: Icon(icon, size: 17, color: TechColors.textPrimary),
     );
   }
 }
@@ -1216,7 +1273,11 @@ class _ResponsivePortalSections extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final columns = width >= 1120 ? 3 : width >= 720 ? 2 : 1;
+        final columns = width >= 1120
+            ? 3
+            : width >= 720
+            ? 2
+            : 1;
         final gap = width >= 720 ? 14.0 : 10.0;
 
         if (columns == 1) {

@@ -14,6 +14,7 @@ import '../config/backend_origin.dart';
 import 'package:http/http.dart' as http;
 import 'data_cleaning_service.dart'; // reuse CleaningResult, writeCleanedDataToSheet
 import '../security/privacy_mode.dart';
+import '../security/outbound_privacy_guard.dart';
 
 final String _agenticCleaningBackendUrl = insightFlowBackendOrigin;
 
@@ -23,24 +24,44 @@ class AgenticCleaningService {
   static Future<Map<String, dynamic>> previewSteps({
     required String text,
     required List<String> availableColumns,
+    PrivacyConsentRequest? consent,
+    http.Client? client,
   }) async {
     if (secureLocalOnly) {
-      return {"steps": [], "message": "Remote cleaning preview is disabled in secure local mode.", "step_count": 0};
+      return {
+        "steps": [],
+        "message": "Remote cleaning preview is disabled in secure local mode.",
+        "step_count": 0,
+      };
     }
     try {
-      final res = await http
+      final uri = Uri.parse(
+        "$_agenticCleaningBackendUrl/agentic_clean_preview",
+      );
+      OutboundPrivacyGuard.requireConsentFor(
+        operation: PrivacyOperation.datasetCleaning,
+        destination: uri.toString(),
+        request: consent,
+      );
+      final transport = client ?? http.Client();
+      final res = await transport
           .post(
-        Uri.parse("$_agenticCleaningBackendUrl/agentic_clean_preview"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({
-          "text": text,
-          "available_columns": availableColumns,
-        }),
-      )
+            uri,
+            headers: {"Content-Type": "application/json"},
+            body: jsonEncode({
+              "text": text,
+              "available_columns": availableColumns,
+            }),
+          )
           .timeout(const Duration(seconds: 15));
+      if (client == null) transport.close();
       return jsonDecode(res.body) as Map<String, dynamic>;
     } catch (e) {
-      return {"steps": [], "message": "⚠️ Could not reach AI server: $e", "step_count": 0};
+      return {
+        "steps": [],
+        "message": "⚠️ Could not reach AI server: $e",
+        "step_count": 0,
+      };
     }
   }
 
@@ -52,12 +73,18 @@ class AgenticCleaningService {
     required String fileName,
     required String query,
     String outputSheetName = "Cleaned_Data",
+    PrivacyConsentRequest? consent,
+    http.Client? client,
   }) async {
     if (secureLocalOnly) {
       return CleaningResult(
         success: false,
         message: "Remote AI cleaning is disabled in secure local mode.",
-        before: {}, after: {}, comparison: {}, cleaningReport: {}, export: {},
+        before: {},
+        after: {},
+        comparison: {},
+        cleaningReport: {},
+        export: {},
         error: "SECURE_LOCAL_ONLY",
       );
     }
@@ -72,7 +99,14 @@ class AgenticCleaningService {
       request.fields['text'] = query;
       request.fields['output_sheet_name'] = outputSheetName;
 
-      final streamedResponse = await request.send();
+      OutboundPrivacyGuard.requireConsentFor(
+        operation: PrivacyOperation.datasetCleaning,
+        destination: request.url.toString(),
+        request: consent,
+      );
+      final transport = client ?? http.Client();
+      final streamedResponse = await transport.send(request);
+      if (client == null) transport.close();
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200) {
@@ -82,14 +116,22 @@ class AgenticCleaningService {
       return CleaningResult(
         success: false,
         message: "Server error: ${response.statusCode}",
-        before: {}, after: {}, comparison: {}, cleaningReport: {}, export: {},
+        before: {},
+        after: {},
+        comparison: {},
+        cleaningReport: {},
+        export: {},
         error: response.body,
       );
     } catch (e) {
       return CleaningResult(
         success: false,
         message: "⚠️ Could not reach AI server. Check your connection.",
-        before: {}, after: {}, comparison: {}, cleaningReport: {}, export: {},
+        before: {},
+        after: {},
+        comparison: {},
+        cleaningReport: {},
+        export: {},
         error: e.toString(),
       );
     }
@@ -101,18 +143,24 @@ class AgenticCleaningService {
     required List<int> fileBytes,
     required String fileName,
     required String query,
+    PrivacyConsentRequest? consent,
+    http.Client? client,
   }) async {
     final result = await cleanWithQuery(
       fileBytes: fileBytes,
       fileName: fileName,
       query: query,
+      consent: consent,
+      client: client,
     );
 
     if (!result.success) {
       return "❌ Cleaning failed: ${result.error ?? result.message}";
     }
 
-    final writeResult = await DataCleaningService.writeCleanedDataToSheet(result);
+    final writeResult = await DataCleaningService.writeCleanedDataToSheet(
+      result,
+    );
     if (writeResult['success'] != true) {
       return "⚠️ Data cleaned but failed to write to sheet: ${writeResult['error']}";
     }

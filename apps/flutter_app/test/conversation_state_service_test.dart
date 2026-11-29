@@ -7,31 +7,37 @@ import 'package:http/testing.dart';
 import '../lib/core/services/conversation_state_service.dart';
 
 void main() {
-  test('meta questions use local assistant endpoint without dataset state', () async {
-    late http.Request captured;
-    final client = MockClient((request) async {
-      captured = request;
-      return http.Response(
-        jsonEncode({
-          'success': true,
-          'handled': true,
-          'response_type': 'assistant_meta',
-          'intent': 'creator',
-          'summary': 'InsightFlow was created by Pritish Mete.',
-        }),
-        200,
+  test(
+    'meta questions use local assistant endpoint without dataset state',
+    () async {
+      late http.Request captured;
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'handled': true,
+            'response_type': 'assistant_meta',
+            'intent': 'creator',
+            'summary': 'InsightFlow was created by Pritish Mete.',
+          }),
+          200,
+        );
+      });
+      final service = ConversationStateService(
+        client: client,
+        baseUri: Uri.parse('http://127.0.0.1:8000'),
       );
-    });
-    final service = ConversationStateService(client: client);
 
-    final result = await service.meta('Who made you?');
+      final result = await service.meta('Who made you?');
 
-    expect(captured.url.path, '/v1/assistant/meta');
-    expect(captured.bodyFields['surface'], 'detail_analysis');
-    expect(captured.bodyFields['text'], 'Who made you?');
-    expect(result['handled'], isTrue);
-    expect(result['summary'], contains('Pritish Mete'));
-  });
+      expect(captured.url.path, '/v1/assistant/meta');
+      expect(captured.bodyFields['surface'], 'detail_analysis');
+      expect(captured.bodyFields['text'], 'Who made you?');
+      expect(result['handled'], isTrue);
+      expect(result['summary'], contains('Pritish Mete'));
+    },
+  );
 
   test('suggestions call local structured endpoint', () async {
     late http.Request captured;
@@ -46,7 +52,7 @@ void main() {
               'id': 'region-year',
               'label': 'How did North perform in 2025?',
               'query': 'How did North perform in 2025?',
-            }
+            },
           ],
         }),
         200,
@@ -69,35 +75,43 @@ void main() {
     expect((result['suggestions'] as List).single['query'], contains('North'));
   });
 
-  test('summary uses encoded session id and preserves structured response', () async {
-    final client = MockClient((request) async {
-      expect(request.url.path, '/v1/conversation/summary/session%20one');
-      return http.Response(
-        jsonEncode({
-          'success': true,
-          'response_type': 'session_summary',
-          'current_scope': 'North',
-          'active_filters': {'year': 2025},
-        }),
-        200,
+  test(
+    'summary uses encoded session id and preserves structured response',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/v1/conversation/summary/session%20one');
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'response_type': 'session_summary',
+            'current_scope': 'North',
+            'active_filters': {'year': 2025},
+          }),
+          200,
+        );
+      });
+      final service = ConversationStateService(
+        client: client,
+        baseUri: Uri.parse('http://127.0.0.1:8000'),
       );
-    });
+
+      final result = await service.summary('session one');
+      expect(result['current_scope'], 'North');
+      expect((result['active_filters'] as Map)['year'], 2025);
+    },
+  );
+
+  test('failed state request throws readable FormatException', () async {
+    final client = MockClient(
+      (request) async => http.Response(
+        jsonEncode({'success': false, 'error': 'state unavailable'}),
+        500,
+      ),
+    );
     final service = ConversationStateService(
       client: client,
       baseUri: Uri.parse('http://127.0.0.1:8000'),
     );
-
-    final result = await service.summary('session one');
-    expect(result['current_scope'], 'North');
-    expect((result['active_filters'] as Map)['year'], 2025);
-  });
-
-  test('failed state request throws readable FormatException', () async {
-    final client = MockClient((request) async => http.Response(
-          jsonEncode({'success': false, 'error': 'state unavailable'}),
-          500,
-        ));
-    final service = ConversationStateService(client: client);
 
     expect(
       () => service.state('broken'),
@@ -134,7 +148,10 @@ void main() {
         200,
       );
     });
-    final service = ConversationStateService(client: client);
+    final service = ConversationStateService(
+      client: client,
+      baseUri: Uri.parse('http://127.0.0.1:8000'),
+    );
 
     final snapshot = await service.snapshot('s1');
     await service.restore(

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../core/services/data_cleaning_service.dart';
+import '../../core/config/backend_origin.dart';
+import '../../core/security/privacy_mode.dart';
 import '../dashboard/data_screen.dart';
 
 class DataCleaningScreen extends StatefulWidget {
@@ -18,6 +20,7 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
   late CleaningConfig config;
   bool isProcessing = false;
   CleaningResult? lastResult;
+  PrivacyConsentRequest? _cleaningConsent;
   bool showAdvancedOptions = false;
 
   @override
@@ -35,10 +38,31 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
     setState(() => isProcessing = true);
 
     try {
+      PrivacyConsentRequest? consent;
+      if (!secureLocalOnly) {
+        consent = await widget.state.requestRemoteConsent(
+          operation: PrivacyOperation.datasetCleaning,
+          destination: '$insightFlowBackendOrigin/clean_data',
+          dataDescription:
+              'the selected file bytes, filename, worksheet rows, and '
+              'cleaning configuration',
+          operationDescription: 'clean the selected dataset remotely',
+        );
+        if (consent == null) {
+          setState(() => isProcessing = false);
+          _showAlert(
+            'Cleaning blocked',
+            'No data was sent because consent was denied.',
+          );
+          return;
+        }
+      }
+      _cleaningConsent = consent;
       final result = await DataCleaningService.cleanData(
         fileBytes: widget.state.currentFileBytes!,
         fileName: widget.state.currentFileName ?? 'data.csv',
         config: config,
+        consent: consent,
       );
 
       setState(() {
@@ -66,7 +90,9 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
     setState(() => isProcessing = true);
 
     try {
-      final result = await DataCleaningService.writeCleanedDataToSheet(lastResult!);
+      final result = await DataCleaningService.writeCleanedDataToSheet(
+        lastResult!,
+      );
 
       setState(() => isProcessing = false);
 
@@ -75,6 +101,7 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
           fileBytes: widget.state.currentFileBytes!,
           fileName: widget.state.currentFileName ?? 'data.csv',
           config: config,
+          consent: _cleaningConsent,
         );
         _showAlert('Success', message);
       } else {
@@ -127,9 +154,7 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
         const SizedBox(height: 20),
 
         // Results display
-        if (lastResult != null) ...[
-          _buildResultsDisplay(),
-        ],
+        if (lastResult != null) ...[_buildResultsDisplay()],
       ],
     );
   }
@@ -144,92 +169,101 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
             'Standardize Column Names',
             'Convert to lowercase, remove special characters',
             config.standardizeCols,
-                (v) => setState(() => config = CleaningConfig(
-              standardizeCols: v,
-              removeDuplicates: config.removeDuplicates,
-              removeEmptyRows: config.removeEmptyRows,
-              handleMissingValues: config.handleMissingValues,
-              nullStrategy: config.nullStrategy,
-              normalizeText: config.normalizeText,
-              inferTypes: config.inferTypes,
-              handleOutliers: config.handleOutliers,
-              outlierMethod: config.outlierMethod,
-              outputSheetName: config.outputSheetName,
-            )),
+            (v) => setState(
+              () => config = CleaningConfig(
+                standardizeCols: v,
+                removeDuplicates: config.removeDuplicates,
+                removeEmptyRows: config.removeEmptyRows,
+                handleMissingValues: config.handleMissingValues,
+                nullStrategy: config.nullStrategy,
+                normalizeText: config.normalizeText,
+                inferTypes: config.inferTypes,
+                handleOutliers: config.handleOutliers,
+                outlierMethod: config.outlierMethod,
+                outputSheetName: config.outputSheetName,
+              ),
+            ),
             isLast: false,
           ),
           _buildToggleTile(
             'Remove Duplicates',
             'Delete rows that are completely identical',
             config.removeDuplicates,
-                (v) => setState(() => config = CleaningConfig(
-              standardizeCols: config.standardizeCols,
-              removeDuplicates: v,
-              removeEmptyRows: config.removeEmptyRows,
-              handleMissingValues: config.handleMissingValues,
-              nullStrategy: config.nullStrategy,
-              normalizeText: config.normalizeText,
-              inferTypes: config.inferTypes,
-              handleOutliers: config.handleOutliers,
-              outlierMethod: config.outlierMethod,
-              outputSheetName: config.outputSheetName,
-            )),
+            (v) => setState(
+              () => config = CleaningConfig(
+                standardizeCols: config.standardizeCols,
+                removeDuplicates: v,
+                removeEmptyRows: config.removeEmptyRows,
+                handleMissingValues: config.handleMissingValues,
+                nullStrategy: config.nullStrategy,
+                normalizeText: config.normalizeText,
+                inferTypes: config.inferTypes,
+                handleOutliers: config.handleOutliers,
+                outlierMethod: config.outlierMethod,
+                outputSheetName: config.outputSheetName,
+              ),
+            ),
             isLast: false,
           ),
           _buildToggleTile(
             'Remove Empty Rows',
             'Delete rows with all null/missing values',
             config.removeEmptyRows,
-                (v) => setState(() => config = CleaningConfig(
-              standardizeCols: config.standardizeCols,
-              removeDuplicates: config.removeDuplicates,
-              removeEmptyRows: v,
-              handleMissingValues: config.handleMissingValues,
-              nullStrategy: config.nullStrategy,
-              normalizeText: config.normalizeText,
-              inferTypes: config.inferTypes,
-              handleOutliers: config.handleOutliers,
-              outlierMethod: config.outlierMethod,
-              outputSheetName: config.outputSheetName,
-            )),
+            (v) => setState(
+              () => config = CleaningConfig(
+                standardizeCols: config.standardizeCols,
+                removeDuplicates: config.removeDuplicates,
+                removeEmptyRows: v,
+                handleMissingValues: config.handleMissingValues,
+                nullStrategy: config.nullStrategy,
+                normalizeText: config.normalizeText,
+                inferTypes: config.inferTypes,
+                handleOutliers: config.handleOutliers,
+                outlierMethod: config.outlierMethod,
+                outputSheetName: config.outputSheetName,
+              ),
+            ),
             isLast: false,
           ),
           _buildToggleTile(
             'Handle Missing Values',
             'Fill null/empty cells using intelligent strategies',
             config.handleMissingValues,
-                (v) => setState(() => config = CleaningConfig(
-              standardizeCols: config.standardizeCols,
-              removeDuplicates: config.removeDuplicates,
-              removeEmptyRows: config.removeEmptyRows,
-              handleMissingValues: v,
-              nullStrategy: config.nullStrategy,
-              normalizeText: config.normalizeText,
-              inferTypes: config.inferTypes,
-              handleOutliers: config.handleOutliers,
-              outlierMethod: config.outlierMethod,
-              outputSheetName: config.outputSheetName,
-            )),
+            (v) => setState(
+              () => config = CleaningConfig(
+                standardizeCols: config.standardizeCols,
+                removeDuplicates: config.removeDuplicates,
+                removeEmptyRows: config.removeEmptyRows,
+                handleMissingValues: v,
+                nullStrategy: config.nullStrategy,
+                normalizeText: config.normalizeText,
+                inferTypes: config.inferTypes,
+                handleOutliers: config.handleOutliers,
+                outlierMethod: config.outlierMethod,
+                outputSheetName: config.outputSheetName,
+              ),
+            ),
             isLast: false,
           ),
-          if (config.handleMissingValues)
-            _buildNullStrategySelector(),
+          if (config.handleMissingValues) _buildNullStrategySelector(),
           _buildToggleTile(
             'Normalize Text',
             'Strip whitespace, fix Unicode issues',
             config.normalizeText,
-                (v) => setState(() => config = CleaningConfig(
-              standardizeCols: config.standardizeCols,
-              removeDuplicates: config.removeDuplicates,
-              removeEmptyRows: config.removeEmptyRows,
-              handleMissingValues: config.handleMissingValues,
-              nullStrategy: config.nullStrategy,
-              normalizeText: v,
-              inferTypes: config.inferTypes,
-              handleOutliers: config.handleOutliers,
-              outlierMethod: config.outlierMethod,
-              outputSheetName: config.outputSheetName,
-            )),
+            (v) => setState(
+              () => config = CleaningConfig(
+                standardizeCols: config.standardizeCols,
+                removeDuplicates: config.removeDuplicates,
+                removeEmptyRows: config.removeEmptyRows,
+                handleMissingValues: config.handleMissingValues,
+                nullStrategy: config.nullStrategy,
+                normalizeText: v,
+                inferTypes: config.inferTypes,
+                handleOutliers: config.handleOutliers,
+                outlierMethod: config.outlierMethod,
+                outputSheetName: config.outputSheetName,
+              ),
+            ),
             isLast: true,
           ),
         ],
@@ -238,7 +272,14 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
   }
 
   Widget _buildNullStrategySelector() {
-    final strategies = ['smart', 'mean', 'median', 'mode', 'forward_fill', 'drop'];
+    final strategies = [
+      'smart',
+      'mean',
+      'median',
+      'mode',
+      'forward_fill',
+      'drop',
+    ];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -267,20 +308,25 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
             children: strategies.map((strategy) {
               final isSelected = config.nullStrategy == strategy;
               return GestureDetector(
-                onTap: () => setState(() => config = CleaningConfig(
-                  standardizeCols: config.standardizeCols,
-                  removeDuplicates: config.removeDuplicates,
-                  removeEmptyRows: config.removeEmptyRows,
-                  handleMissingValues: config.handleMissingValues,
-                  nullStrategy: strategy,
-                  normalizeText: config.normalizeText,
-                  inferTypes: config.inferTypes,
-                  handleOutliers: config.handleOutliers,
-                  outlierMethod: config.outlierMethod,
-                  outputSheetName: config.outputSheetName,
-                )),
+                onTap: () => setState(
+                  () => config = CleaningConfig(
+                    standardizeCols: config.standardizeCols,
+                    removeDuplicates: config.removeDuplicates,
+                    removeEmptyRows: config.removeEmptyRows,
+                    handleMissingValues: config.handleMissingValues,
+                    nullStrategy: strategy,
+                    normalizeText: config.normalizeText,
+                    inferTypes: config.inferTypes,
+                    handleOutliers: config.handleOutliers,
+                    outlierMethod: config.outlierMethod,
+                    outputSheetName: config.outputSheetName,
+                  ),
+                ),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: isSelected
                         ? CupertinoColors.activeBlue
@@ -291,7 +337,9 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
                     strategy,
                     style: TextStyle(
                       fontSize: 12,
-                      color: isSelected ? CupertinoColors.white : CupertinoColors.label.resolveFrom(context),
+                      color: isSelected
+                          ? CupertinoColors.white
+                          : CupertinoColors.label.resolveFrom(context),
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -343,40 +391,43 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
             'Infer Column Types',
             'Auto-detect numeric, datetime, categorical columns',
             config.inferTypes,
-                (v) => setState(() => config = CleaningConfig(
-              standardizeCols: config.standardizeCols,
-              removeDuplicates: config.removeDuplicates,
-              removeEmptyRows: config.removeEmptyRows,
-              handleMissingValues: config.handleMissingValues,
-              nullStrategy: config.nullStrategy,
-              normalizeText: config.normalizeText,
-              inferTypes: v,
-              handleOutliers: config.handleOutliers,
-              outlierMethod: config.outlierMethod,
-              outputSheetName: config.outputSheetName,
-            )),
+            (v) => setState(
+              () => config = CleaningConfig(
+                standardizeCols: config.standardizeCols,
+                removeDuplicates: config.removeDuplicates,
+                removeEmptyRows: config.removeEmptyRows,
+                handleMissingValues: config.handleMissingValues,
+                nullStrategy: config.nullStrategy,
+                normalizeText: config.normalizeText,
+                inferTypes: v,
+                handleOutliers: config.handleOutliers,
+                outlierMethod: config.outlierMethod,
+                outputSheetName: config.outputSheetName,
+              ),
+            ),
             isLast: false,
           ),
           _buildToggleTile(
             'Handle Outliers',
             'Detect and manage extreme values in numeric columns',
             config.handleOutliers,
-                (v) => setState(() => config = CleaningConfig(
-              standardizeCols: config.standardizeCols,
-              removeDuplicates: config.removeDuplicates,
-              removeEmptyRows: config.removeEmptyRows,
-              handleMissingValues: config.handleMissingValues,
-              nullStrategy: config.nullStrategy,
-              normalizeText: config.normalizeText,
-              inferTypes: config.inferTypes,
-              handleOutliers: v,
-              outlierMethod: config.outlierMethod,
-              outputSheetName: config.outputSheetName,
-            )),
+            (v) => setState(
+              () => config = CleaningConfig(
+                standardizeCols: config.standardizeCols,
+                removeDuplicates: config.removeDuplicates,
+                removeEmptyRows: config.removeEmptyRows,
+                handleMissingValues: config.handleMissingValues,
+                nullStrategy: config.nullStrategy,
+                normalizeText: config.normalizeText,
+                inferTypes: config.inferTypes,
+                handleOutliers: v,
+                outlierMethod: config.outlierMethod,
+                outputSheetName: config.outputSheetName,
+              ),
+            ),
             isLast: !config.handleOutliers,
           ),
-          if (config.handleOutliers)
-            _buildOutlierMethodSelector(),
+          if (config.handleOutliers) _buildOutlierMethodSelector(),
         ],
       ),
     );
@@ -412,20 +463,25 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
             children: methods.map((method) {
               final isSelected = config.outlierMethod == method;
               return GestureDetector(
-                onTap: () => setState(() => config = CleaningConfig(
-                  standardizeCols: config.standardizeCols,
-                  removeDuplicates: config.removeDuplicates,
-                  removeEmptyRows: config.removeEmptyRows,
-                  handleMissingValues: config.handleMissingValues,
-                  nullStrategy: config.nullStrategy,
-                  normalizeText: config.normalizeText,
-                  inferTypes: config.inferTypes,
-                  handleOutliers: config.handleOutliers,
-                  outlierMethod: method,
-                  outputSheetName: config.outputSheetName,
-                )),
+                onTap: () => setState(
+                  () => config = CleaningConfig(
+                    standardizeCols: config.standardizeCols,
+                    removeDuplicates: config.removeDuplicates,
+                    removeEmptyRows: config.removeEmptyRows,
+                    handleMissingValues: config.handleMissingValues,
+                    nullStrategy: config.nullStrategy,
+                    normalizeText: config.normalizeText,
+                    inferTypes: config.inferTypes,
+                    handleOutliers: config.handleOutliers,
+                    outlierMethod: method,
+                    outputSheetName: config.outputSheetName,
+                  ),
+                ),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: isSelected
                         ? CupertinoColors.activeBlue
@@ -436,7 +492,9 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
                     method,
                     style: TextStyle(
                       fontSize: 12,
-                      color: isSelected ? CupertinoColors.white : CupertinoColors.label.resolveFrom(context),
+                      color: isSelected
+                          ? CupertinoColors.white
+                          : CupertinoColors.label.resolveFrom(context),
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -450,23 +508,22 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
   }
 
   Widget _buildToggleTile(
-      String title,
-      String subtitle,
-      bool value,
-      ValueChanged<bool> onChanged,
-      {required bool isLast}
-      ) {
+    String title,
+    String subtitle,
+    bool value,
+    ValueChanged<bool> onChanged, {
+    required bool isLast,
+  }) {
     return GlassListTile(
       leading: Icon(
         value ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
-        color: value ? CupertinoColors.activeBlue : CupertinoColors.inactiveGray,
+        color: value
+            ? CupertinoColors.activeBlue
+            : CupertinoColors.inactiveGray,
       ),
       title: Text(title),
       subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: GlassSwitch(
-        value: value,
-        onChanged: onChanged,
-      ),
+      trailing: GlassSwitch(value: value, onChanged: onChanged),
       isLast: isLast,
     );
   }
@@ -533,10 +590,26 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              _buildComparisonRow('Rows', lastResult!.before['rows'], lastResult!.after['rows']),
-              _buildComparisonRow('Columns', lastResult!.before['columns'], lastResult!.after['columns']),
-              _buildComparisonRow('Missing Values', comparison['total_missing_before'], comparison['total_missing_after']),
-              _buildComparisonRow('Duplicates', comparison['total_duplicates_before'], comparison['total_duplicates_after']),
+              _buildComparisonRow(
+                'Rows',
+                lastResult!.before['rows'],
+                lastResult!.after['rows'],
+              ),
+              _buildComparisonRow(
+                'Columns',
+                lastResult!.before['columns'],
+                lastResult!.after['columns'],
+              ),
+              _buildComparisonRow(
+                'Missing Values',
+                comparison['total_missing_before'],
+                comparison['total_missing_after'],
+              ),
+              _buildComparisonRow(
+                'Duplicates',
+                comparison['total_duplicates_before'],
+                comparison['total_duplicates_after'],
+              ),
             ],
           ),
         ),
@@ -574,7 +647,9 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
   Widget _buildComparisonRow(String label, dynamic before, dynamic after) {
     final change = after - before;
     final changeStr = change > 0 ? '+$change' : '$change';
-    final changeColor = change < 0 ? CupertinoColors.systemGreen : CupertinoColors.systemRed;
+    final changeColor = change < 0
+        ? CupertinoColors.systemGreen
+        : CupertinoColors.systemRed;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -598,12 +673,16 @@ class _DataCleaningScreenState extends State<DataCleaningScreen> {
                     '$before',
                     style: TextStyle(
                       fontSize: 12,
-                      color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                      color: CupertinoColors.secondaryLabel.resolveFrom(
+                        context,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 16),
                   Icon(
-                    change < 0 ? CupertinoIcons.arrow_down : CupertinoIcons.arrow_up,
+                    change < 0
+                        ? CupertinoIcons.arrow_down
+                        : CupertinoIcons.arrow_up,
                     size: 14,
                     color: changeColor,
                   ),

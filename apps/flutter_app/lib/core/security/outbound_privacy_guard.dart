@@ -1,6 +1,72 @@
 import 'dart:convert';
+import 'privacy_mode.dart';
 
 class OutboundPrivacyGuard {
+  static void requireConsent(PrivacyConsentRequest request) {
+    if (!PrivacyConsent.has(request)) {
+      throw PrivacyConsentDenied(
+        request.operation,
+        destination: request.destination,
+        scopeId: request.scopeId,
+      );
+    }
+  }
+
+  /// Fail closed for service APIs that accept a request from a UI layer. A
+  /// missing request is not an implicit authorization and is rejected before
+  /// a request body, multipart part, or stream is handed to a transport.
+  static void requireConsentFor({
+    required PrivacyOperation operation,
+    required String destination,
+    required PrivacyConsentRequest? request,
+  }) {
+    if (request == null) {
+      throw PrivacyConsentDenied(operation, destination: destination);
+    }
+    if (request.operation != operation || request.destination != destination) {
+      throw ArgumentError.value(
+        request,
+        'request',
+        'Consent must match the operation and exact destination.',
+      );
+    }
+    requireConsent(request);
+  }
+
+  static void requireFileUploadConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.remoteFileUpload);
+  }
+
+  static void requirePowerBiConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.powerBiDetailAnalysis);
+  }
+
+  static void requireDatasetCleaningConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.datasetCleaning);
+  }
+
+  static void requireChatPlanningConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.chatPlanning);
+  }
+
+  static void requireTelemetryConsent(PrivacyConsentRequest request) {
+    _requireOperation(request, PrivacyOperation.telemetry);
+  }
+
+  static void _requireOperation(
+    PrivacyConsentRequest request,
+    PrivacyOperation expected,
+  ) {
+    if (request.operation != expected) {
+      throw ArgumentError.value(
+        request.operation,
+        'request.operation',
+        'Expected ${expected.name} consent.',
+      );
+    }
+    requireConsent(request);
+  }
+
   static const Set<String> forbiddenKeys = {
     'rows',
     'row_data',
@@ -36,15 +102,23 @@ class OutboundPrivacyGuard {
     'raw_columns',
   };
 
-  static final RegExp _safeAliasPattern = RegExp(r'^(?:column|field|entity)_[0-9]{3}$', caseSensitive: false);
+  static final RegExp _safeAliasPattern = RegExp(
+    r'^(?:column|field|entity)_[0-9]{3}$',
+    caseSensitive: false,
+  );
 
-  static void validateMetadataOnlyPayload(Object? payload, {String path = 'payload'}) {
+  static void validateMetadataOnlyPayload(
+    Object? payload, {
+    String path = 'payload',
+  }) {
     void scan(dynamic value, String currentPath) {
       if (value is Map) {
         for (final entry in value.entries) {
           final key = entry.key.toString();
           if (forbiddenKeys.contains(key.toLowerCase())) {
-            throw StateError('Forbidden outbound workbook content at $currentPath.$key');
+            throw StateError(
+              'Forbidden outbound workbook content at $currentPath.$key',
+            );
           }
           scan(entry.value, '$currentPath.$key');
         }
@@ -77,7 +151,8 @@ class OutboundPrivacyGuard {
     }
   }
 
-  static bool isSafeAlias(String value) => _safeAliasPattern.hasMatch(value.trim());
+  static bool isSafeAlias(String value) =>
+      _safeAliasPattern.hasMatch(value.trim());
 
   static Map<String, String> buildSequentialAliases(
     List<String> values, {
@@ -98,7 +173,10 @@ class OutboundPrivacyGuard {
     for (final source in sources) {
       final replacement = replacements[source] ?? source;
       if (source.trim().isEmpty) continue;
-      final pattern = RegExp(r'(?<!\w)' + RegExp.escape(source) + r'(?!\w)', caseSensitive: false);
+      final pattern = RegExp(
+        r'(?<!\w)' + RegExp.escape(source) + r'(?!\w)',
+        caseSensitive: false,
+      );
       output = output.replaceAll(pattern, replacement);
     }
     return output;
