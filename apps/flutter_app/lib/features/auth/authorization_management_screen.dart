@@ -66,13 +66,8 @@ class _AuthorizationManagementScreenState
       _error = null;
     });
     try {
-      final headers = await supabaseAuthHeaders();
-      if (insightFlowWorkspaceId.isNotEmpty) {
-        headers['X-InsightFlow-Workspace-ID'] = insightFlowWorkspaceId;
-      }
-      final response = await http.get(
+      final response = await AuthenticatedHttpTransport().getControlPlane(
         Uri.parse('$insightFlowBackendBaseUrl/v1/authz/management'),
-        headers: headers,
       );
       if (response.statusCode != 200) {
         final decoded = jsonDecode(response.body);
@@ -113,12 +108,14 @@ class _AuthorizationManagementScreenState
   }
 
   Future<void> _post(String path, Map<String, dynamic> body) async {
-    final headers = await supabaseAuthHeaders();
-    final response = await http.post(
-      Uri.parse('$insightFlowBackendBaseUrl/v1/authz/$path'),
-      headers: {...headers, 'Content-Type': 'application/json'},
-      body: jsonEncode(body),
+    final uri = Uri.parse('$insightFlowBackendBaseUrl/v1/authz/$path');
+    final streamed = await AuthenticatedHttpTransport().sendControlPlane(
+      uri,
+      build: (headers) async => http.Request('POST', uri)
+        ..headers['Content-Type'] = 'application/json'
+        ..body = jsonEncode(body),
     );
+    final response = await http.Response.fromStream(streamed);
     if (response.statusCode != 200) {
       dynamic decoded;
       try {
