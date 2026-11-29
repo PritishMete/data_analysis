@@ -2702,7 +2702,7 @@ def _has_active_branch_assignment(
               AND m.workspace_id=:workspace
               AND m.status='active'
               AND l.status='active'
-              AND (:role_id IS NULL OR oa.role_id=:role_id)
+              AND (CAST(:role_id AS TEXT) IS NULL OR oa.role_id=CAST(:role_id AS TEXT))
             LIMIT 1
         """), {
             "org": organization_id,

@@ -21,6 +21,8 @@ def test_unauthenticated_protected_api_is_rejected(monkeypatch):
 
 def test_invalid_token_is_rejected(monkeypatch):
     monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
     monkeypatch.setattr(
         auth_middleware,
         "verify_supabase_access_token",
@@ -35,8 +37,50 @@ def test_invalid_token_is_rejected(monkeypatch):
             "X-InsightFlow-Resource-ID": "sheet",
         },
     )
-    assert response.status_code == 403
+    assert response.status_code == 401
     assert "invalid" not in response.text
+
+
+def test_authentication_provider_failure_is_sanitized_as_503(monkeypatch):
+    monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+    monkeypatch.setattr(
+        auth_middleware,
+        "verify_supabase_access_token",
+        lambda token, require_email_verified=True: (_ for _ in ()).throw(
+            auth_middleware.SupabaseAuthUnavailable("provider outage")
+        ),
+    )
+    from main import app
+
+    response = TestClient(app).get(
+        "/transform/history/test",
+        headers={"Authorization": "Bearer opaque-token", "X-InsightFlow-Workspace-ID": "workspace", "X-InsightFlow-Resource-ID": "sheet"},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Authentication service temporarily unavailable."
+    assert "provider outage" not in response.text
+
+
+def test_unexpected_authorization_failure_is_sanitized_as_500(monkeypatch):
+    monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+    monkeypatch.setattr(auth_middleware, "verify_supabase_access_token", lambda *args, **kwargs: {"uid": "alice", "email_verified": True})
+    monkeypatch.setattr(
+        "firebase_authz.supabase_provider.authorize",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("sensitive provider detail")),
+    )
+    from main import app
+
+    response = TestClient(app).get(
+        "/transform/history/test",
+        headers={"Authorization": "Bearer opaque-token", "X-InsightFlow-Workspace-ID": "workspace", "X-InsightFlow-Resource-ID": "sheet"},
+    )
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Authorization service failed."
+    assert "sensitive provider detail" not in response.text
 
 
 def test_authenticated_user_without_permission_is_rejected(monkeypatch):
@@ -273,4 +317,4 @@ def test_protected_middleware_rejects_non_supabase_persistence_without_firebase_
         else:
             monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", persistence)
         response = TestClient(app).get("/transform/history/test", headers=headers)
-        assert response.status_code == 403
+        assert response.status_code == 401

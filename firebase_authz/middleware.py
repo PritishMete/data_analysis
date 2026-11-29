@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import logging
 from typing import Callable
 
 from fastapi import Request
@@ -8,12 +9,15 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .service import (
+    AuthzError,
     AuthenticationRequired,
     PermissionDenied,
     authorization,  # noqa: F401 - retained for middleware compatibility tests.
 )
 from .schema import validate_id
 from .supabase_auth import SupabaseAuthUnavailable, verify_supabase_access_token
+
+logger = logging.getLogger(__name__)
 
 
 PUBLIC_PATHS = {
@@ -254,8 +258,17 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
                 status_code=503,
                 content={"detail": "Authentication service temporarily unavailable."},
             )
-        except (AuthenticationRequired, PermissionDenied, ValueError):
+        except AuthenticationRequired:
+            return JSONResponse(status_code=401, content={"detail": "Supabase authentication required."})
+        except PermissionDenied:
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Permission denied."},
             )
+        except AuthzError:
+            return JSONResponse(status_code=403, content={"detail": "Permission denied."})
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid authorization identifier."})
+        except Exception:
+            logger.exception("Authorization middleware failed", extra={"method": request.method, "path": request.url.path})
+            return JSONResponse(status_code=500, content={"detail": "Authorization service failed."})
