@@ -11,8 +11,10 @@ was running with `listen_addresses='*'` and listening on `0.0.0.0:5432`, which
 does not satisfy the loopback-only requirement. `AUTHZ_TEST_DATABASE_URL` and
 `DATABASE_URL` were both unset. No database was contacted.
 
-The coordinator’s final Agent D SHA was not provided, so no Agent D integration
-worktree was created. PR #147 and Agent D files were not modified.
+The final Agent D repair SHA was later identified as
+`a922c360bc5c5170fa1c5bc0199acd8b2f7f9430`, but the retest agent exhausted its
+execution budget before creating the integration worktree or running against
+that SHA. PR #147 and Agent D files were not modified.
 
 ## Observation status
 
