@@ -1566,10 +1566,6 @@ def upload_managed_dataset_stream(
     location_id: str | None = None,
 ) -> dict[str, Any]:
     claims = _claims(token)
-    if dataset_id is not None:
-        dataset_id = _canonical_dataset_id(dataset_id)
-    if replace_dataset_id is not None:
-        replace_dataset_id = _canonical_dataset_id(replace_dataset_id)
     requested_new_dataset = dataset_id is None
     if replace_dataset_id is not None:
         if dataset_id is not None and dataset_id != replace_dataset_id:
@@ -1585,6 +1581,11 @@ def upload_managed_dataset_stream(
         )
     else:
         context = _authorize_upload(claims, workspace_id, location_id=location_id)
+
+    if dataset_id is not None:
+        dataset_id = _canonical_dataset_id(dataset_id)
+    if replace_dataset_id is not None:
+        replace_dataset_id = _canonical_dataset_id(replace_dataset_id)
 
     safe_name = _safe_filename(filename)
     safe_dataset_name = _safe_dataset_name(dataset_name, safe_name)
