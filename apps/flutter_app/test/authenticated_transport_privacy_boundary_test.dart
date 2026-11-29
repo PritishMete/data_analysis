@@ -146,12 +146,71 @@ void main() {
   );
 
   test('transport source has no raw, multipart, stream, or Dio bypass', () {
-    final source = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
+    final source = File(
+      'lib/core/auth/authenticated_http.dart',
+    ).readAsStringSync();
     expect(source, contains('ensureSession()'));
     expect(source, contains('_hasCurrentBearerSession'));
     expect(source, contains('getControlPlane'));
-    expect(source, isNot(contains('http.MultipartRequest')));
-    expect(source, isNot(contains('http.StreamedRequest')));
+    expect(source, contains('sendProtected'));
+    expect(source, contains('requestJson'));
+    expect(source, isNot(contains('Future<Map<String, String>> headers(')));
     expect(source, isNot(contains('Dio(')));
   });
+
+  test(
+    'protected request factories support verbs and streams after denial checks',
+    () async {
+      final client = _CaptureClient();
+      final transport = AuthenticatedHttpTransport(
+        client: client,
+        localOnly: false,
+        sessionProvider: () async => null,
+      );
+      final resource = CanonicalResource.fromServerResponse(
+        http.Response(
+          '{"dataset_id":"dataset-1","workspace_id":"workspace-1","status":"active"}',
+          200,
+        ),
+      )!;
+      final consent = PrivacyConsent.request(
+        operation: PrivacyOperation.datasetContent,
+        destination: 'https://example.test/data',
+        scopeId: resource.id,
+      );
+      PrivacyConsent.grant(consent);
+      expect(
+        () => transport.sendProtected(
+          Uri.parse(consent.destination),
+          method: 'PUT',
+          resource: resource,
+          consent: consent,
+          build: (headers) async =>
+              http.StreamedRequest('PUT', Uri.parse(consent.destination)),
+        ),
+        throwsA(isA<AuthenticatedTransportException>()),
+      );
+      expect(client.calls, 0);
+    },
+  );
+
+  test(
+    'control-plane stream is separate and still fails before hand-off',
+    () async {
+      final client = _CaptureClient();
+      final transport = AuthenticatedHttpTransport(
+        client: client,
+        sessionProvider: () async => null,
+      );
+      expect(
+        () => transport.sendControlPlane(
+          Uri.parse('https://example.test/authz'),
+          build: (headers) async =>
+              http.Request('POST', Uri.parse('https://example.test/authz')),
+        ),
+        throwsA(isA<AuthenticatedTransportException>()),
+      );
+      expect(client.calls, 0);
+    },
+  );
 }
