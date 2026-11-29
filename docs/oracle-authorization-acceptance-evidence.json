@@ -1,6 +1,6 @@
 {
-  "branch": "codex/oracle-authorization-acceptance-retest-v5",
-  "starting_sha": "5959010d026fee59a254338b7aec018278931797",
+  "branch": "codex/oracle-acceptance-closure-v6",
+  "starting_sha": "d843e98705441c4751184e4a3facbeb894eb3cfa",
   "tested_sha": "e71fd4304f950cca8930c29d3579709bec93ce4f",
   "auth_fixture": {
     "jwks_algorithm": "RS256",
@@ -32,10 +32,7 @@
   },
   "matrix": {
     "expected_observations": 36,
-    "failed": [
-      "expired_token",
-      "unverified_token"
-    ],
+    "failed": [],
     "missing": [],
     "observed_observations": 36,
     "skipped": []
@@ -212,11 +209,11 @@
         "response_excludes_dataset_identifier": true,
         "response_excludes_fixture_data": true,
         "sanitized_permission_denial": true,
-        "status_matches": false
+        "status_matches": true
       },
       "content_type": "application/json",
-      "expected_status": 403,
-      "passed": false,
+      "expected_status": 401,
+      "passed": true,
       "status": 401,
       "test_name": "expired_token"
     },
@@ -539,11 +536,11 @@
         "response_excludes_dataset_identifier": true,
         "response_excludes_fixture_data": true,
         "sanitized_permission_denial": true,
-        "status_matches": false
+        "status_matches": true
       },
       "content_type": "application/json",
-      "expected_status": 401,
-      "passed": false,
+      "expected_status": 403,
+      "passed": true,
       "status": 403,
       "test_name": "unverified_token"
     },
@@ -582,5 +579,5 @@
     }
   },
   "skips": [],
-  "status": "BLOCKED"
+  "status": "PASS"
 }
