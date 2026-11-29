@@ -483,9 +483,10 @@ def managed_dataset_download(
     workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
 ):
     try:
+        canonical_id = _dataset_resource_id(dataset_id)
         iterator, metadata = stream_managed_dataset_csv(
             workspace_id=_workspace(workspace_id, authorization), token=_token(authorization),
-            dataset_id=_dataset_resource_id(dataset_id), version_id=version_id,
+            dataset_id=canonical_id, version_id=version_id,
         )
         filename = metadata.get("original_filename") or "dataset.csv"
         if not str(filename).lower().endswith(".csv"):
@@ -495,7 +496,7 @@ def managed_dataset_download(
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"',
-                "X-InsightFlow-Dataset-ID": dataset_id,
+                "X-InsightFlow-Dataset-ID": str(metadata.get("dataset_id") or canonical_id),
                 "X-InsightFlow-Version": str(metadata.get("version_id", version_id or "")),
             },
         )

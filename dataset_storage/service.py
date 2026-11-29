@@ -234,6 +234,7 @@ def _structured_summary(
     )
     return {
         "dataset_id": dataset.dataset_id,
+        "resource_id": dataset.dataset_id,
         "organization_id": dataset.organization_id,
         "display_name": dataset.dataset_name,
         "dataset_name": dataset.dataset_name,
@@ -242,6 +243,7 @@ def _structured_summary(
         "file_size": current.file_size if current else dataset.file_size,
         "current_version": dataset.current_version_id,
         "revision": dataset.current_version_id,
+        "revision_id": dataset.current_version_id,
         "version": dataset.version_number,
         "version_count": version_count,
         "row_count": current.row_count if current else dataset.row_count,
@@ -260,6 +262,7 @@ def _structured_summary(
         "owner_principal_id": principal_id,
         "content_sha256": getattr(current, "file_hash", None) if current else getattr(dataset, "file_hash", None),
         "schema_sha256": getattr(current, "schema_hash", None) if current else getattr(dataset, "schema_hash", None),
+        "content_description": f"Managed dataset CSV: {dataset.dataset_name}",
         "protected_original": True,
         "storage_provider": current.storage_provider if current else dataset.storage_provider,
         "storage_mode": "sql_structured",
@@ -762,6 +765,7 @@ def stream_managed_dataset_csv(
     dataset_id: str,
     version_id: str | None = None,
 ) -> tuple[Iterator[bytes], dict[str, Any]]:
+    dataset_id = _canonical_dataset_id(dataset_id)
     claims = _claims(token)
     context = _authorization_context(claims, workspace_id)
     _authorize_dataset(claims, workspace_id, dataset_id, "dataset.view_original")
@@ -795,7 +799,7 @@ def stream_managed_dataset_csv(
                 batch_size=5000,
             ):
                 line = io.StringIO()
-                writer = csv.writer(line, lineterminator="\\r\\n")
+                writer = csv.writer(line, lineterminator="\r\n")
                 writer.writerow([
                     "" if item["row_data"].get(column.column_name) is None
                     else item["row_data"].get(column.column_name)
