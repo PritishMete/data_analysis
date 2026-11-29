@@ -157,6 +157,14 @@ def test_unconfirmed_auth_user_is_rejected_even_if_jwt_claims_say_true(monkeypat
         supabase_auth.verify_supabase_access_token("token")
 
 
+def test_unconfirmed_auth_user_is_returned_as_unverified_when_not_required(monkeypatch):
+    _verified_jwt_setup(monkeypatch, {"id": "supabase-user"})
+    claims = supabase_auth.verify_supabase_access_token(
+        "token", require_email_verified=False
+    )
+    assert claims["email_verified"] is False
+
+
 def test_supabase_user_subject_mismatch_is_rejected(monkeypatch):
     _verified_jwt_setup(
         monkeypatch,

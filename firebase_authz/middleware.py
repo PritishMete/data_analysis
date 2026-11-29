@@ -198,7 +198,11 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
             # The production identity provider is Supabase. Firebase token
             # verification here would reject valid Supabase JWTs before the
             # provider-specific authorization path could run.
-            claims = verify_supabase_access_token(token, require_email_verified=True)
+            # Authentication and email verification have different HTTP
+            # semantics: a valid token for an unverified account is 403, not
+            # an invalid credential (401). Keep the verification result in
+            # claims so the authorization boundary can return the right class.
+            claims = verify_supabase_access_token(token, require_email_verified=False)
             uid = str(claims.get("uid", "")).strip()
             if not uid:
                 raise AuthenticationRequired("Supabase authentication failed.")

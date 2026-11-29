@@ -151,17 +151,14 @@ def verify_supabase_access_token(token: str, require_email_verified: bool = True
         raise AuthenticationRequired("Supabase authentication failed.")
     claims["uid"] = subject
     claims["provider"] = "supabase"
-    if require_email_verified:
-        authoritative_user = _fetch_supabase_user(token, subject)
-        claims["email_verified"] = bool(authoritative_user.get("email_confirmed_at"))
-        claims["email_confirmed_at"] = authoritative_user.get("email_confirmed_at")
-        claims["phone"] = authoritative_user.get("phone")
-        claims["phone_confirmed_at"] = authoritative_user.get("phone_confirmed_at")
-        if not claims["email_verified"]:
-            raise AuthenticationRequired("Email verification required.")
-    else:
-        # Registration only requires a valid Supabase Auth session. It does not
-        # perform email/KYC/company verification; organization membership is
-        # created by the onboarding transaction.
-        claims["email_verified"] = bool(claims.get("email_verified"))
+    # Always consult Auth for the current user. Besides making email
+    # confirmation authoritative, this is what rejects revoked sessions rather
+    # than accepting a still-shaped JWT until its expiry.
+    authoritative_user = _fetch_supabase_user(token, subject)
+    claims["email_verified"] = bool(authoritative_user.get("email_confirmed_at"))
+    claims["email_confirmed_at"] = authoritative_user.get("email_confirmed_at")
+    claims["phone"] = authoritative_user.get("phone")
+    claims["phone_confirmed_at"] = authoritative_user.get("phone_confirmed_at")
+    if require_email_verified and not claims["email_verified"]:
+        raise AuthenticationRequired("Email verification required.")
     return claims
