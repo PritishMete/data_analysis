@@ -667,12 +667,14 @@ class AuthenticatedWorkspace {
 class CanonicalResource {
   const CanonicalResource._(
     this.id,
+    this.datasetId,
     this.workspaceId,
     this.revisionId,
     this.contentDescription,
     this._serverDerived,
   );
   final String id;
+  final String datasetId;
   final String workspaceId;
   final String revisionId;
   final String contentDescription;
@@ -692,20 +694,17 @@ class CanonicalResource {
 
   static CanonicalResource? _parse(Object? value, bool serverDerived) {
     if (value is! Map) return null;
-    final ids = <String>[];
-    for (final key in const ['resource_id', 'dataset_id', 'working_copy_id']) {
-      if (value.containsKey(key)) {
-        final id = _canonicalTransportId(value[key]);
-        if (id == null) return null;
-        ids.add(id);
-      }
-    }
+    final resourceId = _canonicalTransportId(
+      value['resource_id'] ?? value['working_copy_id'] ?? value['dataset_id'],
+    );
+    final datasetId = _canonicalTransportId(value['dataset_id']) ?? resourceId;
     final workspace = _canonicalTransportId(value['workspace_id']);
     final revision = _canonicalTransportId(
       value['revision_id'] ?? value['version_id'],
     );
     final description = value['content_description']?.toString().trim();
-    if (ids.length != 1 ||
+    if (resourceId == null ||
+        datasetId == null ||
         workspace == null ||
         revision == null ||
         description == null ||
@@ -718,7 +717,8 @@ class CanonicalResource {
         !const {'active', 'ready', 'published'}.contains(status))
       return null;
     return CanonicalResource._(
-      ids.single,
+      resourceId,
+      datasetId,
       workspace,
       revision,
       description,
@@ -813,20 +813,15 @@ class AuthenticatedHttpTransport {
     Uri uri, {
     CanonicalResource? resource,
     PrivacyConsentRequest? consent,
-  }) async => _client
-      .get(
-        uri,
-        headers: await _contentHeaders(
-          uri,
-          resource: resource,
-          consent: consent,
-        ),
-      )
-      .timeout(_requestTimeout);
+  }) => requestJson(uri, method: 'GET', resource: resource, consent: consent);
 
-  Future<http.Response> getControlPlane(Uri uri) async => _client
-      .get(uri, headers: await _controlHeaders())
-      .timeout(_requestTimeout);
+  Future<http.Response> getControlPlane(Uri uri) async =>
+      http.Response.fromStream(
+        await sendControlPlane(
+          uri,
+          build: (headers) async => http.Request('GET', uri),
+        ),
+      );
 
   /// Builds and sends a protected request only after all boundary checks.
   Future<http.StreamedResponse> sendProtected(
@@ -904,15 +899,13 @@ class AuthenticatedHttpTransport {
     PrivacyConsentRequest? consent,
     Object? body,
   }) async {
-    final requestHeaders = await _contentHeaders(
+    return requestJson(
       uri,
+      method: 'POST',
+      body: body,
       resource: resource,
       consent: consent,
     );
-    requestHeaders['Content-Type'] = 'application/json';
-    return _client
-        .post(uri, headers: requestHeaders, body: jsonEncode(body ?? const {}))
-        .timeout(_requestTimeout);
   }
 
   Future<Session> _session() async {
@@ -959,7 +952,7 @@ class AuthenticatedHttpTransport {
         consent.operation != PrivacyOperation.datasetContent ||
         consent.destination != destination.toString() ||
         consent.scopeId != resource.id ||
-        consent.datasetId != resource.id ||
+        consent.datasetId != resource.datasetId ||
         consent.canonicalResourceId != resource.id ||
         consent.principalId != session.user.id ||
         consent.workspaceId != workspace.id ||

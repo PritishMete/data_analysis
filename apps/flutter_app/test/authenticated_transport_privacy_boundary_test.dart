@@ -193,9 +193,22 @@ void main() {
     );
   });
 
+  test('server resource preserves distinct dataset and resource identities', () {
+    final resource = CanonicalResource.fromServerResponse(
+      http.Response(
+        '{"resource_id":"resource-1","dataset_id":"dataset-1","workspace_id":"workspace-1","revision_id":"rev-1","content_description":"customer rows","status":"active"}',
+        200,
+      ),
+    );
+    expect(resource, isNotNull);
+    expect(resource!.id, 'resource-1');
+    expect(resource.datasetId, 'dataset-1');
+  });
+
   test('final hand-off uses one authorized session snapshot', () {
-    final source = File('lib/core/auth/authenticated_http.dart')
-        .readAsStringSync();
+    final source = File(
+      'lib/core/auth/authenticated_http.dart',
+    ).readAsStringSync();
     expect(
       source,
       contains('final workspace = await _resolveWorkspace(session);'),
@@ -253,13 +266,16 @@ void main() {
   );
 
   test('transport source has no raw, multipart, stream, or Dio bypass', () {
-    final source = File('lib/core/auth/authenticated_http.dart')
-        .readAsStringSync();
+    final source = File(
+      'lib/core/auth/authenticated_http.dart',
+    ).readAsStringSync();
     expect(source, contains('ensureSession()'));
     expect(source, contains('_hasCurrentBearerSession'));
     expect(source, contains('getControlPlane'));
     expect(source, contains('sendProtected'));
     expect(source, contains('requestJson'));
+    expect(source, contains("method: 'POST'"));
+    expect(source, isNot(contains('_client.post(uri')));
     expect(source, isNot(contains('Future<Map<String, String>> headers(')));
     expect(source, isNot(contains('Dio(')));
   });
