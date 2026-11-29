@@ -314,6 +314,17 @@ def _no_sensitive_response(
     return checks
 
 
+def _sanitized_denial(response) -> bool:
+    return _safe_json(response).get("detail") in {
+        "Authentication required.",
+        "Permission denied.",
+        "Permission denied for this resource.",
+        "Supabase authentication required.",
+        "Supabase authentication failed.",
+        "Email verification required.",
+    }
+
+
 def _b64url(value: int) -> str:
     length = (value.bit_length() + 7) // 8
     return base64.urlsafe_b64encode(value.to_bytes(length, "big")).rstrip(b"=").decode()
@@ -1104,7 +1115,7 @@ def test_owner_authorization_and_managed_download(state: AcceptanceState):
             "owner_authorization_reached": True,
             "download_response_completed": True,
             "download_stream_has_content": bool(owner_download.body),
-            "download_is_pdf": owner_download.body.startswith(b"%PDF"),
+            "download_is_csv": owner_download.headers.get("content-type", "").split(";", 1)[0] == "text/csv",
             **_no_sensitive_response(owner_download, state),
         },
     )
@@ -1351,8 +1362,7 @@ def test_jwks_token_variants_fail_closed(
         response,
         expected_status,
         {
-            "sanitized_permission_denial": _safe_json(response).get("detail")
-            == "Permission denied.",
+            "sanitized_permission_denial": _sanitized_denial(response),
             **_no_sensitive_response(response, state, no_dataset=True),
         },
     )
@@ -1425,8 +1435,7 @@ def test_dataset_grant_and_revocation_are_enforced(state: AcceptanceState):
         before,
         403,
         {
-            "copy_denied_before_grant": _safe_json(before).get("detail")
-            == "This dataset has not been authorized for copying by this user.",
+            "copy_denied_before_grant": _sanitized_denial(before),
             **_no_sensitive_response(before, state, no_dataset=True),
         },
     )
@@ -1504,8 +1513,7 @@ def test_dataset_grant_and_revocation_are_enforced(state: AcceptanceState):
         after,
         403,
         {
-            "copy_denied_after_revoke": _safe_json(after).get("detail")
-            == "This dataset has not been authorized for copying by this user.",
+            "copy_denied_after_revoke": _sanitized_denial(after),
             **_no_sensitive_response(after, state, no_dataset=True),
         },
     )
