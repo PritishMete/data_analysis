@@ -271,16 +271,15 @@ class _CompanyRegistrationScreenState
         throw StateError('Your authenticated email is not confirmed. Sign in again.');
       }
 
-      final request = await organizationServiceRequest(
-        method: 'POST',
-        path: '/v1/authz/organizations/register',
-        contentType: 'application/json',
-        send: (headers) => http.post(
-          Uri.parse(
-            '$insightFlowBackendBaseUrl/v1/authz/organizations/register',
-          ),
-          headers: headers,
-          body: jsonEncode({
+      final uri = Uri.parse(
+        '$insightFlowBackendBaseUrl/v1/authz/organizations/register',
+      );
+      final streamed = await AuthenticatedHttpTransport().sendControlPlane(
+        uri,
+        build: (headers) async => http.Request('POST', uri)
+          ..headers.addAll(headers)
+          ..headers['Content-Type'] = 'application/json'
+          ..body = jsonEncode({
             'organization_name': _organization.text.trim(),
             'branch_name': _branch.text.trim(),
             'branch_identifier': _branchIdentifier.text,
@@ -299,11 +298,8 @@ class _CompanyRegistrationScreenState
             'id_proof_type': _proofType!.value,
             'id_proof_number': _proofNumber.text.trim(),
           }),
-        ),
       );
-
-      _organizationDiagnostic = request.diagnostic;
-      final response = request.response;
+      final response = await http.Response.fromStream(streamed);
       dynamic decoded;
       try {
         decoded = response.body.trim().isEmpty

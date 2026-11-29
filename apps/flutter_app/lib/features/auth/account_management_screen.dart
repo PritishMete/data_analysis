@@ -295,20 +295,17 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
     });
     try {
       if (!await _reauthenticate()) return;
-      final token = InsightFlowSupabaseAuthService.accessToken;
-      if (token == null || token.isEmpty) throw StateError('Sign-in required.');
-      final cleanup = await http.post(
-        Uri.parse('$insightFlowBackendBaseUrl/v1/authz/account/cleanup'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-          if (insightFlowWorkspaceId.isNotEmpty)
-            'X-InsightFlow-Workspace-ID': insightFlowWorkspaceId,
-        },
-        body: jsonEncode({
-          'uid': InsightFlowSupabaseAuthService.currentSupabaseUser?.id,
-        }),
+      final uri = Uri.parse('$insightFlowBackendBaseUrl/v1/authz/account/cleanup');
+      final streamed = await AuthenticatedHttpTransport().sendControlPlane(
+        uri,
+        build: (headers) async => http.Request('POST', uri)
+          ..headers.addAll(headers)
+          ..headers['Content-Type'] = 'application/json'
+          ..body = jsonEncode({
+            'uid': InsightFlowSupabaseAuthService.currentSupabaseUser?.id,
+          }),
       );
+      final cleanup = await http.Response.fromStream(streamed);
       if (cleanup.statusCode != 200) {
         throw StateError(
           'Authorization cleanup could not be completed. The account was not deleted.',
