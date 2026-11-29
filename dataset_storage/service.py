@@ -233,6 +233,7 @@ def _structured_summary(
     )
     return {
         "dataset_id": dataset.dataset_id,
+        "resource_id": dataset.dataset_id,
         "organization_id": dataset.organization_id,
         "display_name": dataset.dataset_name,
         "dataset_name": dataset.dataset_name,
@@ -241,6 +242,8 @@ def _structured_summary(
         "file_size": current.file_size if current else dataset.file_size,
         "current_version": dataset.current_version_id,
         "revision": dataset.current_version_id,
+        "revision_id": dataset.current_version_id,
+        "content_description": f"Managed dataset CSV: {dataset.dataset_name}",
         "version": dataset.version_number,
         "version_count": version_count,
         "row_count": current.row_count if current else dataset.row_count,
@@ -257,8 +260,8 @@ def _structured_summary(
         "status": dataset.status,
         "workspace_id": workspace_id,
         "owner_principal_id": principal_id,
-        "content_sha256": current.file_hash if current else dataset.file_hash,
-        "schema_sha256": current.schema_hash if current else dataset.schema_hash,
+        "content_sha256": getattr(current, "file_hash", None) if current else getattr(dataset, "file_hash", None),
+        "schema_sha256": getattr(current, "schema_hash", None) if current else getattr(dataset, "schema_hash", None),
         "protected_original": True,
         "storage_provider": current.storage_provider if current else dataset.storage_provider,
         "storage_mode": "sql_structured",

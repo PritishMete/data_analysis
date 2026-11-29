@@ -853,6 +853,37 @@ class AuthenticatedHttpTransport {
     return _client.send(request).timeout(_requestTimeout);
   }
 
+  /// Sends a protected streamed request only after the complete context check.
+  /// The body is not opened until session, workspace, resource, consent,
+  /// destination, and method validation have passed.
+  Future<http.StreamedResponse> sendProtectedStream(
+    Uri uri, {
+    required String method,
+    required Map<String, String> requestHeaders,
+    required int contentLength,
+    required Stream<List<int>> Function() body,
+    CanonicalResource? resource,
+    PrivacyConsentRequest? consent,
+  }) async {
+    final headers = await _contentHeaders(
+      uri,
+      resource: resource,
+      consent: consent,
+    );
+    final request = http.StreamedRequest(method, uri)
+      ..headers.addAll(requestHeaders)
+      ..headers.addAll(headers)
+      ..contentLength = contentLength;
+    try {
+      await request.sink.addStream(body()).timeout(_requestTimeout);
+      await request.sink.close();
+      return await _client.send(request).timeout(_requestTimeout);
+    } catch (_) {
+      await request.sink.close();
+      rethrow;
+    }
+  }
+
   Future<http.Response> requestJson(
     Uri uri, {
     required String method,
