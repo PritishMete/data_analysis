@@ -16,6 +16,7 @@ root conftest imports ``core.db`` during collection.
 from __future__ import annotations
 
 import base64
+import asyncio
 import json
 import os
 import re
@@ -28,6 +29,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import jwt
+import httpx
 import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -241,9 +243,21 @@ class _ASGIResponse:
 
 
 def _run_real_asgi_request(app, *, method: str, path: str, headers: dict[str, str]):
-    """Run the real router through a fresh portal and fully read the response."""
-    with TestClient(app, raise_server_exceptions=False) as client:
-        response = client.request(method, path, headers=headers)
+    """Run the real router with a bounded in-process ASGI transport."""
+
+    async def invoke() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+            return await client.request(method, path, headers=headers)
+
+    try:
+        response = asyncio.run(asyncio.wait_for(invoke(), timeout=30))
+    except asyncio.TimeoutError:
+        return _ASGIResponse(
+            status_code=599,
+            headers={},
+            body=b"ASGI request timed out after 30 seconds",
+        )
     return _ASGIResponse(
         status_code=response.status_code,
         headers={key.lower(): value for key, value in response.headers.items()},
