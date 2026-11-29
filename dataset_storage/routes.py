@@ -427,6 +427,7 @@ def managed_dataset_upload(
     file: UploadFile = File(...),
     dataset_name: str | None = Form(default=None, max_length=255),
     replace_dataset_id: str | None = Form(default=None),
+    expected_version_id: str | None = Form(default=None),
     authorization: str = Header(default=None),
     workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
     location_id: str | None = Header(default=None, alias="X-InsightFlow-Location-ID"),
@@ -443,6 +444,7 @@ def managed_dataset_upload(
                 _dataset_resource_id(replace_dataset_id)
                 if replace_dataset_id else None
             ),
+            expected_version_id=expected_version_id,
             location_id=location_id,
         )
         return {"success": True, "dataset": result}

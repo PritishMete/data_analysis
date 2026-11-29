@@ -22,3 +22,26 @@ deployment change.
   second canonical resource. Delete is authorized against the resource and
   branch scope, tombstones the dataset, revokes related working-copy access,
   and removes analytical rows.
+
+## v8 lifecycle response contract
+
+Successful create, replacement, and version responses are server-derived:
+
+- `dataset_id` is a canonical UUID; `status` is `processing`, `ready`,
+  `failed`, or `deleted`.
+- `revision` and `current_version` are the server-published version ID.
+- `version` is the monotonically increasing server version number.
+- `content_sha256` and `schema_sha256` are computed from the uploaded content
+  and inferred schema. Client-supplied hashes are never persisted or echoed as
+  authoritative metadata.
+- `workspace_id` and `owner_principal_id` identify the authenticated,
+  authorized context used for the operation.
+
+For a version/replacement upload, `expected_version_id` is an optional
+compare-and-swap assertion. A mismatch returns `409` with conflict code
+`stale_revision`; it never overwrites a newer server revision. Invalid UUIDs
+return `400`, cross-workspace or unauthorized access returns `401`/`403`,
+missing or deleted resources return `404`, and duplicate content returns `409`.
+Deletion sets the dataset and all versions to `deleted`, clears the current
+revision and analytical rows, and revokes resource authorization; the UUID
+remains a tombstone and cannot be reused.
