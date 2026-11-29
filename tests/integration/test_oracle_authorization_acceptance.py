@@ -867,51 +867,52 @@ def state():
     supabase_auth._jwks_client.cache_clear()
     from main import app
 
+    client = TestClient(app, raise_server_exceptions=False)
     try:
-        with TestClient(app, raise_server_exceptions=False) as client:
-            acceptance = AcceptanceState(client=client, app=app, auth=auth, tokens=tokens)
-            upload = client.post(
-                "/v1/managed-datasets",
-                headers=acceptance.headers("branch_head"),
-                files={
-                    "file": (
-                        "authorization-acceptance.csv",
-                        b"name,value\nAlice,10\nBob,20\n",
-                        "text/csv",
-                    )
-                },
-                data={"dataset_name": "authorization-acceptance"},
-            )
-            acceptance.upload_response = upload
-            body = (
-                upload.json()
-                if upload.headers.get("content-type", "").startswith("application/json")
-                else {}
-            )
-            dataset = (
-                body.get("dataset")
-                if isinstance(body, dict) and isinstance(body.get("dataset"), dict)
-                else {}
-            )
-            acceptance.dataset_id = str(dataset.get("dataset_id") or "")
-            _record(
-                "managed_upload",
-                upload,
-                200,
-                {
-                    "upload_success": body.get("success") is True,
-                    "published_ready_dataset": dataset.get("status") == "ready",
-                    "dataset_identifier_returned": bool(acceptance.dataset_id),
-                    **_no_sensitive_response(upload, acceptance),
-                },
-            )
-            if not _read_evidence()["observations"]["managed_upload"]["passed"]:
-                raise AssertionError(
-                    "BLOCKER: real managed upload did not publish a READY disposable dataset; "
-                    f"status={upload.status_code}, body_keys={list(body) if isinstance(body, dict) else []}"
+        acceptance = AcceptanceState(client=client, app=app, auth=auth, tokens=tokens)
+        upload = client.post(
+            "/v1/managed-datasets",
+            headers=acceptance.headers("branch_head"),
+            files={
+                "file": (
+                    "authorization-acceptance.csv",
+                    b"name,value\nAlice,10\nBob,20\n",
+                    "text/csv",
                 )
-            yield acceptance
+            },
+            data={"dataset_name": "authorization-acceptance"},
+        )
+        acceptance.upload_response = upload
+        body = (
+            upload.json()
+            if upload.headers.get("content-type", "").startswith("application/json")
+            else {}
+        )
+        dataset = (
+            body.get("dataset")
+            if isinstance(body, dict) and isinstance(body.get("dataset"), dict)
+            else {}
+        )
+        acceptance.dataset_id = str(dataset.get("dataset_id") or "")
+        _record(
+            "managed_upload",
+            upload,
+            200,
+            {
+                "upload_success": body.get("success") is True,
+                "published_ready_dataset": dataset.get("status") == "ready",
+                "dataset_identifier_returned": bool(acceptance.dataset_id),
+                **_no_sensitive_response(upload, acceptance),
+            },
+        )
+        if not _read_evidence()["observations"]["managed_upload"]["passed"]:
+            raise AssertionError(
+                "BLOCKER: real managed upload did not publish a READY disposable dataset; "
+                f"status={upload.status_code}, body_keys={list(body) if isinstance(body, dict) else []}"
+            )
+        yield acceptance
     finally:
+        client.close()
         auth.stop()
 
 
