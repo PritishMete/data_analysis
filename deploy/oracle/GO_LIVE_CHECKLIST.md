@@ -16,9 +16,10 @@ approves retirement.
 ## Gate 0: Candidate integrity
 
 - [x] Candidate branch: `codex/v12-integration`, latest reported and checked
-      SHA: `80021a59f89f8fbb0d43bb02f0ee515475879342`.
+      branch head SHA: `b3f46000736554d2d17d4a428b1c686d2db178d4`;
+      code-review and exact-SHA CI SHA: `80021a59f89f8fbb0d43bb02f0ee515475879342`.
 - [x] PR #159 is open, draft, and unmerged.
-- [x] GitHub compare confirms 82 commits ahead and 0 behind
+- [x] GitHub compare confirms 83 commits ahead and 0 behind
       `main`; main remains at
       `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
 - [x] Seven PR-associated required GitHub Actions runs were independently
@@ -140,13 +141,18 @@ data in the evidence.
 
 **NOT READY FOR PRODUCTION CUTOVER.**
 
-The candidate is at
-`80021a59f89f8fbb0d43bb02f0ee515475879342`. GitHub compare confirms 79
-commits ahead and 0 behind main, and PR #159 remains open, draft, and
-unmerged. Seven PR-associated workflows independently re-fetched for this
-exact SHA report success; the separate Flutter artifact workflow run is also
-reported successful. The artifact has a recorded ID and digest and verifies
-the non-publishing build contract, but uses placeholder configuration.
+The branch head is
+`b3f46000736554d2d17d4a428b1c686d2db178d4`; the code-review and exact-SHA
+CI commit is `80021a59f89f8fbb0d43bb02f0ee515475879342`. GitHub compare
+confirms 83 commits ahead and 0 behind main. PR #159 remains open, draft,
+and unmerged. All seven PR-associated workflows independently re-fetched
+for code SHA `80021a59f89f8fbb0d43bb02f0ee515475879342` report
+completed/success, including InsightFlow Backend CI. The separate Flutter
+artifact workflow passed at earlier SHA
+`5629cafc9212784a93e2a4946b641a1056b252f3`, not at the current code SHA.
+The artifact has a recorded ID and digest and verifies the non-publishing
+build contract, but uses placeholder configuration. The subsequent
+checklist-only commit has no PR-associated workflow runs returned.
 
 Cloudflare candidate build settings are corrected, but Cloudflare still
 reports Preview Builds disabled and no Preview resources. No live
