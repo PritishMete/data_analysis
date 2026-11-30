@@ -192,3 +192,22 @@ def test_chat_plan_sanitizes_unexpected_errors(monkeypatch, caplog):
     assert result == {"success": False, "error": "Chat planning failed. Please try again."}
     assert _MARKER not in json.dumps(result)
     assert _MARKER not in caplog.text
+
+
+def test_agentic_categorize_redacts_fallback_diagnostics(monkeypatch, caplog):
+    caplog.set_level("ERROR")
+    monkeypatch.setattr(main, "categorize_dataframe", _raise_marker_async)
+
+    result = asyncio.run(
+        main.agentic_categorize(
+            {
+                "rows": [{"category": "raw"}],
+                "categorize": {"sourceColumns": ["category"]},
+            }
+        )
+    )
+
+    encoded = json.dumps(result)
+    assert _MARKER not in encoded
+    assert _MARKER not in caplog.text
+    assert result["success"] is True
