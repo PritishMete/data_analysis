@@ -111,7 +111,7 @@ jobs:
           grep -Fq "https://insightflow-api.jaiphotoshoot.workers.dev" build/web/main.dart.js
           ! grep -Fq "https://data-analysis-oajs.onrender.com" build/web/main.dart.js
           ! grep -R -E -q 'postgres(ql)?://[^:@[:space:]]+:[^@[:space:]]+@' build/web
-          ! grep -R -E -q '-----BEGIN ([A-Z ]+ )?PRIVATE KEY-----' build/web
+          ! grep -R -E -q -- '-----BEGIN ([A-Z ]+ )?PRIVATE KEY-----' build/web
           ! grep -R -E -q 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' build/web
           ! grep -R -E -q "(__INSIGHTFLOW_(FIREBASE|GOOGLE|SUPABASE|BACKEND)_.*__|candidate-(artifact|publishable)-placeholder)" build/web
 
