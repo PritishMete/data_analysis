@@ -5,6 +5,54 @@ repository test is not evidence that the Cloudflare Worker reaches the Oracle VM
 
 Candidate under review: `codex/v12-integration`
 
+## Final evidence classification
+
+For candidate `7a238af678d3ac14865e6bf40d357cc1e501f58e`:
+
+| Evidence class | Status | Boundary |
+|---|---|---|
+| Exact-SHA automated CI | PASS | Seven PR workflows completed successfully for this SHA. |
+| Repository inspection | PASS | Backend, Flutter, Worker, workflow, storage, and runbook contracts reviewed. |
+| Exact-SHA Flutter artifact | BLOCKED | The available GitHub interface has no workflow-dispatch capability; no artifact is claimed for this SHA. |
+| Oracle VM verification | OWNER/LIVE | Requires read-only checks on the intended VM. |
+| Cloudflare VPC verification | OWNER/LIVE | Requires a provider-issued Preview or approved verification URL. |
+| Authenticated end-to-end acceptance | OWNER/LIVE | Requires disposable identities and data in an approved verification window. |
+| Production cutover | APPROVAL REQUIRED | No merge, deployment, traffic switch, or Render retirement is authorized here. |
+
+## Owner-run read-only verification
+
+Run these commands only on the owner-confirmed Oracle VM; redact hostnames, addresses, credentials, tokens, and customer data from retained output:
+
+```bash
+hostnamectl
+cat /etc/os-release
+systemctl is-active insightflow
+systemctl is-enabled insightflow
+sudo ss -ltnp | grep -E '127\\.0\\.0\\.1:8000|0\\.0\\.0\\.0:8000|\\[::\\]:8000' || true
+curl --fail --silent --show-error http://127.0.0.1:8000/health
+systemctl is-active cloudflared
+sudo nft list ruleset | grep -E '8000|443|22' || true
+sudo journalctl -u insightflow --since '-15 min' --no-pager \
+  | sed -E 's/(Bearer )[A-Za-z0-9._~-]+/\\1[REDACTED]/g; s/((password|secret|token|api[_-]?key|credential)[=:][[:space:]]*)[^[:space:]]+/\\1[REDACTED]/gi'
+```
+
+Expected results: the intended VM and OS are confirmed; `insightflow` is active/enabled; Uvicorn listens only on `127.0.0.1:8000`; local health returns a non-sensitive healthy response; `cloudflared` is active; firewall output does not expose port 8000; logs contain no secrets or user data.
+
+For the owner-approved live window, use only disposable identities/data:
+
+```bash
+curl -i https://<APPROVED_API_HOST>/health
+curl -i https://<APPROVED_API_HOST>/v1/authz/me
+curl -i -X OPTIONS https://<APPROVED_API_HOST>/v1/authz/me \
+  -H 'Origin: https://insightflow-3e8.pages.dev' \
+  -H 'Access-Control-Request-Method: GET'
+curl -i -X OPTIONS https://<APPROVED_API_HOST>/v1/authz/me \
+  -H 'Origin: https://unapproved.example' \
+  -H 'Access-Control-Request-Method: GET'
+```
+
+Expected results: health succeeds; protected access without valid authorization is denied; the Pages origin receives the intended CORS headers; an unapproved origin receives no allow-origin grant. Upload/download, cross-user/workspace denial, chunked streaming, and normal-path/no-Render evidence require the separate acceptance procedure and redacted provider traces.
+
 ## Repository and disposable-environment checks
 
 | Requirement | Endpoint/component | Expected result | Evidence | Scope |
