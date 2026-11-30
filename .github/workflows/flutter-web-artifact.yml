@@ -1,0 +1,149 @@
+name: Build Flutter web artifact for candidate verification
+
+on:
+  push:
+    branches:
+      - codex/v12-integration
+    paths:
+      - 'apps/flutter_app/**'
+      - 'docs/EXCEL_AUTHENTICATION.md'
+      - '.github/workflows/flutter-web-artifact.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: insightflow-flutter-web-artifact-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-artifact:
+    name: Build and audit non-publishing Flutter artifact
+    runs-on: ubuntu-latest
+    environment: github-pages
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        working-directory: apps/flutter_app
+        run: flutter pub get
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Test Excel authentication bridge
+        working-directory: apps/flutter_app
+        run: node test/excel_auth_bridge_test.js
+
+      - name: Run backend-origin contract test
+        working-directory: apps/flutter_app
+        run: flutter test test/backend_origin_test.dart
+
+      - name: Validate production-equivalent build configuration
+        shell: bash
+        env:
+          INSIGHTFLOW_FIREBASE_WEB_API_KEY: ${{ secrets.INSIGHTFLOW_FIREBASE_WEB_API_KEY }}
+          INSIGHTFLOW_FIREBASE_WEB_APP_ID: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_APP_ID }}
+          INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID }}
+          INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID: insightflow-5a23d
+          INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN }}
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
+          INSIGHTFLOW_SUPABASE_URL: ${{ secrets.INSIGHTFLOW_SUPABASE_URL }}
+          INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY }}
+          INSIGHTFLOW_BACKEND_URL: https://insightflow-api.jaiphotoshoot.workers.dev
+        run: |
+          set -euo pipefail
+          required=(
+            INSIGHTFLOW_FIREBASE_WEB_API_KEY
+            INSIGHTFLOW_FIREBASE_WEB_APP_ID
+            INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID
+            INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID
+            INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN
+            INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID
+            INSIGHTFLOW_SUPABASE_URL
+            INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY
+            INSIGHTFLOW_BACKEND_URL
+          )
+          for name in "${required[@]}"; do
+            test -n "${!name:-}" || {
+              echo "::error::Missing required build configuration: ${name}"
+              exit 1
+            }
+          done
+          test "${INSIGHTFLOW_BACKEND_URL}" = "https://insightflow-api.jaiphotoshoot.workers.dev"
+
+      - name: Build production-equivalent Flutter web artifact
+        working-directory: apps/flutter_app
+        shell: bash
+        env:
+          INSIGHTFLOW_FIREBASE_WEB_API_KEY: ${{ secrets.INSIGHTFLOW_FIREBASE_WEB_API_KEY }}
+          INSIGHTFLOW_FIREBASE_WEB_APP_ID: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_APP_ID }}
+          INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID }}
+          INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID: insightflow-5a23d
+          INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN }}
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
+          INSIGHTFLOW_WORKSPACE_ID: ${{ vars.INSIGHTFLOW_WORKSPACE_ID }}
+          INSIGHTFLOW_SUPABASE_URL: ${{ secrets.INSIGHTFLOW_SUPABASE_URL }}
+          INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY }}
+          INSIGHTFLOW_BACKEND_URL: https://insightflow-api.jaiphotoshoot.workers.dev
+        run: |
+          set -euo pipefail
+          clean_env() { printf '%s' "${!1:-}" | tr -d '\r\n'; }
+          flutter build web --release --no-wasm-dry-run --base-href "/" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_API_KEY=$(clean_env INSIGHTFLOW_FIREBASE_WEB_API_KEY)" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_APP_ID=$(clean_env INSIGHTFLOW_FIREBASE_WEB_APP_ID)" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID=$(clean_env INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID)" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID=$(clean_env INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID)" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN=$(clean_env INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN)" \
+            --dart-define "INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID=$(clean_env INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID)" \
+            --dart-define "INSIGHTFLOW_WORKSPACE_ID=$(clean_env INSIGHTFLOW_WORKSPACE_ID)" \
+            --dart-define "INSIGHTFLOW_SUPABASE_URL=$(clean_env INSIGHTFLOW_SUPABASE_URL)" \
+            --dart-define "INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY=$(clean_env INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY)" \
+            --dart-define "INSIGHTFLOW_BACKEND_URL=$(clean_env INSIGHTFLOW_BACKEND_URL)"
+
+      - name: Stamp candidate commit identity
+        working-directory: apps/flutter_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i "s/__INSIGHTFLOW_BUILD_COMMIT__/${GITHUB_SHA}/g" build/web/index.html
+          cp build/web/index.html build/web/404.html
+          cmp -s build/web/index.html build/web/404.html
+
+      - name: Audit artifact contract and sensitive markers
+        working-directory: apps/flutter_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f build/web/index.html
+          test -f build/web/404.html
+          test -f build/web/flutter_bootstrap.js
+          test -f build/web/main.dart.js
+          grep -Fq '<base href="/">' build/web/index.html
+          grep -Fq "${GITHUB_SHA}" build/web/index.html
+          grep -Fq "https://insightflow-api.jaiphotoshoot.workers.dev" build/web/main.dart.js
+          ! grep -Fq "https://data-analysis-oajs.onrender.com" build/web/main.dart.js
+          ! grep -R -E -q "SUPABASE_SERVICE_ROLE|DATABASE_URL|JWT_SECRET|SERVICE_ROLE_KEY" build/web
+          ! grep -R -E -q "__INSIGHTFLOW_(FIREBASE|GOOGLE|SUPABASE|BACKEND)_.*__" build/web
+
+      - name: Upload candidate artifact for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: insightflow-flutter-web-${{ github.sha }}
+          path: apps/flutter_app/build/web
+          if-no-files-found: error
+          retention-days: 7
