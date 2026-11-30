@@ -46,6 +46,7 @@ EVIDENCE = (
 TEST_DB_NAME = "insightflow_authz_test"
 TEST_PII_KEY = "00" * 32
 FIXTURE_API_KEY = "local-supabase-acceptance-fixture"
+ASGI_REQUEST_TIMEOUT_SECONDS = 15
 
 ORG_A = "authz-org-a"
 WORKSPACE_A = "authz-workspace-a"
@@ -242,27 +243,66 @@ class _ASGIResponse:
         return json.loads(self.body)
 
 
-def _run_real_asgi_request(app, *, method: str, path: str, headers: dict[str, str]):
-    """Run the real router with a bounded in-process ASGI transport."""
-
+def _run_real_asgi_request_once(
+    app, *, method: str, path: str, headers: dict[str, str]
+) -> _ASGIResponse:
     async def invoke() -> httpx.Response:
         transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
         async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
             return await client.request(method, path, headers=headers)
 
     try:
-        response = asyncio.run(asyncio.wait_for(invoke(), timeout=30))
+        response = asyncio.run(
+            asyncio.wait_for(invoke(), timeout=ASGI_REQUEST_TIMEOUT_SECONDS)
+        )
     except asyncio.TimeoutError:
         return _ASGIResponse(
             status_code=599,
             headers={},
-            body=b"ASGI request timed out after 30 seconds",
+            body=(
+                f"ASGI request timed out after {ASGI_REQUEST_TIMEOUT_SECONDS} seconds"
+            ).encode(),
         )
     return _ASGIResponse(
         status_code=response.status_code,
         headers={key.lower(): value for key, value in response.headers.items()},
         body=response.content,
     )
+
+
+def _run_real_asgi_request(app, *, method: str, path: str, headers: dict[str, str]):
+    """Run the real router with a bounded worker that cannot block pytest."""
+    result: list[_ASGIResponse] = []
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            result.append(
+                _run_real_asgi_request_once(
+                    app, method=method, path=path, headers=headers
+                )
+            )
+        except BaseException as exc:  # pragma: no cover - defensive harness boundary
+            errors.append(exc)
+
+    thread = threading.Thread(target=worker, name="acceptance-asgi-request", daemon=True)
+    thread.start()
+    thread.join(ASGI_REQUEST_TIMEOUT_SECONDS + 1)
+    if thread.is_alive():
+        return _ASGIResponse(
+            status_code=599,
+            headers={},
+            body=(
+                f"ASGI request worker exceeded {ASGI_REQUEST_TIMEOUT_SECONDS} seconds"
+            ).encode(),
+        )
+    if errors:
+        return _ASGIResponse(
+            status_code=599,
+            headers={},
+            body=b"ASGI request worker failed",
+        )
+    return result[0]
 
 
 def _record_observation_blocker(name: str, detail: str) -> None:
