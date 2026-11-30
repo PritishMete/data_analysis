@@ -1,6 +1,6 @@
 # InsightFlow Oracle Go-Live Checklist
 
-This checklist governs the migration of the main InsightFlow website backend from
+This checklist governs migration of the main InsightFlow website backend from
 Render to Oracle. It is a release gate, not authorization to deploy or change
 production infrastructure.
 
@@ -10,89 +10,112 @@ production infrastructure.
 Cloudflare Tunnel / VPC Network -> Oracle VM FastAPI -> Supabase.
 
 Render must not be in the normal production request path after cutover. Keep
-the existing Render service available as a rollback option until the owner
-separately approves its retirement.
+the existing Render service available as rollback until the owner separately
+approves retirement.
 
 ## Gate 0: Candidate integrity
 
-- [ ] Confirm the reviewed candidate branch and exact commit SHA.
-- [ ] Confirm PR #159 targets `main`, is not merged, and `main` has not moved
-      unexpectedly.
-- [ ] All required GitHub Actions checks for the exact candidate SHA pass.
-- [ ] Review the complete PR diff, including authentication, authorization,
-      upload/download, deployment workflow, and secret/configuration changes.
-- [ ] No production database migration, schema change, or secret rotation is
-      included without a separately approved change plan.
+- [x] Candidate branch: `codex/v12-integration`, reviewed SHA:
+      `505448b749c9123d7a246bce6480e35728903d7e`.
+- [x] PR #159 is open, draft, and unmerged; `main` remains at
+      `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5` (69 ahead, 0 behind at
+      the last recorded comparison).
+- [x] Seven required GitHub Actions workflows passed for the exact candidate
+      SHA.
+- [ ] Review the complete PR diff before merge, including authentication,
+      authorization, upload/download, deployment workflow, and secrets/config.
+- [x] No production database migration, schema change, secret rotation, or
+      production cutover was performed in the recorded candidate work.
 
 ## Gate 1: Cloudflare candidate preview
 
-- [ ] Owner approves the narrow candidate-only build-trigger correction.
-- [ ] Re-read the current trigger settings before changing anything.
-- [ ] Change only the build command to copy
-      `deploy/cloudflare/insightflow-api.js` to `insightflow-api.js`, then copy
+- [x] Owner approved the candidate-only build-trigger correction.
+- [x] Trigger re-read before and after correction; candidate branch filter,
+      path filter, root directory, VPC binding, tunnel ID, and unrelated
+      settings were preserved.
+- [x] Build command now copies
+      `deploy/cloudflare/insightflow-api.js` to `insightflow-api.js` and
       `deploy/cloudflare/wrangler.toml` to `wrangler.toml`.
-- [ ] Preserve the existing candidate branch filter, path filter, preview
-      behavior, VPC binding, tunnel ID, and all unrelated settings.
-- [ ] Run a candidate preview only. Do not run `wrangler deploy`.
-- [ ] Verify the preview is associated with the exact candidate SHA and the
-      expected Worker entry point.
+- [x] Candidate config enables `preview_urls = true`.
+- [x] Candidate build `2bd23b66-07e1-4862-98f4-43cd1d63f3dc` completed
+      successfully using `npx wrangler preview`.
+- [ ] Cloudflare Worker build configuration currently reports
+      `previews_enabled: false`; the previews list is empty. The successful
+      build log explicitly says the Preview deployment has no active URLs.
+- [ ] Owner must approve and configure Preview Builds and a safe Preview Base
+      configuration. Do not assume Preview inherits production bindings.
+- [ ] Verify the Preview environment has the intended `ORACLE_VPC` binding
+      and a non-production-safe network destination before invoking it.
+- [ ] Verify a Preview URL is active and tied to the exact candidate SHA.
+- [ ] Test only health and disposable data through that Preview. Never run
+      `wrangler deploy` as part of candidate validation.
 
 ## Gate 2: Oracle and private network
 
 - [ ] Owner confirms Oracle account billing and Always Free eligibility in the
-      Oracle console. Do not infer eligibility from the VM shape.
-- [ ] Verify the intended Oracle VM identity and current private network
-      address/hostname.
-- [ ] Verify the Cloudflare Tunnel is connected to that intended VM/network.
-- [ ] Verify the VPC Network route maps the Worker destination host and port to
-      the Oracle FastAPI service. The current `127.0.0.1:8000` target is not
-      accepted until the actual tunnel route proves it reaches that service.
+      Oracle Console. Do not infer eligibility from VM shape or boot volume.
+- [ ] Verify intended VM identity, OS, hostname, and current network identity.
+- [ ] Verify the Cloudflare Tunnel connector is active on the intended VM.
+- [ ] Prove the Worker VPC binding reaches the intended Oracle FastAPI service.
+- [ ] Prove the configured `http://127.0.0.1:8000` destination is valid in the
+      actual tunnel/VPC execution context. Do not infer this from a healthy
+      tunnel connector alone.
 - [ ] Verify Uvicorn listens only on loopback and port 8000 is not publicly
       exposed.
-- [ ] Verify the HTTPS reverse proxy, certificate, and hostname.
-- [ ] Verify local VM health and tunnel/VPC health separately.
+- [ ] Verify HTTPS reverse proxy, certificate, and owner-approved hostname.
+- [ ] Record local VM health, reverse-proxy HTTPS health, and Worker-to-Oracle
+      health as separate checks.
+- [ ] Verify a known-good release and rollback procedure.
 
 ## Gate 3: Controlled live acceptance
 
-Run only in an owner-approved verification window, using a disposable test
-account and disposable dataset. Do not use real customer data.
+Run only in an owner-approved verification window, using disposable test
+accounts and datasets. Do not use customer credentials or production data.
 
-- [ ] HTTPS health request returns the expected service/build identity.
-- [ ] Unauthenticated protected request is rejected.
-- [ ] Authenticated sign-in/session forwarding works without exposing tokens.
-- [ ] Tenant, workspace, dataset, and resource authorization deny cross-tenant
-      access.
+- [ ] HTTPS health returns expected service/build identity.
+- [ ] Unauthenticated protected request is rejected with HTTP 401.
+- [ ] Valid authenticated request succeeds with session forwarding intact.
+- [ ] Expired, invalid, and revoked tokens are rejected.
+- [ ] Cross-user, cross-workspace, and cross-dataset access is denied.
 - [ ] CORS permits the exact Pages origin and rejects unapproved origins.
-- [ ] Small and boundary-size upload tests pass.
-- [ ] Download returns complete content with correct headers.
-- [ ] Multi-chunk upload and streamed response complete without truncation.
-- [ ] Cancellation/disconnect and retry behavior are safe.
-- [ ] Normal analysis request completes against Oracle.
+- [ ] Small and boundary-size uploads succeed.
+- [ ] Download returns complete content with correct headers/checksum.
+- [ ] Chunked upload preserves ordering and complete content.
+- [ ] Large streamed download completes with matching byte count/checksum.
+- [ ] Interrupted download/cancellation does not report false completion.
+- [ ] Authorized analysis request completes against Oracle.
+- [ ] Upstream failures return controlled, sanitized errors.
 - [ ] Logs contain no credentials, access tokens, or sensitive dataset content.
-- [ ] Repeat critical checks through the public Worker URL, not only against
-      localhost on the VM.
+- [ ] Oracle access logs/request IDs prove requests reached Oracle.
+- [ ] Worker, Oracle, and Render evidence proves normal candidate requests do not
+      fall back to Render.
 
-Record timestamps, exact commit/build identity, test account type, request
-IDs, results, and sanitized evidence. Do not store secrets or personal data in
-the evidence.
+Record timestamps, exact commit/build identity, disposable test identity,
+request IDs, results, and sanitized evidence. Do not store secrets or personal
+data in the evidence.
 
-## Gate 4: Production cutover approval
+## Gate 4: Flutter artifact and production cutover approval
 
+- [ ] Produce a candidate production-equivalent Flutter web artifact without
+      publishing or updating the Pages source branch. The existing
+      `flutter-web-pages.yml` workflow publishes Pages and must not be
+      dispatched against the candidate for artifact-only verification.
+- [ ] Verify the artifact uses base href `/`, embeds
+      `https://insightflow-api.jaiphotoshoot.workers.dev`, and contains no
+      Render API origin.
 - [ ] Owner explicitly approves merging PR #159 after reviewing final checks.
-- [ ] Owner explicitly approves the production Worker release and Pages source
-      publication plan.
+- [ ] Owner explicitly approves the production Worker release and Pages
+      publication plan as separate actions.
 - [ ] Confirm the production Worker is configured for the verified Oracle route.
-- [ ] Confirm the production Pages build will embed
-      `https://insightflow-api.jaiphotoshoot.workers.dev`.
 - [ ] Keep Render running and unchanged as rollback until the post-cutover
       observation period is complete.
 - [ ] No production cutover occurs from a PR preview or draft branch.
 
 ## Gate 5: Post-cutover verification and rollback
 
-- [ ] Verify the production Pages build identity and public site load.
+- [ ] Verify production Pages build identity and public site load.
 - [ ] Verify browser network requests use the Worker API origin and do not call
-      the Render backend.
+      Render.
 - [ ] Re-run authentication, authorization, CORS, upload, download, streaming,
       and analysis smoke tests against production using disposable data.
 - [ ] Monitor Oracle service health, reverse-proxy logs, Worker errors, and
@@ -100,19 +123,26 @@ the evidence.
 - [ ] If any critical check fails, stop rollout and execute the separately
       approved rollback plan. Do not change database schema as part of an
       application rollback.
-- [ ] Record the final production commit, Worker version, Pages build identity,
+- [ ] Record final production commit, Worker version, Pages build identity,
       acceptance results, and rollback target.
 
-## Current known blockers
+## Current status
 
-- Cloudflare candidate build trigger still has the incorrect entry-point copy
-  command; external correction requires owner approval.
-- Candidate Worker preview has not yet been verified.
-- The VPC destination route to Oracle is unverified.
-- Oracle billing / Always Free status is unknown.
-- Owner-approved live authenticated API, authorization, CORS, upload, download,
-  streaming, and analysis checks remain outstanding.
+**NOT READY FOR CUTOVER.** The candidate repository and its seven recorded
+GitHub Actions checks are healthy. The Cloudflare candidate build command
+correction is complete, but its successful build did not create an active
+Preview URL. Cloudflare currently reports Previews disabled and no Preview
+resources for this Worker. The Preview Base configuration and its bindings
+must be explicitly verified before testing the Oracle route.
 
-A repository test, dry run, or local VM health check does not prove that the
-public Cloudflare-to-Oracle production path is live. Mark a gate complete only
-with evidence from the exact environment and commit being released.
+The Oracle VM identity/service/firewall/HTTPS checks, Oracle billing
+confirmation, Worker-to-Oracle routing proof, controlled authenticated
+acceptance, and non-publishing candidate Flutter artifact are still
+outstanding. Production Pages, production Worker routing, database state,
+Oracle VM configuration, and Render have not been changed by this checklist
+update.
+
+A repository test, dry run, healthy tunnel connector, or local VM health check
+does not prove that the public Cloudflare-to-Oracle production path works.
+Mark a gate complete only with evidence from the exact environment and commit
+being released.
