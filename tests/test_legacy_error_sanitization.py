@@ -25,7 +25,8 @@ def _upload() -> UploadFile:
     return UploadFile(filename="dataset.csv", file=BytesIO(b"value\n1\n"))
 
 
-def test_clean_data_sanitizes_unexpected_errors(monkeypatch):
+def test_clean_data_sanitizes_unexpected_errors(monkeypatch, caplog):
+    caplog.set_level("ERROR")
     monkeypatch.setattr(
         main,
         "_load_dataframe",
@@ -41,9 +42,11 @@ def test_clean_data_sanitizes_unexpected_errors(monkeypatch):
         "message": "Cleaning failed. Please try again.",
     }
     assert _MARKER not in json.dumps(result)
+    assert _MARKER not in caplog.text
 
 
-def test_analysis_business_context_sanitizes_unexpected_errors(monkeypatch):
+def test_analysis_business_context_sanitizes_unexpected_errors(monkeypatch, caplog):
+    caplog.set_level("ERROR")
     monkeypatch.setattr(main, "explain_business_problems", _raise_marker_async)
 
     result = asyncio.run(
@@ -60,9 +63,11 @@ def test_analysis_business_context_sanitizes_unexpected_errors(monkeypatch):
         "error": "Analysis context preparation failed. Please try again."
     }
     assert _MARKER not in json.dumps(result)
+    assert _MARKER not in caplog.text
 
 
-def test_focused_report_sanitizes_unexpected_errors(monkeypatch):
+def test_focused_report_sanitizes_unexpected_errors(monkeypatch, caplog):
+    caplog.set_level("ERROR")
     monkeypatch.setattr(
         main,
         "_load_dataframe",
@@ -82,9 +87,11 @@ def test_focused_report_sanitizes_unexpected_errors(monkeypatch):
 
     assert result == {"error": "Focused analysis failed. Please try again."}
     assert _MARKER not in json.dumps(result)
+    assert _MARKER not in caplog.text
 
 
-def test_agentic_command_sanitizes_unexpected_errors(monkeypatch):
+def test_agentic_command_sanitizes_unexpected_errors(monkeypatch, caplog):
+    caplog.set_level("ERROR")
     monkeypatch.setattr(
         main,
         "validate_metadata_planner_payload",
@@ -112,9 +119,11 @@ def test_agentic_command_sanitizes_unexpected_errors(monkeypatch):
         "message": "Agentic command failed. Please try again.",
     }
     assert _MARKER not in json.dumps(result)
+    assert _MARKER not in caplog.text
 
 
-def test_sentiment_analysis_sanitizes_unexpected_errors(monkeypatch):
+def test_sentiment_analysis_sanitizes_unexpected_errors(monkeypatch, caplog):
+    caplog.set_level("ERROR")
     monkeypatch.setattr(main, "_load_context_aware_dataframe", _raise_marker)
 
     response = asyncio.run(main.sentiment_analysis(file=_upload()))
@@ -129,3 +138,4 @@ def test_sentiment_analysis_sanitizes_unexpected_errors(monkeypatch):
         }
     ]
     assert _MARKER not in response.body.decode()
+    assert _MARKER not in caplog.text
