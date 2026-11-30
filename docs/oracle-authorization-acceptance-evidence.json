@@ -20,14 +20,264 @@
     "database_url_guard": "DATABASE_URL matched the same local target",
     "host": "127.0.0.1",
     "host_class": "local",
-    "port": 55432,
+    "port": 55442,
     "remote_database_rejected": true,
     "required_database": "insightflow_authz_test",
     "server_version": "16.16",
     "status": "PASS",
     "url_variable": "AUTHZ_TEST_DATABASE_URL"
   },
+  "matrix": {
+    "expected_observations": 36,
+    "failed": [],
+    "missing": [],
+    "observed_observations": 36,
+    "skipped": []
+  },
   "observations": {
+    "conversation_planning": {
+      "actual_status": 200,
+      "assertions": {
+        "conversation_plan_succeeded": true,
+        "deterministic_planner_used": true,
+        "raw_data_not_sent": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "conversation_planning"
+    },
+    "cross_workspace_denial": {
+      "actual_status": 403,
+      "assertions": {
+        "generic_permission_denial": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "response_excludes_dataset_identifier": true,
+        "response_excludes_fixture_data": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 403,
+      "passed": true,
+      "status": 403,
+      "test_name": "cross_workspace_denial"
+    },
+    "dataset_copy_grant": {
+      "actual_status": 200,
+      "assertions": {
+        "grant_succeeded": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "dataset_copy_grant"
+    },
+    "dataset_copy_revoke": {
+      "actual_status": 200,
+      "assertions": {
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "revoke_succeeded": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "dataset_copy_revoke"
+    },
+    "detail_analysis_allowed": {
+      "actual_status": 200,
+      "assertions": {
+        "detail_analysis_ai_disabled": true,
+        "detail_analysis_source_platform": true,
+        "detail_analysis_succeeded": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "detail_analysis_allowed"
+    },
+    "diagnostic_admin_employee_denial": {
+      "actual_status": 403,
+      "assertions": {
+        "employee_cannot_view_diagnostics": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 403,
+      "passed": true,
+      "status": 403,
+      "test_name": "diagnostic_admin_employee_denial"
+    },
+    "diagnostic_admin_owner_visibility": {
+      "actual_status": 200,
+      "assertions": {
+        "owner_can_view_diagnostics": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "diagnostic_admin_owner_visibility"
+    },
+    "diagnostic_safe_event": {
+      "actual_status": 200,
+      "assertions": {
+        "event_response_is_minimal": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "safe_event_accepted": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "diagnostic_safe_event"
+    },
+    "diagnostic_sensitive_payload_denial": {
+      "actual_status": 422,
+      "assertions": {
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "sensitive_payload_rejected": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 422,
+      "passed": true,
+      "status": 422,
+      "test_name": "diagnostic_sensitive_payload_denial"
+    },
+    "diagnostic_session_visibility": {
+      "actual_status": 200,
+      "assertions": {
+        "anonymous_session_created": true,
+        "claim_secret_not_written_to_evidence": true,
+        "response_excludes_access_tokens": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "diagnostic_session_visibility"
+    },
+    "employee_original_denial": {
+      "actual_status": 403,
+      "assertions": {
+        "generic_permission_denial": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "response_excludes_dataset_identifier": true,
+        "response_excludes_fixture_data": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 403,
+      "passed": true,
+      "status": 403,
+      "test_name": "employee_original_denial"
+    },
+    "expired_token": {
+      "actual_status": 401,
+      "assertions": {
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "response_excludes_dataset_identifier": true,
+        "response_excludes_fixture_data": true,
+        "sanitized_permission_denial": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 401,
+      "passed": true,
+      "status": 401,
+      "test_name": "expired_token"
+    },
+    "grant_before_copy_denial": {
+      "actual_status": 403,
+      "assertions": {
+        "copy_denied_before_grant": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "response_excludes_dataset_identifier": true,
+        "response_excludes_fixture_data": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 403,
+      "passed": true,
+      "status": 403,
+      "test_name": "grant_before_copy_denial"
+    },
+    "granted_working_copy": {
+      "actual_status": 200,
+      "assertions": {
+        "copy_access_mode_is_limited": true,
+        "copy_response_hides_access_token": true,
+        "copy_response_hides_raw_fixture_data": true,
+        "copy_response_hides_source_dataset": true,
+        "copy_succeeded": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "granted_working_copy"
+    },
+    "invalid_token": {
+      "actual_status": 401,
+      "assertions": {
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "response_excludes_dataset_identifier": true,
+        "response_excludes_fixture_data": true,
+        "sanitized_permission_denial": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 401,
+      "passed": true,
+      "status": 401,
+      "test_name": "invalid_token"
+    },
+    "managed_original_rows": {
+      "actual_status": 200,
+      "assertions": {
+        "original_dataset_matches_fixture": true,
+        "original_row_count_recorded": true,
+        "original_rows_returned": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "managed_original_rows"
+    },
     "managed_upload": {
       "actual_status": 200,
       "assertions": {
@@ -43,6 +293,22 @@
       "passed": true,
       "status": 200,
       "test_name": "managed_upload"
+    },
+    "managed_working_copy_create": {
+      "actual_status": 200,
+      "assertions": {
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true,
+        "working_copy_access_mode": true,
+        "working_copy_created": true,
+        "working_copy_identifier_returned": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "managed_working_copy_create"
     },
     "missing_bearer_conversation": {
       "actual_status": 401,
@@ -149,6 +415,20 @@
       "status": 400,
       "test_name": "missing_workspace_context"
     },
+    "nonmember_denial": {
+      "actual_status": 403,
+      "assertions": {
+        "membership_denied": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 403,
+      "passed": true,
+      "status": 403,
+      "test_name": "nonmember_denial"
+    },
     "owner_authorization_check": {
       "actual_status": 200,
       "assertions": {
@@ -163,6 +443,59 @@
       "passed": true,
       "status": 200,
       "test_name": "owner_authorization_check"
+    },
+    "owner_download": {
+      "actual_status": 200,
+      "assertions": {
+        "download_content_disposition_present": true,
+        "download_content_matches_fixture": true,
+        "download_is_csv": true,
+        "download_replay_body_matches": true,
+        "download_replay_status_matches": true,
+        "download_response_completed": true,
+        "download_stream_has_content": true,
+        "owner_authorization_reached": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true
+      },
+      "content_type": "text/csv",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "owner_download"
+    },
+    "power_bi_allowed": {
+      "actual_status": 200,
+      "assertions": {
+        "power_bi_ai_disabled": true,
+        "power_bi_analysis_succeeded": true,
+        "power_bi_source_platform": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "power_bi_allowed"
+    },
+    "revoked_copy_denial": {
+      "actual_status": 403,
+      "assertions": {
+        "copy_denied_after_revoke": true,
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "response_excludes_dataset_identifier": true,
+        "response_excludes_fixture_data": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 403,
+      "passed": true,
+      "status": 403,
+      "test_name": "revoked_copy_denial"
     },
     "revoked_membership": {
       "actual_status": 200,
@@ -196,6 +529,22 @@
       "status": 200,
       "test_name": "suspended_membership"
     },
+    "unverified_token": {
+      "actual_status": 403,
+      "assertions": {
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "response_excludes_dataset_identifier": true,
+        "response_excludes_fixture_data": true,
+        "sanitized_permission_denial": true,
+        "status_matches": true
+      },
+      "content_type": "application/json",
+      "expected_status": 403,
+      "passed": true,
+      "status": 403,
+      "test_name": "unverified_token"
+    },
     "verified_membership": {
       "actual_status": 200,
       "assertions": {
@@ -212,14 +561,42 @@
       "passed": true,
       "status": 200,
       "test_name": "verified_membership"
+    },
+    "working_copy_rows": {
+      "actual_status": 200,
+      "assertions": {
+        "response_excludes_access_tokens": true,
+        "response_excludes_claim_secret": true,
+        "status_matches": true,
+        "working_copy_access_mode": true,
+        "working_copy_identifier_matches": true,
+        "working_copy_rows_returned": true
+      },
+      "content_type": "application/json",
+      "expected_status": 200,
+      "passed": true,
+      "status": 200,
+      "test_name": "working_copy_rows"
     }
   },
+  "runner": {
+    "ambient_database_url_used": false,
+    "database_host": "127.0.0.1",
+    "database_name": "insightflow_authz_test",
+    "database_port": 55442,
+    "port_verified_unused": true,
+    "python_executable": "C:\\Users\\jiban\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe",
+    "secondary_port": 55443,
+    "started_at_utc": "2026-11-30T03:53:05.247624+00:00",
+    "timeout_seconds": 300,
+    "version": "v11"
+  },
   "skips": [],
-  "status": "BLOCKED",
-  "blockers": [
-    {
-      "status": "BLOCKED",
-      "detail": "The user-requested early stop interrupted the 300-second acceptance run after 13 of 36 observations; the matrix is incomplete and no full-suite result is claimed."
-    }
-  ]
+  "status": "PASS",
+  "teardown": {
+    "cluster_removed": true,
+    "port_closed": true,
+    "ports_closed": true,
+    "secondary_port_closed": true
+  }
 }
