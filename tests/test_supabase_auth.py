@@ -42,6 +42,29 @@ def test_supabase_claims_are_normalized(monkeypatch):
     assert claims["email_verified"] is True
 
 
+def test_legacy_hs256_verification_reuses_authoritative_user_lookup(monkeypatch):
+    calls = []
+    user = {
+        "id": "supabase-user",
+        "email": "user@example.com",
+        "email_confirmed_at": "2026-01-01T00:00:00Z",
+    }
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(jwt, "get_unverified_header", lambda _: {"alg": "HS256"})
+
+    def fetch(token, subject=None):
+        calls.append((token, subject))
+        return user
+
+    monkeypatch.setattr(supabase_auth, "_fetch_supabase_user", fetch)
+
+    claims = supabase_auth.verify_supabase_access_token("legacy-token")
+
+    assert claims["uid"] == "supabase-user"
+    assert claims["email_verified"] is True
+    assert calls == [("legacy-token", None)]
+
+
 def test_supabase_invalid_token_is_rejected(monkeypatch):
     import urllib.error
 
