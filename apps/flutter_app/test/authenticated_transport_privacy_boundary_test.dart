@@ -92,6 +92,65 @@ void main() {
     );
   });
 
+  test('managed dataset metadata preserves canonical identity, revision, and hashes', () {
+    final resource = CanonicalResource.fromServerMetadata({
+      'resource_id': 'dataset-1',
+      'dataset_id': 'dataset-1',
+      'workspace_id': 'workspace-1',
+      'revision': 'v2',
+      'current_version': 'v2',
+      'content_description': 'Managed dataset CSV: sales',
+      'content_sha256': 'a' * 64,
+      'schema_sha256': 'b' * 64,
+      'status': 'ready',
+    });
+    expect(resource, isNotNull);
+    expect(resource!.id, 'dataset-1');
+    expect(resource.datasetId, 'dataset-1');
+    expect(resource.revisionId, 'v2');
+    expect(resource.contentDescription, 'Managed dataset CSV: sales');
+    expect(resource.contentSha256, 'a' * 64);
+    expect(resource.schemaSha256, 'b' * 64);
+    expect(resource.status, 'ready');
+  });
+
+  test('distinct server resource and dataset identities remain bound separately', () {
+    final resource = CanonicalResource.fromServerResponse(
+      http.Response(
+        '{"resource_id":"resource-1","dataset_id":"dataset-1","workspace_id":"workspace-1","revision_id":"rev-1","content_description":"customer rows","status":"active"}',
+        200,
+      ),
+    );
+    expect(resource, isNotNull);
+    expect(resource!.id, 'resource-1');
+    expect(resource.datasetId, 'dataset-1');
+  });
+
+  test('upload intent accepts only a server-created processing resource', () {
+    final resource = CanonicalResource.fromUploadIntentResponse({
+      'resource_id': 'dataset-1',
+      'dataset_id': 'dataset-1',
+      'workspace_id': 'workspace-1',
+      'revision_id': 'upload-dataset-1',
+      'content_description': 'Managed dataset CSV: sales',
+      'content_sha256': 'a' * 64,
+      'status': 'processing',
+    });
+    expect(resource, isNotNull);
+    expect(resource!.status, 'processing');
+    expect(
+      CanonicalResource.fromServerMetadata({
+        'resource_id': 'dataset-1',
+        'dataset_id': 'dataset-1',
+        'workspace_id': 'workspace-1',
+        'revision_id': 'upload-dataset-1',
+        'content_description': 'Managed dataset CSV: sales',
+        'status': 'processing',
+      }),
+      isNull,
+    );
+  });
+
   test('caller-shaped resource is not transport-authorized', () async {
     final client = _CaptureClient();
     final transport = AuthenticatedHttpTransport(

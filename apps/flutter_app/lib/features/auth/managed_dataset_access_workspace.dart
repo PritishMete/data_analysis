@@ -12,6 +12,7 @@ import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/services/diagnostic_telemetry_service.dart';
+import '../../core/security/outbound_privacy_guard.dart';
 import 'management_navigation.dart';
 
 String _managedDatasetSha256(Uint8List bytes) => sha256.convert(bytes).toString();
@@ -230,6 +231,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   String? managerUploadGrantsError;
   String? proposalsError;
   Map<String,dynamic>? selected, profile;
+  String? _contentConsentResourceKey;
+  DateTime? _contentConsentExpiresAt;
+  String? _activeUploadIntentId;
   int offset = 0;
   static const pageSize = 100;
 
@@ -248,6 +252,118 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       throw StateError('Workspace authorization context could not be restored.');
     }
     return h;
+  }
+
+  CanonicalResource? _serverResource([Map<String, dynamic>? source]) {
+    final value = source ?? profile ?? selected;
+    return value == null ? null : CanonicalResource.fromServerMetadata(value);
+  }
+
+  String _resourceKey(CanonicalResource resource) =>
+      '${resource.id}|${resource.datasetId ?? ''}|${resource.workspaceId}|'
+      '${resource.revisionId}|${resource.contentDescription}';
+
+  Future<PrivacyConsentRequest?> _contentConsent(
+    CanonicalResource resource,
+    Uri destination, {
+    bool prompt = true,
+  }) async {
+    final session = await InsightFlowSupabaseAuthService.ensureSession(
+      timeout: const Duration(seconds: 8),
+    );
+    if (session == null || session.accessToken.isEmpty) {
+      throw StateError('Authenticated session could not be restored.');
+    }
+    final transport = AuthenticatedHttpTransport();
+    final workspace = await transport.resolveWorkspace();
+    if (workspace.id != resource.workspaceId) {
+      throw StateError('The selected dataset belongs to a different workspace.');
+    }
+    final key = _resourceKey(resource);
+    final expiry = _contentConsentResourceKey == key &&
+            _contentConsentExpiresAt != null &&
+            _contentConsentExpiresAt!.isAfter(DateTime.now().toUtc())
+        ? _contentConsentExpiresAt!
+        : DateTime.now().toUtc().add(const Duration(minutes: 10));
+    final request = PrivacyConsent.request(
+      operation: PrivacyOperation.datasetContent,
+      destination: destination.toString(),
+      scopeId: resource.id,
+      datasetId: resource.datasetId ?? resource.id,
+      canonicalResourceId: resource.id,
+      principalId: session.user.id,
+      workspaceId: resource.workspaceId,
+      revisionId: resource.revisionId,
+      contentDescription: resource.contentDescription,
+      expiresAt: expiry,
+      dataDescription: 'Managed dataset CSV content',
+      operationDescription: 'View or download this authorized dataset',
+      sensitiveContent: 'Original managed dataset rows',
+    );
+    if (PrivacyConsent.has(request)) return request;
+    final sameApprovedResource = _contentConsentResourceKey == key &&
+        _contentConsentExpiresAt != null &&
+        _contentConsentExpiresAt!.isAfter(DateTime.now().toUtc());
+    if (!prompt && !sameApprovedResource) return null;
+    if (!sameApprovedResource) {
+      final approved = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: const Color(0xFF0B1725),
+          title: const Text(
+            'Allow managed dataset content?',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Text(
+            '${resource.contentDescription}\n\nRevision: ${resource.revisionId}\n'
+            'Workspace: ${resource.workspaceId}',
+            style: const TextStyle(color: TechColors.textMuted, height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('CANCEL'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('ALLOW ON THIS DEVICE'),
+            ),
+          ],
+        ),
+      );
+      if (approved != true) return null;
+      _contentConsentResourceKey = key;
+      _contentConsentExpiresAt = expiry;
+    }
+    PrivacyConsent.grant(request);
+    return request;
+  }
+
+  Future<dynamic> _getContentJson(
+    String path,
+    CanonicalResource resource,
+  ) async {
+    final uri = Uri.parse(insightFlowBackendBaseUrl + path);
+    final consent = await _contentConsent(resource, uri);
+    if (consent == null) {
+      throw StateError('Content consent was not granted for this dataset revision.');
+    }
+    final response = await AuthenticatedHttpTransport().getJson(
+      uri,
+      resource: resource,
+      consent: consent,
+    );
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } catch (_) {}
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _ManagedDatasetRequestException(
+        response.statusCode,
+        _httpFailureMessage(response.statusCode, decoded),
+      );
+    }
+    return decoded;
   }
 
   String _httpFailureMessage(int statusCode, dynamic decoded, {String fallback = 'Managed dataset request failed.'}) {
@@ -933,11 +1049,23 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       rowsLoading = canViewOriginal;
       rowsError = null;
     });
+    _contentConsentResourceKey = null;
+    _contentConsentExpiresAt = null;
     if (!canViewOriginal) return;
     try {
-      final response = await _get('/v1/managed-datasets/' + Uri.encodeComponent(id) + '/profile?preview_limit=5');
+      final resource = _serverResource(d);
+      if (resource == null) {
+        throw StateError('The server did not return a canonical dataset revision.');
+      }
+      final response = await _getContentJson(
+        '/v1/managed-datasets/' + Uri.encodeComponent(id) + '/profile?preview_limit=5',
+        resource,
+      );
       if (!mounted || selectionGeneration != _selectionGeneration || selected?['dataset_id']?.toString() != id) return;
       final loadedProfile = response is Map ? Map<String,dynamic>.from(response) : <String,dynamic>{};
+      if (_serverResource(loadedProfile) == null) {
+        throw StateError('The profile response did not preserve the canonical dataset revision.');
+      }
       setState(() { profile = loadedProfile; });
       await _loadRows();
     } catch (e) {
@@ -950,13 +1078,21 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   Future<void> _loadRows() async {
     final id = selected?['dataset_id']?.toString();
     if (id == null || id.isEmpty || !mounted) return;
+    final resource = _serverResource();
+    if (resource == null) {
+      if (mounted) setState(() { rowsLoading = false; rowsError = 'The server did not return a canonical dataset revision.'; });
+      return;
+    }
     final generation = ++_rowsGeneration;
     final versionId = profile?['version_id']?.toString();
     setState(() { rowsLoading = true; rowsError = null; });
     try {
       final q = 'limit=' + pageSize.toString() + '&offset=' + offset.toString() +
           ((versionId == null || versionId.isEmpty) ? '' : '&version_id=' + Uri.encodeQueryComponent(versionId));
-      final d = await _get('/v1/managed-datasets/' + Uri.encodeComponent(id) + '/rows?' + q);
+      final d = await _getContentJson(
+        '/v1/managed-datasets/' + Uri.encodeComponent(id) + '/rows?' + q,
+        resource,
+      );
       final loaded = ((d as Map?)?['rows'] as List? ?? const []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
       if (mounted && generation == _rowsGeneration && selected?['dataset_id']?.toString() == id && profile?['version_id']?.toString() == versionId) {
         setState(() { rows = loaded; rowsLoading = false; });
@@ -1018,50 +1154,39 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     }
   }
 
-  // Backend authorization remains the source of truth; download surfaces its safe HTTP detail.
+  // Backend authorization remains the source of truth; protected content is
+  // handed off only with the server-derived resource and exact consent.
   Future<void> _download() async {
     final id = selected?['dataset_id']?.toString();
-    if (id == null) return;
-    _snack('Download is blocked until the server returns a canonical resource and exact consent context.');
-    return;
-    /*
+    final resource = _serverResource();
+    if (id == null || resource == null) {
+      _snack('The server did not return a canonical dataset revision. Refresh and try again.');
+      return;
+    }
     try {
-      final v = profile?['version_id']?.toString();
+      final v = resource.revisionId;
       var path = '/v1/managed-datasets/' + id + '/download';
       if (v != null && v.isNotEmpty) path += '?version_id=' + Uri.encodeQueryComponent(v);
-      final r = await http.get(Uri.parse(insightFlowBackendBaseUrl + path), headers: await _headers()).timeout(const Duration(minutes: 2));
+      final uri = Uri.parse(insightFlowBackendBaseUrl + path);
+      final consent = await _contentConsent(resource, uri);
+      if (consent == null) return;
+      final r = await AuthenticatedHttpTransport().getJson(
+        uri,
+        resource: resource,
+        consent: consent,
+      ).timeout(const Duration(minutes: 2));
       if (r.statusCode != 200) {
         dynamic decoded;
         try { decoded = jsonDecode(r.body); } catch (_) {}
-        late final String detail;
-        if (decoded is Map && decoded['detail'] != null) {
-          detail = decoded['detail'].toString();
-        } else {
-          switch (r.statusCode) {
-            case 401:
-              detail = 'Authentication required.';
-              break;
-            case 403:
-              detail = 'Permission denied for this resource.';
-              break;
-            case 404:
-              detail = 'Dataset version not found.';
-              break;
-            case 409:
-              detail = 'Workspace context conflict.';
-              break;
-            default:
-              detail = 'Managed dataset operation failed.';
-              break;
-          }
-        }
-        throw StateError(detail);
+        throw _ManagedDatasetRequestException(
+          r.statusCode,
+          _httpFailureMessage(r.statusCode, decoded),
+        );
       }
       var filename = _name(selected!);
       if (!filename.toLowerCase().endsWith('.csv')) filename += '.csv';
       await FilePicker.platform.saveFile(dialogTitle: 'Save managed dataset', fileName: filename, bytes: r.bodyBytes);
     } catch (e) { _snack(e); }
-    */
   }
 
   Future<String?> _promptDatasetName(String suggestedName) async {
@@ -1271,6 +1396,21 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     }
   }
 
+  Future<void> _cancelUploadIntent(String? intentId) async {
+    final id = intentId?.trim() ?? '';
+    if (id.isEmpty) return;
+    try {
+      await _post(
+        '/v1/managed-datasets/upload-intents/' +
+            Uri.encodeComponent(id) + '/cancel',
+        const {},
+      );
+    } catch (_) {
+      // Cancellation is best effort; the server's lifecycle recovery remains
+      // authoritative if the connection ended after bytes were accepted.
+    }
+  }
+
   Future<void> _upload({String? datasetId}) async {
     if (_uploading) return;
     _uploading = true;
@@ -1403,6 +1543,67 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         }
       }
 
+      CanonicalResource? uploadResource;
+      Uri? uploadUri;
+      String? uploadTargetReplaceId;
+
+      Future<void> prepareUploadTarget({String? replaceId}) async {
+        if (uploadResource != null &&
+            uploadUri != null &&
+            uploadTargetReplaceId == replaceId) return;
+        if (replaceId != null) {
+          if (_activeUploadIntentId != null) {
+            await _cancelUploadIntent(_activeUploadIntentId);
+            _activeUploadIntentId = null;
+          }
+          final detail = await _get(
+            '/v1/managed-datasets/' + Uri.encodeComponent(replaceId),
+          );
+          uploadResource = _serverResource(
+            detail is Map ? Map<String, dynamic>.from(detail) : null,
+          );
+          uploadUri = Uri.parse(insightFlowBackendBaseUrl + '/v1/managed-datasets');
+          uploadTargetReplaceId = replaceId;
+        } else if (datasetId != null) {
+          final detail = profile ?? await _get(
+            '/v1/managed-datasets/' + Uri.encodeComponent(datasetId),
+          );
+          uploadResource = _serverResource(detail);
+          uploadUri = Uri.parse(
+            insightFlowBackendBaseUrl + '/v1/managed-datasets/' +
+                Uri.encodeComponent(datasetId) + '/versions',
+          );
+          uploadTargetReplaceId = null;
+        } else {
+          final intent = await _post(
+            '/v1/managed-datasets/upload-intents',
+            {
+              'filename': file.name,
+              'dataset_name': datasetName,
+              'file_sha256': fileSha256,
+              'file_size': file.size,
+              'content_type': 'text/csv',
+            },
+            headersOverride: uploadHeaders,
+          );
+          final intentMap = intent is Map
+              ? Map<String, dynamic>.from(intent)
+              : <String, dynamic>{};
+          final resourceMap = intentMap['resource'];
+          uploadResource = resourceMap is Map
+              ? CanonicalResource.fromUploadIntentResponse(resourceMap)
+              : null;
+          _activeUploadIntentId = intentMap['upload_intent_id']?.toString();
+          uploadUri = Uri.parse(insightFlowBackendBaseUrl + '/v1/managed-datasets');
+          uploadTargetReplaceId = null;
+        }
+        if (uploadResource == null || uploadUri == null) {
+          throw StateError('The server did not return a canonical upload resource.');
+        }
+      }
+
+      await prepareUploadTarget(replaceId: preflightReplaceId);
+
       _cancelUploadRequested = false;
       _uploadProgress = 0;
       StateSetter? updateUploadDialog;
@@ -1438,7 +1639,67 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         ));
       }
       Future<http.StreamedResponse> sendUpload({String? replaceId, bool confirmDuplicate = false}) async {
-        throw StateError('Managed upload is blocked: canonical resource lifecycle and exact consent hand-off are unavailable.');
+        if (replaceId != null && uploadTargetReplaceId != replaceId) {
+          await prepareUploadTarget(replaceId: replaceId);
+        }
+        final target = uploadUri;
+        final resource = uploadResource;
+        if (target == null || resource == null) {
+          throw StateError('The server did not return a canonical upload resource.');
+        }
+        final consent = await _contentConsent(resource, target);
+        if (consent == null) {
+          throw StateError('Upload consent was not granted for this dataset revision.');
+        }
+        final boundary = '----InsightFlow-${DateTime.now().microsecondsSinceEpoch}';
+        final fields = <String, String>{};
+        if (datasetId != null) {
+          fields['confirm_duplicate'] = confirmDuplicate.toString();
+        } else if (replaceId != null) {
+          fields['replace_dataset_id'] = replaceId;
+        } else if (_activeUploadIntentId != null) {
+          fields['upload_intent_id'] = _activeUploadIntentId!;
+          fields['dataset_name'] = datasetName ?? '';
+        }
+        List<int> fieldPart(String name, String value) => utf8.encode(
+              '--$boundary\r\n'
+              'Content-Disposition: form-data; name="$name"\r\n\r\n'
+              '$value\r\n',
+            );
+        final safeFilename = file.name.replaceAll(RegExp(r'["\r\n]'), '_');
+        final filePart = utf8.encode(
+          '--$boundary\r\n'
+          'Content-Disposition: form-data; name="file"; filename="$safeFilename"\r\n'
+          'Content-Type: text/csv\r\n\r\n',
+        );
+        final closing = utf8.encode('--$boundary--\r\n');
+        final fieldParts = fields.entries
+            .map((entry) => fieldPart(entry.key, entry.value))
+            .toList();
+        final bodyLength = fieldParts.fold<int>(
+              filePart.length + file.bytes!.length + closing.length,
+              (total, part) => total + part.length,
+            );
+        final client = _activeUploadClient ??= http.Client();
+        return AuthenticatedHttpTransport(client: client).sendProtectedStream(
+          target,
+          method: 'POST',
+          requestHeaders: {
+            'Accept': 'application/json',
+            'Content-Type': 'multipart/form-data; boundary=$boundary',
+          },
+          contentLength: bodyLength,
+          resource: resource,
+          consent: consent,
+          body: () async* {
+            for (final part in fieldParts) yield part;
+            yield filePart;
+            yield file.bytes!;
+            yield closing;
+            _uploadProgress = 1;
+            updateUploadDialog?.call(() {});
+          },
+        );
       }
 
       var response = await sendUpload(
@@ -1488,6 +1749,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         throw StateError('The server did not confirm a published dataset.');
       }
       final datasetResult = Map<String, dynamic>.from(successDecoded['dataset']);
+      _activeUploadIntentId = null;
       final datasetStatus = (datasetResult['status'] ?? '').toString().toLowerCase();
       if (datasetStatus != 'ready') {
         throw StateError(
@@ -1522,6 +1784,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         _snack(e);
       }
     } finally {
+      final intentToCancel = _activeUploadIntentId;
+      if (_cancelUploadRequested && intentToCancel != null) {
+        await _cancelUploadIntent(intentToCancel);
+      }
+      _activeUploadIntentId = null;
       _activeUploadClient?.close();
       _activeUploadClient = null;
       if (mounted) {

@@ -68,14 +68,14 @@ def test_lifecycle_response_exposes_server_owned_revision_and_integrity_metadata
     response = _structured_summary(
         Dataset(), 2, workspace_id="workspace-1", principal_id="principal-server"
     )
+    assert response["resource_id"] == Dataset.dataset_id
+    assert response["revision_id"] == "v2"
+    assert response["content_description"] == "Managed dataset CSV: sales"
     assert response["revision"] == "v2"
     assert response["content_sha256"] == "a" * 64
     assert response["schema_sha256"] == "b" * 64
     assert response["workspace_id"] == "workspace-1"
     assert response["owner_principal_id"] == "principal-server"
-    assert response["resource_id"] == response["dataset_id"]
-    assert response["revision_id"] == "v2"
-    assert response["content_description"] == "Managed dataset CSV: sales"
 
 
 def test_lifecycle_summary_uses_server_metadata_even_when_client_metadata_is_present():
@@ -192,6 +192,9 @@ def test_creation_to_storage_handoff_keeps_one_authoritative_identity_revision_a
         "workspace_id": "workspace-1",
         "owner_principal_id": "principal-server",
     }
+    assert handoff["resource_id"] == Dataset.dataset_id
+    assert handoff["revision_id"] == "v3"
+    assert handoff["content_description"] == "Managed dataset CSV: sales"
 
 
 @pytest.mark.parametrize("status", ["deleted", "failed", "inactive", "processing"])

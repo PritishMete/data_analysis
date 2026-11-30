@@ -81,6 +81,7 @@ def test_managed_upload_route_accepts_dataset_name_and_replacement_target():
     parameters = inspect.signature(route.endpoint).parameters
     assert "dataset_name" in parameters
     assert "replace_dataset_id" in parameters
+    assert "upload_intent_id" in parameters
 
 
 
@@ -152,6 +153,26 @@ def test_duplicate_preflight_route_is_registered():
     assert "authorization" in parameters
     assert "workspace_id" in parameters
     assert "location_id" in parameters
+
+
+def test_server_upload_intent_and_cancel_routes_are_registered():
+    from dataset_storage.routes import router
+    import inspect
+
+    intent_route = next(
+        item for item in router.routes
+        if item.path == "/v1/managed-datasets/upload-intents"
+        and "POST" in item.methods
+    )
+    cancel_route = next(
+        item for item in router.routes
+        if item.path == "/v1/managed-datasets/upload-intents/{upload_intent_id}/cancel"
+        and "POST" in item.methods
+    )
+    assert "body" in inspect.signature(intent_route.endpoint).parameters
+    assert "upload_intent_id" in inspect.signature(cancel_route.endpoint).parameters
+    assert "create_managed_dataset_upload_intent" in inspect.getsource(intent_route.endpoint)
+    assert "cancel_managed_dataset_upload_intent" in inspect.getsource(cancel_route.endpoint)
 
 
 
