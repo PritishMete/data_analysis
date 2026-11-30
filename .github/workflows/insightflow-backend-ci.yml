@@ -271,6 +271,9 @@ jobs:
       - name: Test Excel one-time authentication bridge
         run: node test/excel_auth_bridge_test.js
 
+      - name: Test Excel source worksheet context
+        run: node test/excel_source_context_test.js
+
       - name: Check Excel auth Dart formatting
         run: >-
           dart format

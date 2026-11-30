@@ -146,6 +146,18 @@ external JSPromise<JSString?> _getInsightFlowSourceWorksheetName();
 @JS('establishInsightFlowSourceFromActiveWorksheet')
 external JSPromise<JSString?> _establishInsightFlowSourceFromActiveWorksheet();
 
+@JS('getInsightFlowSourceContextError')
+external JSString _getInsightFlowSourceContextError();
+
+String? getInsightFlowSourceContextError() {
+  try {
+    final result = _getInsightFlowSourceContextError().toDart;
+    return result.isEmpty ? null : result;
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<String?> establishInsightFlowSourceFromActiveWorksheet() async {
   try {
     final result = await _establishInsightFlowSourceFromActiveWorksheet().toDart;

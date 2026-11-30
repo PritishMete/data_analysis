@@ -96,8 +96,12 @@
       credentials: "omit",
       redirect: "error"
     }).then(function (response) {
-      if (route === "/v1/excel-auth/handoff/claim" && response.status === 404) return null;
-      if (!response || !response.ok) throw new Error("handoff_request_failed");
+      if (!response) throw new Error("handoff_response_unavailable");
+      if (!response.ok) {
+        var error = new Error("handoff_request_failed");
+        error.httpStatus = response.status;
+        throw error;
+      }
       if (response.status === 204) return {};
       return response.json().catch(function () { throw new Error("handoff_response_invalid"); });
     });
@@ -250,7 +254,9 @@
 
   function cancel(origin, transactionId, claimCapability) {
     return post(origin, "/v1/excel-auth/handoff/cancel", {
-      transaction_id: transactionId, claim_capability: claimCapability
+      transaction_id: transactionId,
+      claim_capability: claimCapability,
+      correlation_id: correlation
     }).catch(function () {});
   }
 
@@ -283,7 +289,8 @@
     return post(origin, "/v1/excel-auth/handoff/create", {
       transaction_id: transactionId,
       claim_capability: claimCapability,
-      completion_capability: completionCapability
+      completion_capability: completionCapability,
+      correlation_id: correlation
     }).then(function (created) {
       if (!created || created.transaction_id !== transactionId) throw new Error("handoff_create_failed");
       return new Promise(function (resolve, reject) {
@@ -334,7 +341,9 @@
           claimRunning = true;
           function attempt(left, waitMs) {
             post(origin, "/v1/excel-auth/handoff/claim", {
-              transaction_id: transactionId, claim_capability: claimCapability
+              transaction_id: transactionId,
+              claim_capability: claimCapability,
+              correlation_id: correlation
             }).then(function (result) {
               if (result && typeof result.refresh_token === "string" &&
                   result.refresh_token.length >= 20) {
@@ -342,15 +351,27 @@
                 finish(null, result.refresh_token);
                 return;
               }
-              if (left <= 0) {
+              if (!result || result.status !== "pending") {
                 claimRunning = false;
+                diagnostic("handoff_claim_unavailable", { result: "failed" });
                 finish(new Error("excel_handoff_unavailable"));
                 return;
               }
+              if (left <= 0) {
+                claimRunning = false;
+                diagnostic("handoff_claim_pending_timeout", { result: "failed" });
+                finish(new Error("excel_handoff_pending_timeout"));
+                return;
+              }
+              diagnostic("handoff_claim_pending", { result: "retrying" });
               var nextWait = Math.min(waitMs * 2, 4000);
               global.setTimeout(function () { attempt(left - 1, nextWait); }, waitMs);
-            }).catch(function () {
+            }).catch(function (error) {
               claimRunning = false;
+              diagnostic("handoff_claim_request", {
+                result: "failed",
+                http_status: error && error.httpStatus ? error.httpStatus : null
+              });
               finish(new Error("excel_handoff_unavailable"));
             });
           }
@@ -412,11 +433,21 @@
             // Dialog close can race an in-flight /complete request. Poll the
             // one-time claim until it commits or the backend's transaction
             // expires; never fail early while the backend may still be rotating.
-            claimWithRetries(8, 250);
+            claimWithRetries(16, 250);
           });
         });
       });
-    }).catch(function () { throw new Error("excel_handoff_unavailable"); });
+    }).catch(function (error) {
+      var httpStatus = error && error.httpStatus ? Number(error.httpStatus) : null;
+      diagnostic("handoff_start", {
+        result: "failed",
+        error_code: httpStatus === 503 ? "handoff_not_configured" : "handoff_start_failed",
+        http_status: httpStatus
+      });
+      throw new Error(
+        httpStatus === 503 ? "excel_handoff_not_configured" : "excel_handoff_unavailable"
+      );
+    });
   }
 
   function completeDialog(accessToken, refreshToken, backendOrigin) {
@@ -433,7 +464,8 @@
       transaction_id: handoffContext.transaction_id,
       completion_capability: handoffContext.completion_capability,
       access_token: accessToken,
-      refresh_token: refreshToken
+      refresh_token: refreshToken,
+      correlation_id: correlation
     }).then(function () {
       // Backend has rotated and stored a different refresh token. Flutter marks
       // its UI complete before explicitly notifying the parent dialog.
@@ -441,10 +473,15 @@
       handoffReadyToNotify = true;
       diagnostic("handoff_complete", { result: "succeeded" });
       return true;
-    }).catch(function () {
+    }).catch(function (error) {
       completionPromise = null;
-      diagnostic("handoff_complete", { result: "failed", error_code: "handoff_request_failed" });
-      throw new Error("excel_handoff_unavailable");
+      var httpStatus = error && error.httpStatus ? Number(error.httpStatus) : null;
+      diagnostic("handoff_complete", {
+        result: "failed",
+        error_code: httpStatus ? "handoff_http_" + httpStatus : "handoff_request_failed",
+        http_status: httpStatus
+      });
+      throw new Error(httpStatus ? "excel_handoff_http_" + httpStatus : "excel_handoff_unavailable");
     });
     return completionPromise;
   }

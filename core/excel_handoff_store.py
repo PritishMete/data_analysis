@@ -79,6 +79,25 @@ def claim(db: Session, transaction: UUID, capability: str) -> str | None:
     return None if sealed is None else unseal_refresh_token(transaction, bytes(sealed))
 
 
+def claim_pending(db: Session, transaction: UUID, capability: str) -> bool:
+    """Return whether a valid transaction may still become claimable.
+
+    A completion transaction can hold the row lock while Supabase rotates the
+    refresh token. claim() intentionally uses SKIP LOCKED so it never blocks;
+    this read distinguishes that transient state from a bad/expired capability.
+    """
+    result = db.execute(text("""
+        SELECT id FROM excel_handoff.transactions
+        WHERE id = :id AND claim_digest = :digest
+          AND expires_at > clock_timestamp()
+          AND (
+              status = 'pending'
+              OR (status = 'completed' AND ciphertext IS NOT NULL)
+          )
+    """), {"id": transaction, "digest": _digest(capability)})
+    return result.scalar_one_or_none() is not None
+
+
 def cancel(db: Session, transaction: UUID, capability: str) -> None:
     db.execute(text("""
         UPDATE excel_handoff.transactions SET status = 'cancelled', ciphertext = NULL

@@ -25,7 +25,21 @@ async function main(){
   const restored=await context.window.getInsightFlowSourceWorksheetName();
   assert.strictEqual(restored,'Restaurants');
 
+  // A named worksheet choice is workbook metadata, not a mutation. It must
+  // persist even when the mutation authorization bridge is unavailable.
   state.settings={};
+  assert.strictEqual(await context.window.setInsightFlowSourceWorksheetName('Restaurants'),true);
+  const named = JSON.parse(state.settings['InsightFlow.SourceWorksheet']);
+  assert.strictEqual(named.id,'sheet-source-1');
+  assert.strictEqual(named.name,'Restaurants');
+  assert.strictEqual(named.rangeAddress,undefined);
+
+  state.settings={};
+  state.active='Quality_Report';
+  assert.strictEqual(await context.window.establishInsightFlowSourceFromActiveWorksheet(),null);
+  const sourceError=JSON.parse(context.window.getInsightFlowSourceContextError());
+  assert.strictEqual(sourceError.code,'generated_worksheet_active');
+
   state.active='Restaurants';
   assert.strictEqual(await context.window.establishInsightFlowSourceFromActiveWorksheet(),'Restaurants');
   const storedRange=JSON.parse(state.settings['InsightFlow.SourceWorksheet']);
