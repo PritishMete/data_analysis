@@ -43,7 +43,7 @@ class AuthGlassScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: const Color(0xFF090B10),
       body: LiquidGlassScope(
         child: Stack(
           children: [
@@ -340,104 +340,60 @@ class _AuthBrandPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          const Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: kAuthAccent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: kAuthAccent.withValues(alpha: 0.42)),
-                ),
-                child: const Icon(
-                  CupertinoIcons.chart_bar_square_fill,
-                  color: kAuthAccent,
-                  size: 27,
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Text(
+              Text('◇', style: TextStyle(color: Colors.white, fontSize: 24, height: 1.0, fontWeight: FontWeight.w400)),
+              SizedBox(width: 8),
+              Text(
                 'InsightFlow',
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.7,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 52),
+          const SizedBox(height: 96),
           const Text(
-            'Turn your data into',
+            'LESS GUESSWORK. MORE MOMENTUM.',
+            style: TextStyle(
+              color: Color(0xFF63D7F2),
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.35,
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Find the signal.\nMove forward.',
             style: TextStyle(
               color: Colors.white,
-              fontSize: 35,
-              height: 1.15,
+              fontSize: 42,
+              height: 1.18,
               fontWeight: FontWeight.w700,
+              letterSpacing: -1.1,
             ),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'actionable insights.',
-            style: TextStyle(
-              color: kAuthAccent,
-              fontSize: 35,
-              height: 1.15,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 24),
           Text(
-            'A secure, role-based analytics workspace built for teams that make decisions with data.',
+            'Your AI-powered workspace for turning complex data into\nclear, confident decisions.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.72),
+              color: Colors.white.withValues(alpha: 0.68),
               fontSize: 16,
               height: 1.5,
             ),
           ),
-          const SizedBox(height: 32),
-          const _AuthFeatureRow(
-            icon: CupertinoIcons.chart_bar_alt_fill,
-            title: 'Powerful analytics',
-            subtitle: 'Explore trends and performance in one place',
-          ),
-          const SizedBox(height: 18),
-          const _AuthFeatureRow(
-            icon: CupertinoIcons.lock_shield_fill,
-            title: 'Role-based access',
-            subtitle: 'Workspace access follows your assigned role',
-          ),
-          const SizedBox(height: 18),
-          const _AuthFeatureRow(
-            icon: CupertinoIcons.checkmark_shield_fill,
-            title: 'Your data, protected',
-            subtitle: 'Secure sign-in with verified email access',
-          ),
-          const SizedBox(height: 34),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: TechColors.panelBg.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: kAuthAccent.withValues(alpha: 0.22)),
-            ),
-            child: Row(
-              children: [
-                const Icon(CupertinoIcons.waveform_path, color: kAuthAccent, size: 25),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    'One workspace. Clear permissions. Better decisions.',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.82),
-                      fontSize: 13,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              ],
+          const SizedBox(height: 56),
+          const _InsightSignalCard(),
+          const SizedBox(height: 72),
+          Text(
+            'Built for curious minds. Designed for real decisions.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.48),
+              fontSize: 12,
+              height: 1.5,
             ),
           ),
         ],
@@ -446,43 +402,76 @@ class _AuthBrandPanel extends StatelessWidget {
   }
 }
 
-class _AuthFeatureRow extends StatelessWidget {
-  const _AuthFeatureRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
+class _InsightSignalCard extends StatelessWidget {
+  const _InsightSignalCard();
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: kAuthAccent.withValues(alpha: 0.09),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: kAuthAccent.withValues(alpha: 0.2)),
+    const bars = <double>[0.28, 0.34, 0.3, 0.48, 0.58, 0.52, 0.68, 0.8, 0.74, 0.92];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      decoration: BoxDecoration(
+        color: const Color(0xCC171B23),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF354252)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '✦ YOUR NEXT INSIGHT',
+            style: TextStyle(
+              color: Color(0xFFB8A7FF),
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          child: Icon(icon, color: kAuthAccent, size: 20),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              Text(subtitle, style: TextStyle(color: Colors.white.withValues(alpha: 0.58), fontSize: 16, height: 1.5)),
-            ],
+          const SizedBox(height: 20),
+          const Text(
+            'Revenue is up 12.8%. Here’s why.',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 10),
+          Text(
+            'Enterprise accounts are driving your strongest quarter yet.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.65),
+              fontSize: 12,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            height: 48,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: bars.map((value) {
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: FractionallySizedBox(
+                      heightFactor: value,
+                      alignment: Alignment.bottomCenter,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: value > 0.86
+                              ? const Color(0xFF5DD9EA)
+                              : const Color(0xFF73DDB8),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
