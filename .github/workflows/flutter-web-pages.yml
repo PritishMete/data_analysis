@@ -26,6 +26,9 @@ concurrency:
 
 jobs:
   build-and-publish:
+    # Manual dispatches are accepted only from the production source branch;
+    # PR/candidate refs must never publish the gh-pages source branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Retain the existing environment because it stores production build
     # variables and secrets; it is not a GitHub Pages deployment target.
