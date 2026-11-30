@@ -1,17 +1,34 @@
 # Oracle VM deployment
 
-These files are deployment templates, not a substitute for a verified production rollout.
+These files are deployment templates, not a substitute for a verified
+production rollout. Do not assume the target VM uses Ubuntu or Oracle Linux.
+Identify the exact Oracle instance and operating system first by following
+[VERIFY_ORACLE_VM.md](./VERIFY_ORACLE_VM.md). The intended target VM's OS has
+not yet been independently confirmed.
 
 ## Before deployment
 
-1. Use Ubuntu 22.04/24.04 with a supported Python version.
-2. Create a dedicated `insightflow` service account and `/opt/data_analysis` deployment directory.
-3. Clone the private repository using the read-only GitHub deploy key.
-4. Create `/etc/insightflow/insightflow.env` with production values. Do not commit this file.
-5. Create the virtual environment and install `requirements.txt`.
-6. Copy `insightflow.service.example` to `/etc/systemd/system/insightflow.service`, then enable it.
-7. Place Nginx or Caddy in front of Uvicorn and issue an HTTPS certificate for the API hostname.
-8. Permit only SSH from a trusted source and HTTPS from the Internet. Do not expose port 8000.
+1. Confirm the intended Oracle instance identity, region, shape, OS release,
+   network configuration, and billing/Always Free eligibility in the Oracle
+   Console. Do not infer Always Free eligibility from a VM shape or boot volume.
+2. Run the read-only checks in `VERIFY_ORACLE_VM.md`. Record the OS family and
+   version before selecting package-manager commands or installation steps.
+3. Use only installation instructions that match the verified OS release.
+   This repository intentionally does not prescribe an OS-specific package
+   installation sequence until the target OS is confirmed.
+4. Create a dedicated `insightflow` service account and
+   `/opt/data_analysis` deployment directory.
+5. Clone the private repository using the read-only GitHub deploy key.
+6. Create `/etc/insightflow/insightflow.env` with production values. Do not
+   commit this file.
+7. Create the virtual environment and install `requirements.txt` using the
+   verified OS's supported Python tooling.
+8. Copy `insightflow.service.example` to
+   `/etc/systemd/system/insightflow.service`, then enable it.
+9. Place Nginx or Caddy in front of Uvicorn and issue an HTTPS certificate for
+   the owner-approved API hostname.
+10. Permit only SSH from a trusted source and HTTPS from the Internet. Do not
+    expose port 8000.
 
 ## Local service verification
 
@@ -32,7 +49,10 @@ the Cloudflare VPC route reaches this VM.
 
 ## Required environment values
 
-Use the repository's `.env.example` as the variable inventory. At minimum, configure the Supabase/database values, production environment mode, and `INSIGHTFLOW_CORS_ORIGINS` with the exact Cloudflare Pages origin (`https://insightflow-3e8.pages.dev`). Keep secrets server-side.
+Use the repository's `.env.example` as the variable inventory. At minimum,
+configure the Supabase/database values, production environment mode, and
+`INSIGHTFLOW_CORS_ORIGINS` with the exact Cloudflare Pages origin
+(`https://insightflow-3e8.pages.dev`). Keep secrets server-side.
 
 ## Verification gate
 
@@ -42,9 +62,10 @@ Before changing the Pages build repository variable, verify:
 curl --fail --silent --show-error https://api.example.com/health
 ```
 
-Then test authenticated organization membership, tenant authorization, dataset upload limits, and an ordinary analysis request over HTTPS. Set `INSIGHTFLOW_BACKEND_URL` to the verified HTTPS origin only after those checks pass.
-
-The Oracle VM is not marked Always Free in the current account view; confirm billing before leaving it running.
+Then test authenticated organization membership, tenant authorization, dataset
+upload limits, and an ordinary analysis request over HTTPS. Set
+`INSIGHTFLOW_BACKEND_URL` to the verified HTTPS origin only after those checks
+pass.
 
 ## Rollback readiness
 
