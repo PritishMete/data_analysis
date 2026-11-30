@@ -78,6 +78,10 @@ export default {
 
     if (request.method !== "GET" && request.method !== "HEAD") {
       init.body = request.body;
+      // Node-compatible Fetch requires an explicit duplex mode when a
+      // ReadableStream request body is forwarded. Workers ignore unknown
+      // RequestInit members while preserving the stream hand-off.
+      init.duplex = "half";
     }
 
     try {
