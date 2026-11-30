@@ -16,7 +16,7 @@ approves retirement.
 ## Gate 0: Candidate integrity
 
 - [x] Candidate branch: `codex/v12-integration`, latest reported and checked
-      branch head SHA: `b3f46000736554d2d17d4a428b1c686d2db178d4`;
+      branch head SHA: `3aa41f45eaf0762d64a6e18c80e2b307ce7dfc49`;
       code-review and exact-SHA CI SHA: `80021a59f89f8fbb0d43bb02f0ee515475879342`.
 - [x] PR #159 is open, draft, and unmerged.
 - [x] GitHub compare confirms 83 commits ahead and 0 behind
@@ -142,9 +142,9 @@ data in the evidence.
 **NOT READY FOR PRODUCTION CUTOVER.**
 
 The branch head is
-`b3f46000736554d2d17d4a428b1c686d2db178d4`; the code-review and exact-SHA
+`3aa41f45eaf0762d64a6e18c80e2b307ce7dfc49`; the code-review and exact-SHA
 CI commit is `80021a59f89f8fbb0d43bb02f0ee515475879342`. GitHub compare
-confirms 83 commits ahead and 0 behind main. PR #159 remains open, draft,
+confirms 84 commits ahead and 0 behind main. PR #159 remains open, draft,
 and unmerged. All seven PR-associated workflows independently re-fetched
 for code SHA `80021a59f89f8fbb0d43bb02f0ee515475879342` report
 completed/success, including InsightFlow Backend CI. The separate Flutter
