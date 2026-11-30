@@ -39,6 +39,17 @@ function mergeVary(headers, value) {
 export default {
   async fetch(request, env) {
     const incoming = new URL(request.url);
+
+    // Reject plaintext API traffic at the gateway boundary. A 308 preserves
+    // the HTTP method and request body when clients follow the HTTPS redirect.
+    if (incoming.protocol !== "https:") {
+      incoming.protocol = "https:";
+      return new Response(null, {
+        status: 308,
+        headers: { Location: incoming.toString(), "Cache-Control": "no-store" },
+      });
+    }
+
     const origin = request.headers.get("Origin");
 
     if (origin && origin !== FRONTEND_ORIGIN) {
