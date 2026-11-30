@@ -1,7 +1,62 @@
 from dataset_storage import routes, service
+from datasets.repository import DatasetRepository
+from types import SimpleNamespace
 
 
 DATASET_ID = "550e8400-e29b-41d4-a716-446655440000"
+
+
+def test_physical_row_iterator_closes_result_when_stream_is_cancelled(monkeypatch):
+    class Result:
+        def __init__(self):
+            self.closed = False
+
+        def mappings(self):
+            return self
+
+        def __iter__(self):
+            yield {"__row_number": 1, "name": "Alice"}
+
+        def close(self):
+            self.closed = True
+
+    result = Result()
+    class Column:
+        def asc(self):
+            return self
+
+    class Columns:
+        def __getitem__(self, key):
+            return Column()
+
+    db = SimpleNamespace(
+        get=lambda model, version_pk: SimpleNamespace(data_table_name="managed_rows"),
+        execute=lambda statement: result,
+        bind=SimpleNamespace(dialect=SimpleNamespace(name="sqlite")),
+    )
+    monkeypatch.setattr(
+        DatasetRepository,
+        "get_columns_for_version",
+        lambda self, version_pk: [SimpleNamespace(column_name="name", detected_type="text")],
+    )
+    monkeypatch.setattr(
+        "datasets.physical_table.build_physical_table",
+        lambda *args, **kwargs: SimpleNamespace(c=Columns()),
+    )
+    monkeypatch.setattr(
+        "datasets.repository.select",
+        lambda table: SimpleNamespace(
+            order_by=lambda column: SimpleNamespace(
+                execution_options=lambda **kwargs: object()
+            )
+        ),
+    )
+
+    rows = DatasetRepository(db).iter_physical_rows("version-pk")
+    next(rows)
+    rows.close()
+
+    assert result.closed is True
 
 
 class _FakeDb:

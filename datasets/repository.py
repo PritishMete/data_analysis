@@ -376,11 +376,15 @@ class DatasetRepository:
             .order_by(table.c[ROW_NUMBER_COLUMN].asc())
             .execution_options(yield_per=max(1, batch_size))
         )
-        for row in self.db.execute(stmt).mappings():
-            yield {
-                "row_number": row[ROW_NUMBER_COLUMN],
-                "row_data": {name: row[name] for name, _ in physical_columns},
-            }
+        result = self.db.execute(stmt).mappings()
+        try:
+            for row in result:
+                yield {
+                    "row_number": row[ROW_NUMBER_COLUMN],
+                    "row_data": {name: row[name] for name, _ in physical_columns},
+                }
+        finally:
+            result.close()
 
     def count_rows(self, version_pk: str) -> int:
         version = self.db.get(DatasetVersion, version_pk)
