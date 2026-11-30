@@ -15,18 +15,26 @@ approves retirement.
 
 ## Gate 0: Candidate integrity
 
-- [x] Candidate branch: `codex/v12-integration`, latest reported and checked
-      branch head SHA: `3aa41f45eaf0762d64a6e18c80e2b307ce7dfc49`;
-      code-review and exact-SHA CI SHA: `80021a59f89f8fbb0d43bb02f0ee515475879342`.
+- [x] Candidate branch: `codex/v12-integration`, current head
+      `dec78703ca3fe03eafd65a083d867cd32c78f6b5`.
 - [x] PR #159 is open, draft, and unmerged.
-- [x] GitHub compare confirms 83 commits ahead and 0 behind
+- [x] GitHub compare confirms 86 commits ahead and 0 behind
       `main`; main remains at
       `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
-- [x] Seven PR-associated required GitHub Actions runs were independently
-      re-fetched for the exact SHA and all report completed/success.
-- [x] The candidate Flutter artifact workflow run `46366011771` passed for
+- [x] Six of seven PR-associated workflows have completed successfully for
+      exact current head `dec78703ca3fe03eafd65a083d867cd32c78f6b5`.
+- [ ] InsightFlow Backend CI run `46367864353` is still in progress for the
+      exact current head. Recheck its final conclusion before treating CI as
+      complete.
+- [x] Security scanning run `46367864279` passed for the exact current head.
+- [x] Management Cell Responsive UI CI run `46367864235` passed for the
+      exact current head.
+- [x] PostgreSQL dataset security integration, Admin Portal CI, Management
+      Cell Validation, and Excel Auth PostgreSQL Integration passed for the
+      exact current head.
+- [x] Candidate Flutter artifact workflow run `46366011771` passed for
       earlier SHA `5629cafc9212784a93e2a4946b641a1056b252f3`; it is not an
-      artifact result for the current final SHA.
+      artifact result for the current head.
 - [ ] Review the complete PR diff before merge, especially authentication,
       authorization, upload/download, deployment workflow, and secrets/config.
 - [x] No production database migration, schema change, secret rotation, or
@@ -35,14 +43,14 @@ approves retirement.
 ## Gate 1: Cloudflare candidate preview
 
 - [x] Owner-approved candidate-only build-trigger correction is in place.
-- [x] Read-only recheck confirms repository branch
-      `codex/v12-integration`, root directory `/`, path include
-      `deploy/cloudflare/**`, corrected build command, and caching disabled.
-- [x] Candidate config includes `preview_urls = true`.
-- [ ] Cloudflare account configuration still reports
-      `previews_enabled: false`; the previews list is empty.
+- [x] Repository candidate config has `preview_urls = true` and an
+      `ORACLE_VPC` binding referencing the expected tunnel ID.
+- [x] Worker source uses the Oracle VPC binding and enforces the exact Pages
+      origin for browser CORS.
+- [ ] Cloudflare account configuration still reports Preview Builds disabled;
+      no active Preview URL has been verified.
 - [ ] A successful `npx wrangler preview` build is not proof of an active
-      Preview URL. The last recorded build explicitly reported no active URLs.
+      Preview URL.
 - [ ] Owner must explicitly approve enabling Preview Builds and configuring a
       separate, non-production Preview Base configuration.
 - [ ] Before enabling Preview, verify its build/deploy commands, environment
@@ -57,6 +65,8 @@ approves retirement.
 - [ ] Owner confirms Oracle account billing and Always Free eligibility in the
       Oracle Console. Do not infer eligibility from VM shape or boot volume.
 - [ ] Verify intended VM identity, OS, hostname, and current network identity.
+      The runbook currently describes Ubuntu; confirm the actual target VM OS
+      before using its installation instructions.
 - [ ] Verify the Cloudflare Tunnel connector is active on the intended VM.
 - [ ] Prove the Worker VPC binding reaches the intended Oracle FastAPI service.
 - [ ] Prove the configured `http://127.0.0.1:8000` destination is valid in the
@@ -101,16 +111,16 @@ data in the evidence.
 - [x] Non-publishing Flutter Web artifact workflow added at
       `.github/workflows/flutter-web-artifact.yml`.
 - [x] Artifact workflow run `46366011771` reported PASS for earlier SHA
-      `5629cafc9212784a93e2a4946b641a1056b252f3`; the workflow was not
-      triggered for final SHA `80021a59f89f8fbb0d43bb02f0ee515475879342`
-      because the final changes were outside its path filters.
+      `5629cafc9212784a93e2a4946b641a1056b252f3`; it was not triggered for
+      current head `dec78703ca3fe03eafd65a083d867cd32c78f6b5` because the
+      intervening checklist update is outside its path filters.
 - [x] Artifact named
       `insightflow-flutter-web-5629cafc9212784a93e2a4946b641a1056b252f3`,
       artifact ID `15352262790`, digest
       `sha256:f552e19a9208b2325ffd84af245e8b23dd140c8255fa7da5360727044cd4460d`.
-- [x] Reported artifact checks cover root base href `/`, exact SHA stamping,
-      Oracle Worker origin, Render hostname exclusion, credential/private-key
-      scans, and upload.
+- [x] Artifact workflow is non-publishing, uses `contents: read`, and checks
+      root base href, source SHA, Oracle Worker origin, Render hostname
+      exclusion, credential/private-key markers, and uploads the artifact.
 - [ ] Artifact uses non-production placeholder configuration. It proves build
       structure and static routing safeguards only, not live auth or Oracle
       connectivity.
@@ -141,31 +151,33 @@ data in the evidence.
 
 **NOT READY FOR PRODUCTION CUTOVER.**
 
-The current PR head is available from GitHub; the code-review and exact-SHA
-CI commit is `80021a59f89f8fbb0d43bb02f0ee515475879342`. GitHub compare confirms the branch remains ahead of main with 0 commits
-behind at the time of the last refresh. PR #159 remains open, draft,
-and unmerged. All seven PR-associated workflows independently re-fetched
-for code SHA `80021a59f89f8fbb0d43bb02f0ee515475879342` report
-completed/success, including InsightFlow Backend CI. The separate Flutter
-artifact workflow passed at earlier SHA
-`5629cafc9212784a93e2a4946b641a1056b252f3`, not at the current code SHA.
-The artifact has a recorded ID and digest and verifies the non-publishing
-build contract, but uses placeholder configuration. The subsequent
-checklist-only commit has no PR-associated workflow runs returned.
+The current PR head is `dec78703ca3fe03eafd65a083d867cd32c78f6b5`.
+GitHub compare confirms 86 commits ahead of main and 0 behind; main remains
+`6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`. PR #159 remains open, draft,
+and unmerged. Six of seven PR-associated workflows have passed for the exact
+current head. InsightFlow Backend CI run `46367864353` remains in progress;
+do not reuse earlier-SHA success as current-head evidence.
 
-Cloudflare candidate build settings are corrected, but Cloudflare still
-reports Preview Builds disabled and no Preview resources. No live
-Worker-to-Oracle path has therefore been proven through a candidate Preview.
-Enabling Preview Builds and configuring a separate safe Preview Base remains
-an owner-approval gate.
+The Flutter artifact passed at earlier SHA
+`5629cafc9212784a93e2a4946b641a1056b252f3`, not at the current head. It
+uses placeholder configuration and proves the non-publishing build contract,
+not live authentication or Oracle connectivity.
+
+The Worker has an `ORACLE_VPC` binding for the expected tunnel, but source
+configuration does not prove that the configured loopback destination is
+routable from the VPC execution context. Cloudflare Preview Builds remain
+disabled and no active candidate Preview URL has been verified. Enabling
+Preview Builds and configuring a separate safe Preview Base remains an
+owner-approval gate.
 
 Oracle billing/Always Free confirmation, live VM/service/firewall/HTTPS
 verification, Worker-to-Oracle routing proof, controlled authenticated
 acceptance, complete PR review, and production release approvals remain
-outstanding. Production Pages, production Worker routing, database state,
-Oracle VM configuration, and Render have not been changed by this checklist
-refresh.
+outstanding. The Oracle runbook's Ubuntu assumption must be checked against
+the actual target VM OS before installation steps are used.
 
+Production Pages, production Worker routing, database state, Oracle VM
+configuration, and Render have not been changed by this checklist refresh.
 A repository test, artifact build, healthy tunnel connector, or local VM
 health check does not prove that the public Cloudflare-to-Oracle production
 path works. Mark a gate complete only with evidence from the exact environment
