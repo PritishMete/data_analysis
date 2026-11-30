@@ -31,8 +31,6 @@ void main() {
       'Rated 4.1 / 5',
     );
   });
-}
-
 
   test('startup keeps Active Selection available without a saved source', () {
     final source = File('lib/features/dashboard/data_screen.dart').readAsStringSync();
@@ -64,3 +62,4 @@ void main() {
     expect(source, contains('persistSelectedSourceWorksheet(selected)'));
     expect(source, contains('generated_worksheet_active'));
   });
+}
