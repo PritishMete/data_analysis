@@ -44,6 +44,8 @@ def _setup_catalogue(monkeypatch, datasets, *, roles=None, denied_ids=None):
         "_authorization_context",
         lambda _claims, _workspace: {
             "organization_id": "org-test",
+            "workspace_id": "workspace-test",
+            "principal_id": "principal-test",
             "role_ids": roles or ["organization_owner"],
         },
     )
@@ -62,7 +64,7 @@ def _setup_catalogue(monkeypatch, datasets, *, roles=None, denied_ids=None):
     monkeypatch.setattr(
         managed_service,
         "_structured_summary",
-        lambda dataset, version_count: {
+        lambda dataset, version_count, **_metadata: {
             "dataset_id": dataset.dataset_id,
             "dataset_name": dataset.dataset_name or dataset.dataset_id,
             "display_name": dataset.dataset_name or dataset.dataset_id,
@@ -164,5 +166,5 @@ def test_copy_only_catalogue_includes_safe_status_and_branch_metadata(monkeypatc
     assert item["location_id"] == "branch-test"
     assert item["location_name"] == "Test Branch"
     assert item["created_at"] == dataset.created_at.isoformat()
-    assert "current_version" not in item
-    assert "version_count" not in item
+    assert item["access_mode"] == "copy_only"
+    assert item["version_count"] == 0

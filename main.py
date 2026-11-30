@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
+from sqlalchemy import inspect as sqlalchemy_inspect
 try:
     from dotenv import load_dotenv
 except Exception:  # pragma: no cover - optional in local test envs
@@ -288,9 +289,12 @@ from memory_engine.routes import memory_engine_router
 from secure_excel.routes import router as secure_excel_router
 from firebase_authz.routes import router as authz_router
 from firebase_authz.management_routes import router as management_router
+from firebase_authz.admin_diagnostics import router as admin_diagnostics_router, diagnostic_router
+from firebase_authz.company_admin_diagnostics import router as company_admin_diagnostics_router
 from dataset_storage.routes import router as managed_dataset_router
 from dataset_storage.service import load_managed_dataset_dataframe
 from firebase_authz.middleware import FirebaseAuthorizationMiddleware
+from firebase_authz.observability import BackendRequestObservabilityMiddleware
 from firebase_authz.service import authorization as authorize_workspace_action, PermissionDenied as FirebasePermissionDenied
 from secure_excel.service import list_supported_transforms
 from security_hardening import (
@@ -341,7 +345,7 @@ if _production_environment and not _docs_enabled:
 @asynccontextmanager
 async def _application_lifespan(_app):
     # Starlette 1.x removed the legacy add_event_handler API. Keep required
-    # database/authz initialization in the supported lifespan lifecycle.
+    # application database initialization in the supported lifespan lifecycle.
     _initialize_production_database()
     yield
 
@@ -355,37 +359,35 @@ app = FastAPI(
 _rate_limiter = DatabaseRateLimiter(engine)
 
 
-def _run_production_authz_migrations() -> None:
-    """Ensure the Supabase authorization schema exists before serving requests.
-
-    Render's service-level Build Command can lag behind render.yaml, so the
-    application also performs the existing versioned migration runner during
-    startup when the live service is configured for Supabase authorization.
-    The runner is idempotent and uses a PostgreSQL advisory lock, so this does
-    not create a second migration system or alter migration files.
-    """
-    provider = os.environ.get("AUTHZ_PERSISTENCE_PROVIDER", "supabase").strip().lower()
-    if provider != "supabase":
-        return
-    if not os.environ.get("DATABASE_URL", "").strip():
-        raise RuntimeError(
-            "[authz] DATABASE_URL is missing; refusing to start with unverified Supabase authorization schema."
-        )
-    try:
-        from tools.run_authz_migrations import run_migrations
-
-        logger.info("[startup] Beginning authorization migration verification.")
-        run_migrations()
-        logger.info("[authz] Production authorization migrations verified successfully.")
-    except Exception:
-        logger.exception("[authz] Production authorization migration verification failed.")
-        raise
-
-
-# Complete required database initialization inside FastAPI startup. A background
-# daemon allowed /health to return success while authz migration verification
-# was still pending or had failed; startup now fails closed instead.
+# Complete required application database initialization inside FastAPI startup.
+# Schema migrations are deliberately not part of this lifecycle.
 _PRODUCTION_READY = False
+
+_REQUIRED_AUTHZ_COLUMNS = {
+    "diagnostic_sessions": {"session_id", "claim_token_hash", "claimed_at", "expires_at", "branch_id"},
+    "diagnostic_events": {"event_id", "session_id", "organization_id", "user_principal_id", "branch_id", "correlation_id", "category", "status", "payload"},
+    "diagnostic_support_admins": {"principal_id", "organization_id", "branch_id", "active"},
+    "insightflow_company_admins": {"principal_id", "active", "created_at"},
+    "insightflow_company_admin_audit": {"audit_id", "actor_principal_id", "action", "metadata", "created_at"},
+    "platform_backend_events": {"event_id", "request_id", "method", "route", "status_code", "duration_ms", "error_type", "error_message", "error_stack", "created_at"},
+}
+
+
+def _verify_required_schema() -> None:
+    """Read-only verification of migration-managed authorization schema."""
+    required_tables = {
+        "principals", "identity_bindings", "organizations", "organization_members",
+        "organizational_assignments", "audit_events", *(_REQUIRED_AUTHZ_COLUMNS.keys()),
+    }
+    inspector = sqlalchemy_inspect(engine)
+    missing_tables = [name for name in required_tables if not inspector.has_table(name)]
+    missing_columns = [
+        name for table, columns in _REQUIRED_AUTHZ_COLUMNS.items()
+        if inspector.has_table(table)
+        for name in columns - {column["name"] for column in inspector.get_columns(table)}
+    ]
+    if missing_tables or missing_columns:
+        raise RuntimeError("Required authorization database schema is incomplete; run the explicit migration command.")
 
 
 def _initialize_production_database() -> None:
@@ -394,11 +396,14 @@ def _initialize_production_database() -> None:
     _PRODUCTION_READY = False
     startup_started = time.monotonic()
     logger.info("[startup] Beginning required production database initialization.")
-    _run_production_authz_migrations()
-    logger.info("[startup] Authorization schema verification finished in %.2fs.", time.monotonic() - startup_started)
+    provider = os.environ.get("AUTHZ_PERSISTENCE_PROVIDER", "supabase").strip().lower()
+    if provider == "supabase" and not os.environ.get("DATABASE_URL", "").strip():
+        raise RuntimeError("[authz] DATABASE_URL is missing; refusing to initialize Supabase authorization storage.")
     logger.info("[startup] Beginning application model/table initialization.")
     init_db()
     _rate_limiter.initialize()
+    if provider == "supabase":
+        _verify_required_schema()
     logger.info("[startup] Application model/table initialization finished in %.2fs.", time.monotonic() - startup_started)
     _PRODUCTION_READY = True
     logger.info("[startup] Production database initialization completed in %.2fs.", time.monotonic() - startup_started)
@@ -411,6 +416,8 @@ app.add_middleware(RateLimitMiddleware, limiter=_rate_limiter)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(OriginProtectionMiddleware)
 app.add_middleware(FirebaseAuthorizationMiddleware)
+# Outer middleware records the final outcome after route-specific authorization.
+app.add_middleware(BackendRequestObservabilityMiddleware)
 
 
 @app.get("/health")
@@ -460,7 +467,11 @@ _CORS_ORIGINS = [
 # Production retains both the current Cloudflare Pages origin and the legacy
 # GitHub Pages origin while older clients finish migrating.
 if _production_environment:
-    for _origin in ("https://insightflow-3e8.pages.dev", "https://pritishmete.github.io"):
+    for _origin in (
+        "https://insightflow-3e8.pages.dev",
+        "https://pritishmete.github.io",
+        "https://insightflow-admin-portal.onrender.com",
+    ):
         if _origin not in _CORS_ORIGINS:
             _CORS_ORIGINS.append(_origin)
 if _production_environment:
@@ -473,6 +484,17 @@ _cors_regex = None if _production_environment else (
     r"^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?$"
 )
 
+_INSIGHTFLOW_CORS_HEADERS = [
+    "Authorization",
+    "Content-Type",
+    "X-InsightFlow-Workspace-ID",
+    "X-InsightFlow-Resource-ID",
+    "X-InsightFlow-Location-ID",
+    "X-InsightFlow-Dataset-ID",
+    "X-InsightFlow-Version",
+    "X-InsightFlow-Branch-ID",
+]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_CORS_ORIGINS,
@@ -480,13 +502,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_origin_regex=_cors_regex,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=[
-        "Authorization",
-        "Content-Type",
-        "X-InsightFlow-Workspace-ID",
-        "X-InsightFlow-Resource-ID",
-        "X-InsightFlow-Location-ID",
-    ],
+    allow_headers=_INSIGHTFLOW_CORS_HEADERS,
 )
 
 # ── Centralized Transformation Engine (new, additive) ────────────────────
@@ -2748,6 +2764,9 @@ app.include_router(authz_router)
 from excel_auth_handoff.routes import router as excel_auth_handoff_router
 app.include_router(excel_auth_handoff_router)
 app.include_router(management_router)
+app.include_router(admin_diagnostics_router)
+app.include_router(company_admin_diagnostics_router)
+app.include_router(diagnostic_router)
 app.include_router(managed_dataset_router)
 
 try:

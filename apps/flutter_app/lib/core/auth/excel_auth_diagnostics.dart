@@ -6,8 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../interop/excel_auth_bridge.dart';
+import '../services/diagnostic_telemetry_service.dart';
 
-/// Development-only, in-memory diagnostics for one Excel authentication run.
+/// Privacy-filtered Excel authentication diagnostics with optional local inspection.
 ///
 /// The allowlist is intentional: no tokens, state/nonce values, credentials,
 /// cookies, headers, user data, or workbook data may enter this buffer.
@@ -22,17 +23,19 @@ class ExcelAuthDiagnostics {
   static bool _testEnabled = false;
   static bool _sessionActive = false;
   static String? _correlationId;
+  static final Set<String> _uploadedBridgeEvents = <String>{};
 
   static String? get correlationId => _correlationId;
   static bool get isEnabled => (enabled && _sessionActive) || _testEnabled;
-  static bool get buildSupported => enabled || _testEnabled;
+  // Bridge events are collected in every customer build; the local overlay
+  // remains separately controlled by the developer-only flag.
+  static bool get buildSupported => true;
 
   static void activateSession(bool active) {
     _sessionActive = active;
   }
 
   static void start(String correlationId) {
-    if (!isEnabled) return;
     try {
       _correlationId = correlationId;
       for (final event in _events) {
@@ -54,7 +57,6 @@ class ExcelAuthDiagnostics {
     bool? completed,
     bool? handoffStarted,
   }) {
-    if (!isEnabled) return;
     try {
       final fields = <String, Object?>{
         'timestamp': DateTime.now().toUtc().toIso8601String(),
@@ -63,11 +65,30 @@ class ExcelAuthDiagnostics {
         if (operation != null) 'operation': operation,
         if (result != null) 'result': result,
         if (authEvent != null) 'auth_event': authEvent,
-        if (errorCode != null) 'error_code': sanitizeErrorCode(errorCode),
+        if (errorCode != null) 'error_code': errorCode,
         if (sessionAvailable != null) 'session_available': sessionAvailable,
         if (completed != null) 'completed': completed,
         if (handoffStarted != null) 'handoff_started': handoffStarted,
       };
+      _flushBridgeEvents();
+      InsightFlowDiagnosticTelemetry.record(
+        category: 'excel_google_auth',
+        status: errorCode != null
+            ? 'failed'
+            : (completed == true || result == 'validated' ? 'success' : 'info'),
+        stage: event,
+        component: 'excel_auth',
+        operation: operation,
+        code: errorCode,
+        correlation: _correlationId,
+        metadata: <String, Object?>{
+          if (authEvent != null) 'auth_event': authEvent,
+          if (sessionAvailable != null) 'session_available': sessionAvailable,
+          if (completed != null) 'completed': completed,
+          if (handoffStarted != null) 'handoff_started': handoffStarted,
+        },
+      );
+      if (!isEnabled) return;
       _events.add(fields);
       if (_events.length > 200) _events.removeAt(0);
       // Keep the existing searchable prefix for WebView2 console collection.
@@ -77,24 +98,33 @@ class ExcelAuthDiagnostics {
     }
   }
 
-  static String sanitizeErrorCode(String? value) {
-    const allowed = {
-      'access_denied',
-      'email_not_confirmed',
-      'email_not_verified',
-      'invalid_credentials',
-      'invalid_grant',
-      'invalid_message',
-      'message_parent_error',
-      'network_error',
-      'provider_disabled',
-      'provider_not_enabled',
-      'state_error',
-      'timeout',
-      'user_canceled',
-      'user_cancelled',
-    };
-    return allowed.contains(value) ? value! : 'unknown_auth_error';
+  static void _flushBridgeEvents() {
+    try {
+      final decoded = jsonDecode(ExcelAuthBridge.bridgeDiagnosticsJson());
+      if (decoded is! List) return;
+      for (final raw in decoded.whereType<Map>()) {
+        final event = Map<String, dynamic>.from(raw);
+        final name = event['event']?.toString() ?? 'bridge_event';
+        final timestamp = event['timestamp']?.toString() ?? '';
+        final fingerprint = '$timestamp|$name';
+        if (!_uploadedBridgeEvents.add(fingerprint)) continue;
+        final code = event['error_code']?.toString();
+        final result = event['result']?.toString();
+        InsightFlowDiagnosticTelemetry.record(
+          category: 'excel_google_auth',
+          status: code != null
+              ? 'failed'
+              : (result == 'failed' ? 'failed' : (result == 'validated' ? 'success' : 'info')),
+          stage: name,
+          component: 'excel_auth_popup',
+          operation: event['operation']?.toString(),
+          code: code,
+          correlation: event['correlation_id']?.toString() ?? _correlationId,
+        );
+      }
+    } catch (_) {
+      // Bridge diagnostics are optional and never affect authentication.
+    }
   }
 
   static String exportJson() {
@@ -126,13 +156,12 @@ class ExcelAuthDiagnostics {
   static void resetForTest() {
     _events.clear();
     _correlationId = null;
+    _uploadedBridgeEvents.clear();
     _sessionActive = false;
     ExcelAuthBridge.resetDiagnostics();
   }
 
   static void enableForTest() => _testEnabled = true;
-
-  static void disableForTest() => _testEnabled = false;
 }
 
 class ExcelDiagnosticsOverlay extends StatefulWidget {

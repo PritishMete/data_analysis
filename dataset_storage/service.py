@@ -27,6 +27,7 @@ from firebase_authz.supabase_provider import (
     revoke_dataset_working_copies,
 )
 from datasets.models import Dataset, DatasetColumn, DatasetRow, DatasetVersion
+from datasets.resource import InvalidResourceId, canonical_resource_id
 from datasets.repository import DatasetRepository
 from datasets.service import DatasetRegistryService
 from schema_intelligence.repository import RelationshipRepository
@@ -52,6 +53,14 @@ class DatasetUploadConflict(Exception):
     def __init__(self, conflicts: list[dict[str, Any]]):
         self.conflicts = conflicts
         super().__init__("A matching dataset already exists.")
+
+
+def _canonical_dataset_id(value: str) -> str:
+    """Apply the server-owned resource identity rule at service boundaries."""
+    try:
+        return canonical_resource_id(value)
+    except InvalidResourceId:
+        raise
 
 
 def _single_replacement_target(conflicts: list[dict[str, Any]]) -> str | None:
@@ -150,6 +159,7 @@ def _authorize_delete(claims: dict[str, Any], workspace_id: str) -> dict[str, An
 def _authorize_dataset(
     claims: dict[str, Any], workspace_id: str, dataset_id: str, action: str
 ):
+    dataset_id = _canonical_dataset_id(dataset_id)
     # Every managed-dataset operation must resolve the dataset resource itself.
     # Do not short-circuit owners/managers through workspace-only permission
     # checks: the managed dataset is the resource boundary for profile, rows,
@@ -170,6 +180,7 @@ def _authorize_dataset(
             dataset is None
             or dataset.organization_id != str(context["organization_id"])
             or dataset.status in {"deleted", "deleting"}
+            or dataset.status == "inactive"
         ):
             raise FileNotFoundError("Dataset not found.")
     finally:
@@ -206,7 +217,13 @@ def _audit_safely(
         )
 
 
-def _structured_summary(dataset, version_count: int) -> dict[str, Any]:
+def _structured_summary(
+    dataset,
+    version_count: int,
+    *,
+    workspace_id: str | None = None,
+    principal_id: str | None = None,
+) -> dict[str, Any]:
     current = next(
         (
             version
@@ -217,6 +234,7 @@ def _structured_summary(dataset, version_count: int) -> dict[str, Any]:
     )
     return {
         "dataset_id": dataset.dataset_id,
+        "resource_id": dataset.dataset_id,
         "organization_id": dataset.organization_id,
         "display_name": dataset.dataset_name,
         "dataset_name": dataset.dataset_name,
@@ -224,6 +242,9 @@ def _structured_summary(dataset, version_count: int) -> dict[str, Any]:
         "content_type": (current.content_type if current else None) or dataset.content_type or "text/csv",
         "file_size": current.file_size if current else dataset.file_size,
         "current_version": dataset.current_version_id,
+        "revision": dataset.current_version_id,
+        "revision_id": dataset.current_version_id,
+        "content_description": f"Managed dataset CSV: {dataset.dataset_name}",
         "version": dataset.version_number,
         "version_count": version_count,
         "row_count": current.row_count if current else dataset.row_count,
@@ -238,6 +259,10 @@ def _structured_summary(dataset, version_count: int) -> dict[str, Any]:
         ),
         "created_at": dataset.created_at.isoformat() if dataset.created_at else None,
         "status": dataset.status,
+        "workspace_id": workspace_id,
+        "owner_principal_id": principal_id,
+        "content_sha256": getattr(current, "file_hash", None) if current else getattr(dataset, "file_hash", None),
+        "schema_sha256": getattr(current, "schema_hash", None) if current else getattr(dataset, "schema_hash", None),
         "protected_original": True,
         "storage_provider": current.storage_provider if current else dataset.storage_provider,
         "storage_mode": "sql_structured",
@@ -364,7 +389,10 @@ def list_authorized_datasets(
         for dataset, scope in page:
             if privileged:
                 item = _structured_summary(
-                    dataset, len(repo.list_versions(dataset.dataset_id))
+                    dataset,
+                    len(repo.list_versions(dataset.dataset_id)),
+                    workspace_id=str(context["workspace_id"]),
+                    principal_id=str(context["principal_id"]),
                 )
                 item["location_id"] = (
                     str(scope.get("location_id"))
@@ -383,7 +411,12 @@ def list_authorized_datasets(
                     or dataset.dataset_id
                 )
                 item = {
-                    "dataset_id": dataset.dataset_id,
+                    **_structured_summary(
+                        dataset,
+                        len(repo.list_versions(dataset.dataset_id)),
+                        workspace_id=str(context["workspace_id"]),
+                        principal_id=str(context["principal_id"]),
+                    ),
                     "display_name": display_name,
                     "dataset_name": display_name,
                     "location_id": (
@@ -399,12 +432,6 @@ def list_authorized_datasets(
                             if scope.get("location_id") is not None
                             else None
                         )
-                    ),
-                    "status": dataset.status,
-                    "created_at": (
-                        dataset.created_at.isoformat()
-                        if dataset.created_at
-                        else None
                     ),
                     "access_mode": "copy_only",
                 }
@@ -437,7 +464,12 @@ def get_managed_dataset(
         dataset = repo.get_by_id(dataset_id)
         if dataset is None or dataset.organization_id != organization_id:
             raise FileNotFoundError("Dataset not found.")
-        return _structured_summary(dataset, len(repo.list_versions(dataset_id)))
+        return _structured_summary(
+            dataset,
+            len(repo.list_versions(dataset_id)),
+            workspace_id=str(context["workspace_id"]),
+            principal_id=str(context["principal_id"]),
+        )
     finally:
         repo.db.close()
 
@@ -491,7 +523,12 @@ def get_managed_dataset_profile(
             for column in columns
         ]
         return {
-            **_structured_summary(dataset, len(repo.list_versions(dataset_id))),
+            **_structured_summary(
+                dataset,
+                len(repo.list_versions(dataset_id)),
+                workspace_id=str(context["workspace_id"]),
+                principal_id=str(context["principal_id"]),
+            ),
             "version_id": version.version_id,
             "version_status": version.status,
             "schema": column_stats,
@@ -1538,6 +1575,7 @@ def upload_managed_dataset_stream(
     dataset_id: str | None = None,
     replace_dataset_id: str | None = None,
     confirm_duplicate: bool = False,
+    expected_version_id: str | None = None,
     location_id: str | None = None,
 ) -> dict[str, Any]:
     claims = _claims(token)
@@ -1556,6 +1594,11 @@ def upload_managed_dataset_stream(
         )
     else:
         context = _authorize_upload(claims, workspace_id, location_id=location_id)
+
+    if dataset_id is not None:
+        dataset_id = _canonical_dataset_id(dataset_id)
+    if replace_dataset_id is not None:
+        replace_dataset_id = _canonical_dataset_id(replace_dataset_id)
 
     safe_name = _safe_filename(filename)
     safe_dataset_name = _safe_dataset_name(dataset_name, safe_name)
@@ -1626,6 +1669,16 @@ def upload_managed_dataset_stream(
                 raise FileNotFoundError("Dataset not found.")
             if current_dataset.status != "ready" or not current_dataset.current_version_id:
                 raise ValueError("The selected dataset is not READY for a new version.")
+            if (
+                expected_version_id is not None
+                and expected_version_id != current_dataset.current_version_id
+            ):
+                raise DatasetUploadConflict([{
+                    "code": "stale_revision",
+                    "dataset_id": current_dataset.dataset_id,
+                    "expected_revision": expected_version_id,
+                    "current_revision": current_dataset.current_version_id,
+                }])
 
             base_version_id = current_dataset.current_version_id
             if not requested_new_dataset:
@@ -1677,6 +1730,8 @@ def upload_managed_dataset_stream(
                     len(repo.list_versions(duplicate_dataset.dataset_id)),
                 ),
                 "content_unchanged": True,
+                "workspace_id": workspace_id,
+                "owner_principal_id": str(context.get("principal_id") or claims["uid"]),
             }
             if result.get("status") != "ready":
                 raise RuntimeError("An identical dataset exists but is not READY.")
@@ -1748,7 +1803,12 @@ def upload_managed_dataset_stream(
                 "storage_mode": "sql_structured",
             },
         )
-        result = _structured_summary(dataset, len(repo.list_versions(dataset.dataset_id)))
+        result = _structured_summary(
+            dataset,
+            len(repo.list_versions(dataset.dataset_id)),
+            workspace_id=workspace_id,
+            principal_id=str(context.get("principal_id") or claims["uid"]),
+        )
         if result.get("status") != "ready":
             raise RuntimeError("Dataset ingestion finished without a READY publication status.")
         return result
@@ -1828,6 +1888,7 @@ def delete_managed_dataset(
     provider: SupabaseDatasetStorageProvider | None = None,
 ) -> dict[str, Any]:
     claims = _claims(token)
+    dataset_id = _canonical_dataset_id(dataset_id)
     context = _authorization_context(claims, workspace_id)
     roles = set(context.get("role_ids", []))
     if "organization_owner" in roles or "branch_head" not in roles:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import logging
 from typing import Callable
 
 from fastapi import Request
@@ -8,12 +9,15 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .service import (
+    AuthzError,
     AuthenticationRequired,
     PermissionDenied,
-    authorization,
+    authorization,  # noqa: F401 - retained for middleware compatibility tests.
 )
 from .schema import validate_id
 from .supabase_auth import SupabaseAuthUnavailable, verify_supabase_access_token
+
+logger = logging.getLogger(__name__)
 
 
 PUBLIC_PATHS = {
@@ -29,6 +33,11 @@ PUBLIC_PREFIXES = (
     "/openapi.json",
     "/v1/authz",
     "/v1/excel-auth/handoff",
+    # These endpoints enforce their own Supabase identity or one-time claim-secret
+    # checks. They must not inherit tenant workspace/resource authorization.
+    "/v1/admin",
+    "/v1/company-admin",
+    "/v1/diagnostics",
 )
 # Route-level policy is deliberately kept server-side. The client can supply
 # workspace/resource context, but it cannot choose the permission required for
@@ -190,7 +199,9 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
             # The production identity provider is Supabase. Firebase token
             # verification here would reject valid Supabase JWTs before the
             # provider-specific authorization path could run.
-            claims = verify_supabase_access_token(token, require_email_verified=True)
+            # Keep authentication and email verification as separate HTTP
+            # boundaries: a valid session with an unverified email is 403.
+            claims = verify_supabase_access_token(token, require_email_verified=False)
             uid = str(claims.get("uid", "")).strip()
             if not uid:
                 raise AuthenticationRequired("Supabase authentication failed.")
@@ -249,8 +260,17 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
                 status_code=503,
                 content={"detail": "Authentication service temporarily unavailable."},
             )
-        except (AuthenticationRequired, PermissionDenied, ValueError):
+        except AuthenticationRequired:
+            return JSONResponse(status_code=401, content={"detail": "Supabase authentication required."})
+        except PermissionDenied:
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Permission denied."},
             )
+        except AuthzError:
+            return JSONResponse(status_code=403, content={"detail": "Permission denied."})
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid authorization identifier."})
+        except Exception:
+            logger.exception("Authorization middleware failed", extra={"method": request.method, "path": request.url.path})
+            return JSONResponse(status_code=500, content={"detail": "Authorization service failed."})
