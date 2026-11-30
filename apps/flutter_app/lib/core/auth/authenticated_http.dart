@@ -669,36 +669,25 @@ class CanonicalResource {
     this.id,
     this.datasetId,
     this.workspaceId,
-    this.revisionId,
-    this.contentDescription,
+    this.revision,
     this.contentSha256,
     this.schemaSha256,
+    this.contentDescription,
     this.status,
     this._serverDerived,
   );
   final String id;
   final String? datasetId;
   final String workspaceId;
-  final String revisionId;
-  final String contentDescription;
+  final String? revision;
   final String? contentSha256;
   final String? schemaSha256;
+  final String? contentDescription;
   final String status;
   final bool _serverDerived;
 
   static CanonicalResource? fromServerJson(Object? value) =>
       _parse(value, false);
-
-  /// Parse metadata returned by an authenticated control-plane response.
-  /// Caller-shaped JSON remains unverified through [fromServerJson].
-  static CanonicalResource? fromServerMetadata(Object? value) =>
-      _parse(value, true);
-
-  /// Parse a server-created upload resource. It is intentionally not
-  /// publishable content yet, but is still the only identity allowed to bind
-  /// the protected upload body.
-  static CanonicalResource? fromUploadIntentResponse(Object? value) =>
-      _parse(value, true, allowProcessing: true);
 
   static CanonicalResource? fromServerResponse(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) return null;
@@ -709,62 +698,58 @@ class CanonicalResource {
     }
   }
 
-  static CanonicalResource? _parse(
-    Object? value,
-    bool serverDerived, {
-    bool allowProcessing = false,
-  }) {
+  static CanonicalResource? _parse(Object? value, bool serverDerived) {
     if (value is! Map) return null;
-    final resourceId = value.containsKey('resource_id')
-        ? _canonicalTransportId(value['resource_id'])
-        : null;
-    final datasetId = value.containsKey('dataset_id')
-        ? _canonicalTransportId(value['dataset_id'])
-        : null;
-    final workingCopyId = value.containsKey('working_copy_id')
-        ? _canonicalTransportId(value['working_copy_id'])
-        : null;
+    final resourceId = _optionalTransportId(value, 'resource_id');
+    final datasetId = _optionalTransportId(value, 'dataset_id');
+    final workingCopyId = _optionalTransportId(value, 'working_copy_id');
     if ((value.containsKey('resource_id') && resourceId == null) ||
         (value.containsKey('dataset_id') && datasetId == null) ||
-        (value.containsKey('working_copy_id') && workingCopyId == null))
+        (value.containsKey('working_copy_id') && workingCopyId == null)) {
       return null;
+    }
+    if (workingCopyId != null && (resourceId != null || datasetId != null)) {
+      return null;
+    }
     final id = resourceId ?? datasetId ?? workingCopyId;
-    if (id == null) return null;
-    if (resourceId != null && workingCopyId != null) return null;
-    if (datasetId != null && workingCopyId != null) return null;
     final workspace = _canonicalTransportId(value['workspace_id']);
-    final revision = _canonicalTransportId(
-      value['revision_id'] ?? value['revision'] ?? value['version_id'] ??
-          value['current_version'],
-    );
-    final description = value['content_description']?.toString().trim();
-    if (workspace == null || revision == null ||
-        description == null ||
-        description.isEmpty)
-      return null;
+    if (id == null || workspace == null) return null;
     final status = value['status']?.toString().trim().toLowerCase();
     final accessMode = value['access_mode']?.toString().trim().toLowerCase();
     if (status == null && accessMode != 'working_copy') return null;
-    final allowedStatuses = {
-      'active',
-      'ready',
-      'published',
-      if (allowProcessing) 'processing',
-    };
-    if (status != null && !allowedStatuses.contains(status))
+    if (status != null &&
+        !const {'active', 'ready', 'published'}.contains(status)) {
       return null;
+    }
+    final revision = _canonicalTransportId(
+      value['revision'] ??
+          value['current_version'] ??
+          value['revision_id'] ??
+          value['version_id'],
+    );
+    final contentSha256 = _canonicalSha256(value['content_sha256']);
+    final schemaSha256 = _canonicalSha256(value['schema_sha256']);
+    final contentDescription = value['content_description']?.toString().trim();
+    if (serverDerived && (status == null || revision == null)) {
+      return null;
+    }
     return CanonicalResource._(
       id,
-      datasetId ?? (resourceId == null ? id : null),
+      datasetId ?? (workingCopyId == null ? id : null),
       workspace,
       revision,
-      description,
-      _canonicalSha256(value['content_sha256']),
-      _canonicalSha256(value['schema_sha256']),
+      contentSha256,
+      schemaSha256,
+      contentDescription?.isEmpty == true ? null : contentDescription,
       status ?? accessMode!,
       serverDerived,
     );
   }
+}
+
+String? _optionalTransportId(Map value, String key) {
+  if (!value.containsKey(key)) return null;
+  return _canonicalTransportId(value[key]);
 }
 
 final _transportIdPattern = RegExp(r'^[A-Za-z0-9_.:-]{1,128}$');
@@ -982,17 +967,13 @@ class AuthenticatedHttpTransport {
     CanonicalResource? resource,
     PrivacyConsentRequest? consent,
     Object? body,
-  }) async {
-    final requestHeaders = await _contentHeaders(
-      uri,
-      resource: resource,
-      consent: consent,
-    );
-    requestHeaders['Content-Type'] = 'application/json';
-    return _client
-        .post(uri, headers: requestHeaders, body: jsonEncode(body ?? const {}))
-        .timeout(_requestTimeout);
-  }
+  }) => requestJson(
+    uri,
+    method: 'POST',
+    body: body,
+    resource: resource,
+    consent: consent,
+  );
 
   Future<Session> _session() async {
     try {
@@ -1030,7 +1011,6 @@ class AuthenticatedHttpTransport {
       );
     final session = await _session();
     final workspace = await _resolveWorkspace(session);
-    final expectedDatasetId = resource.datasetId ?? resource.id;
     if (resource.workspaceId != workspace.id)
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.workspaceMismatch,
@@ -1039,15 +1019,22 @@ class AuthenticatedHttpTransport {
         consent.operation != PrivacyOperation.datasetContent ||
         consent.destination != destination.toString() ||
         consent.scopeId != resource.id ||
-        consent.datasetId != expectedDatasetId ||
+        consent.datasetId != (resource.datasetId ?? resource.id) ||
         consent.canonicalResourceId != resource.id ||
         consent.principalId != session.user.id ||
         consent.workspaceId != workspace.id ||
-        consent.revisionId != resource.revisionId ||
-        consent.contentDescription != resource.contentDescription)
+        (resource.revision != null &&
+            consent.revisionId != resource.revision) ||
+        (resource.contentDescription != null &&
+            consent.contentDescription != resource.contentDescription))
       throw const AuthenticatedTransportException(
         AuthenticatedTransportFailure.consentRequired,
       );
+    if (resource.revision == null || resource.contentSha256 == null) {
+      throw const AuthenticatedTransportException(
+        AuthenticatedTransportFailure.resourceUnverified,
+      );
+    }
     OutboundPrivacyGuard.requireConsent(consent);
     return Map<String, String>.unmodifiable({
       'Authorization': 'Bearer ${session.accessToken}',

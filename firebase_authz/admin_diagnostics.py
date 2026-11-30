@@ -301,7 +301,7 @@ def authenticated_event(item: AuthenticatedEventIn, authorization: str | None = 
 @router.get("/overview")
 def overview(branch_id: str | None = None, organization_id: str | None = None, authorization: str | None = Header(default=None)):
     actor=_actor(authorization, organization_id); org,branch=_scope(actor,organization_id=organization_id,branch_id=branch_id); _audit(actor,"diagnostic.overview.viewed",{"branch_id":branch})
-    with SessionLocal() as db: row=db.execute(text("SELECT count(*) total_events,count(DISTINCT user_principal_id) users FROM diagnostic_events WHERE organization_id=:org AND (:branch IS NULL OR branch_id=:branch)"),{"org":org,"branch":branch}).mappings().one()
+    with SessionLocal() as db: row=db.execute(text("SELECT count(*) total_events,count(DISTINCT user_principal_id) users FROM diagnostic_events WHERE organization_id=:org AND (CAST(:branch AS TEXT) IS NULL OR branch_id=CAST(:branch AS TEXT))"),{"org":org,"branch":branch}).mappings().one()
     return {"organization_id":org,"total_events":row["total_events"],"users":row["users"]}
 
 @router.get("/users")
@@ -313,7 +313,7 @@ def users(q: str=Query(default="",max_length=160), branch_id: str|None=None, pag
             JOIN organization_members target_member ON target_member.principal_id=p.principal_id AND target_member.organization_id=:org AND target_member.status='active'
             LEFT JOIN organizational_assignments oa ON oa.principal_id=p.principal_id AND oa.organization_id=:org AND oa.status='active'
             LEFT JOIN auth.users au ON au.id::text=ib.provider_subject
-            WHERE (ib.provider_subject ILIKE :q OR au.email ILIKE :q) AND (:branch IS NULL OR oa.location_id=:branch)
+            WHERE (ib.provider_subject ILIKE :q OR au.email ILIKE :q) AND (CAST(:branch AS TEXT) IS NULL OR oa.location_id=CAST(:branch AS TEXT))
             ORDER BY ib.provider_subject OFFSET :offset LIMIT :limit"""),{"org":org,"q":f"%{q.strip()}%","branch":branch,"offset":offset,"limit":limit}).mappings().all()
     return {"users":[dict(row) for row in rows],"page":page,"page_size":page_size}
 
@@ -323,7 +323,7 @@ def timeline(principal_id: str, branch_id: str|None=None, organization_id: str|N
     with SessionLocal() as db:
         rows=db.execute(text("""SELECT e.event_id,e.event_at,e.correlation_id,e.category,e.status,e.sanitized_error FROM diagnostic_events e
             JOIN organization_members target_member ON target_member.principal_id=e.user_principal_id AND target_member.organization_id=:org AND target_member.status='active'
-            WHERE e.organization_id=:org AND e.user_principal_id=:principal AND (:branch IS NULL OR e.branch_id=:branch)
+            WHERE e.organization_id=:org AND e.user_principal_id=:principal AND (CAST(:branch AS TEXT) IS NULL OR e.branch_id=CAST(:branch AS TEXT))
             ORDER BY e.event_at DESC OFFSET :offset LIMIT :limit"""),{"org":org,"principal":principal_id,"branch":branch,"offset":offset,"limit":limit}).mappings().all()
     return {"events":[dict(row) for row in rows],"page":page,"page_size":page_size}
 
@@ -332,7 +332,7 @@ def _export_rows(actor, branch_id):
     with SessionLocal() as db:
         return [dict(row) for row in db.execute(text("""SELECT e.event_id,e.event_at,e.user_principal_id,e.correlation_id,e.category,e.status,e.sanitized_error FROM diagnostic_events e
             JOIN organization_members target_member ON target_member.principal_id=e.user_principal_id AND target_member.organization_id=:org AND target_member.status='active'
-            WHERE e.organization_id=:org AND (:branch IS NULL OR e.branch_id=:branch) ORDER BY e.event_at DESC LIMIT :limit"""),{"org":org,"branch":branch,"limit":MAX_EXPORT_ROWS}).mappings().all()]
+            WHERE e.organization_id=:org AND (CAST(:branch AS TEXT) IS NULL OR e.branch_id=CAST(:branch AS TEXT)) ORDER BY e.event_at DESC LIMIT :limit"""),{"org":org,"branch":branch,"limit":MAX_EXPORT_ROWS}).mappings().all()]
 
 @router.get("/export")
 def export_report(format: str=Query("json",pattern="^(json|csv)$"), branch_id: str|None=None, organization_id: str|None=None, authorization: str|None=Header(default=None)):
@@ -345,11 +345,11 @@ def export_report(format: str=Query("json",pattern="^(json|csv)$"), branch_id: s
 @router.get("/support/search")
 def support_search(q: str=Query(...,min_length=2,max_length=160), branch_id: str|None=None, organization_id: str|None=None, page: int=Query(1,ge=1), page_size: int=Query(50,ge=1,le=MAX_PAGE_SIZE), authorization: str|None=Header(default=None)):
     actor=_actor(authorization, organization_id); _rate_limit(actor,"diagnostic.support_reference.searched"); org,branch=_scope(actor,organization_id=organization_id,branch_id=branch_id); offset,limit=_paging(page,page_size); _audit(actor,"diagnostic.support_reference.searched",{"branch_id":branch})
-    with SessionLocal() as db: rows=db.execute(text("SELECT event_id,event_at,session_id,correlation_id,category,status FROM diagnostic_events WHERE organization_id=:org AND (:branch IS NULL OR branch_id=:branch) AND (session_id ILIKE :q OR correlation_id ILIKE :q OR category ILIKE :q) ORDER BY event_at DESC OFFSET :offset LIMIT :limit"),{"org":org,"branch":branch,"q":f"%{q}%","offset":offset,"limit":limit}).mappings().all()
+    with SessionLocal() as db: rows=db.execute(text("SELECT event_id,event_at,session_id,correlation_id,category,status FROM diagnostic_events WHERE organization_id=:org AND (CAST(:branch AS TEXT) IS NULL OR branch_id=CAST(:branch AS TEXT)) AND (session_id ILIKE :q OR correlation_id ILIKE :q OR category ILIKE :q) ORDER BY event_at DESC OFFSET :offset LIMIT :limit"),{"org":org,"branch":branch,"q":f"%{q}%","offset":offset,"limit":limit}).mappings().all()
     return {"references":[dict(row) for row in rows],"page":page,"page_size":page_size}
 
 @router.get("/audit")
 def audit_history(branch_id: str|None=None, organization_id: str|None=None, page: int=Query(1,ge=1), page_size: int=Query(50,ge=1,le=MAX_PAGE_SIZE), authorization: str|None=Header(default=None)):
     actor=_actor(authorization, organization_id); org,branch=_scope(actor,organization_id=organization_id,branch_id=branch_id); offset,limit=_paging(page,page_size)
-    with SessionLocal() as db: rows=db.execute(text("SELECT event_id,action,outcome,metadata,created_at FROM audit_events WHERE organization_id=:org AND action LIKE 'diagnostic.%' AND (:branch IS NULL OR metadata->>'branch_id'=:branch) ORDER BY created_at DESC OFFSET :offset LIMIT :limit"),{"org":org,"branch":branch,"offset":offset,"limit":limit}).mappings().all()
+    with SessionLocal() as db: rows=db.execute(text("SELECT event_id,action,outcome,metadata,created_at FROM audit_events WHERE organization_id=:org AND action LIKE 'diagnostic.%' AND (CAST(:branch AS TEXT) IS NULL OR metadata->>'branch_id'=CAST(:branch AS TEXT)) ORDER BY created_at DESC OFFSET :offset LIMIT :limit"),{"org":org,"branch":branch,"offset":offset,"limit":limit}).mappings().all()
     return {"audit":[dict(row) for row in rows],"page":page,"page_size":page_size}
