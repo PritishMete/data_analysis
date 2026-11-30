@@ -19,6 +19,8 @@ from .service import (
     list_authorized_datasets,
     upload_managed_dataset_stream,
     check_managed_dataset_duplicates,
+    create_managed_dataset_upload_intent,
+    cancel_managed_dataset_upload_intent,
     DatasetUploadConflict,
 )
 from .proposals import submit_dataset_proposal, list_dataset_proposals, decide_dataset_proposal
@@ -207,6 +209,57 @@ def managed_dataset_duplicate_check(
                 _dataset_resource_id(dataset_id) if dataset_id is not None else None
             ),
             location_id=location_id,
+        )
+    except Exception as exc:
+        raise _map_error(exc)
+
+
+@router.post("/upload-intents")
+def managed_dataset_upload_intent(
+    body: dict = Body(...),
+    authorization: str = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+    location_id: str | None = Header(default=None, alias="X-InsightFlow-Location-ID"),
+):
+    try:
+        if not isinstance(body, dict):
+            raise ValueError("A JSON object is required.")
+        filename = body.get("filename")
+        dataset_name = body.get("dataset_name")
+        file_sha256 = body.get("file_sha256")
+        file_size = body.get("file_size", 0)
+        content_type = body.get("content_type")
+        if not all(isinstance(value, str) for value in (filename, dataset_name, file_sha256)):
+            raise ValueError("filename, dataset_name, and file_sha256 are required.")
+        if content_type is not None and not isinstance(content_type, str):
+            raise ValueError("content_type must be text.")
+        if isinstance(file_size, bool) or not isinstance(file_size, int):
+            raise ValueError("file_size must be an integer.")
+        return create_managed_dataset_upload_intent(
+            workspace_id=_workspace(workspace_id, authorization),
+            token=_token(authorization),
+            filename=filename,
+            dataset_name=dataset_name,
+            file_sha256=file_sha256,
+            content_type=content_type,
+            file_size=file_size,
+            location_id=location_id,
+        )
+    except Exception as exc:
+        raise _map_error(exc)
+
+
+@router.post("/upload-intents/{upload_intent_id}/cancel")
+def managed_dataset_upload_intent_cancel(
+    upload_intent_id: str,
+    authorization: str = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+):
+    try:
+        return cancel_managed_dataset_upload_intent(
+            workspace_id=_workspace(workspace_id, authorization),
+            token=_token(authorization),
+            upload_intent_id=_dataset_resource_id(upload_intent_id),
         )
     except Exception as exc:
         raise _map_error(exc)
@@ -427,6 +480,7 @@ def managed_dataset_upload(
     file: UploadFile = File(...),
     dataset_name: str | None = Form(default=None, max_length=255),
     replace_dataset_id: str | None = Form(default=None),
+    upload_intent_id: str | None = Form(default=None),
     expected_version_id: str | None = Form(default=None),
     authorization: str = Header(default=None),
     workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
@@ -443,6 +497,10 @@ def managed_dataset_upload(
             replace_dataset_id=(
                 _dataset_resource_id(replace_dataset_id)
                 if replace_dataset_id else None
+            ),
+            upload_intent_id=(
+                _dataset_resource_id(upload_intent_id)
+                if upload_intent_id else None
             ),
             expected_version_id=expected_version_id,
             location_id=location_id,

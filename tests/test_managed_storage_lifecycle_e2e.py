@@ -1,5 +1,3 @@
-import pytest
-
 from dataset_storage import routes, service
 
 
@@ -54,6 +52,34 @@ class _FakeRepository:
 
 
 _FakeVersion.version_pk = "version-pk"
+
+
+class _IntentDb:
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class _IntentRepository:
+    dataset = None
+
+    def __init__(self, db):
+        self.db = db
+
+    def create_dataset(self, dataset, commit=True):
+        self.dataset = dataset
+        return dataset
+
+    def get_by_id(self, dataset_id):
+        return self.dataset
+
+    def delete_dataset(self, dataset_id):
+        self.dataset = None
 
 
 def test_actual_owner_download_yields_a_complete_canonical_csv_stream(monkeypatch):
@@ -120,4 +146,58 @@ def test_download_response_echoes_the_server_canonical_identity(monkeypatch):
 
     assert response.headers["X-InsightFlow-Dataset-ID"] == DATASET_ID
     assert response.headers["X-InsightFlow-Version"] == "revision-2"
+
+
+def test_upload_intent_is_server_owned_and_cancelled_without_publishing(monkeypatch):
+    repo = _IntentRepository(_IntentDb())
+    monkeypatch.setattr(service, "_claims", lambda token: {"uid": "owner-1"})
+    monkeypatch.setattr(
+        service,
+        "_authorize_upload",
+        lambda claims, workspace_id, location_id=None: {
+            "organization_id": "org-1",
+            "workspace_id": workspace_id,
+            "principal_id": "owner-1",
+            "location_id": location_id or "branch-1",
+        },
+    )
+    monkeypatch.setattr(service, "_authorization_context", lambda claims, workspace_id: {
+        "organization_id": "org-1",
+        "workspace_id": workspace_id,
+        "principal_id": "owner-1",
+    })
+    monkeypatch.setattr(service, "_recover_stale_processing_uploads", lambda *args, **kwargs: 0)
+    monkeypatch.setattr(service, "_find_managed_dataset_upload_conflicts", lambda *args, **kwargs: [])
+    monkeypatch.setattr(service, "_register_authorization", lambda *args, **kwargs: None)
+    monkeypatch.setattr(service, "DatasetRepository", lambda db: repo)
+    monkeypatch.setattr("core.db.SessionLocal", lambda: repo.db)
+
+    intent = service.create_managed_dataset_upload_intent(
+        workspace_id="workspace-1",
+        token="owner-token",
+        filename="sales.csv",
+        dataset_name="Sales",
+        file_sha256="a" * 64,
+        file_size=12,
+        location_id="branch-1",
+    )
+
+    resource = intent["resource"]
+    assert intent["upload_intent_id"] == resource["dataset_id"]
+    assert resource["resource_id"] == resource["dataset_id"]
+    assert resource["status"] == "processing"
+    assert resource["revision_id"].startswith("upload-")
+    assert resource["content_sha256"] == "a" * 64
+    assert repo.dataset.status == "processing"
+
+    monkeypatch.setattr(service, "_authorize_dataset", lambda *args, **kwargs: {"location_id": "branch-1"})
+    monkeypatch.setattr(service, "_unregister_authorization", lambda *args, **kwargs: None)
+    monkeypatch.setattr(service, "_audit_safely", lambda *args, **kwargs: None)
+    cancelled = service.cancel_managed_dataset_upload_intent(
+        workspace_id="workspace-1",
+        token="owner-token",
+        upload_intent_id=intent["upload_intent_id"],
+    )
+    assert cancelled == {"dataset_id": resource["dataset_id"], "status": "cancelled"}
+    assert repo.dataset.status == "cancelled"
 

@@ -94,7 +94,13 @@ void main() {
     ).readAsStringSync();
 
     expect(source, contains('Future<String?> _promptDatasetName'));
-    expect(source, contains('canonical resource lifecycle and exact consent hand-off are unavailable'));
+    expect(source, contains('CanonicalResource.fromUploadIntentResponse'));
+    expect(source, contains('AuthenticatedHttpTransport'));
+    expect(source, contains('sendProtectedStream'));
+    expect(source, contains('upload-intents'));
+    expect(source, contains('upload_intent_id'));
+    expect(source, contains('ALLOW ON THIS DEVICE'));
+    expect(source, isNot(contains('Managed upload is blocked')));
     expect(source, contains('String _name(Map<String,dynamic> d)'));
     expect(source, contains("const ['display_name', 'dataset_name', 'original_filename']"));
     final uploadStart = source.indexOf('Future<void> _upload({String? datasetId})');

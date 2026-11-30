@@ -180,6 +180,7 @@ def _authorize_dataset(
             dataset is None
             or dataset.organization_id != str(context["organization_id"])
             or dataset.status in {"deleted", "deleting"}
+            or dataset.status == "cancelled"
             or dataset.status == "inactive"
         ):
             raise FileNotFoundError("Dataset not found.")
@@ -368,7 +369,7 @@ def list_authorized_datasets(
             if not batch:
                 break
             for dataset in batch:
-                if dataset.status in {"deleted", "deleting"}:
+                if dataset.status in {"deleted", "deleting", "cancelled"}:
                     continue
                 if dataset.status == "failed" and not privileged:
                     continue
@@ -1377,7 +1378,7 @@ def _find_managed_dataset_upload_conflicts(
     safe_name = _safe_dataset_name(dataset_name, "upload.csv") if dataset_name is not None else None
     name_query = select(Dataset).where(
         Dataset.organization_id == organization_id,
-        Dataset.status.notin_(("deleted", "failed")),
+        Dataset.status.notin_(("deleted", "failed", "cancelled")),
     )
     if safe_name is not None:
         name_query = name_query.where(
@@ -1386,7 +1387,7 @@ def _find_managed_dataset_upload_conflicts(
 
     dataset_hash_query = select(Dataset).where(
         Dataset.organization_id == organization_id,
-        Dataset.status.notin_(("deleted", "failed")),
+        Dataset.status.notin_(("deleted", "failed", "cancelled")),
         Dataset.file_hash == file_sha256,
     )
     version_hash_query = (
@@ -1394,7 +1395,7 @@ def _find_managed_dataset_upload_conflicts(
         .join(DatasetVersion, DatasetVersion.dataset_id == Dataset.dataset_id)
         .where(
             Dataset.organization_id == organization_id,
-            Dataset.status.notin_(("deleted", "failed")),
+            Dataset.status.notin_(("deleted", "failed", "cancelled")),
             DatasetVersion.file_hash == file_sha256,
             DatasetVersion.status == "ready",
         )
@@ -1423,7 +1424,7 @@ def _find_managed_dataset_upload_conflicts(
     candidates.extend((candidate, "content") for candidate in hash_matches)
     candidates.extend((candidate, "content") for candidate in version_matches)
     for candidate, reason in candidates:
-        if candidate is None or candidate.status in {"deleted", "failed"}:
+        if candidate is None or candidate.status in {"deleted", "failed", "cancelled"}:
             continue
         conflict = conflicts_by_id.setdefault(candidate.dataset_id, {
             "dataset_id": candidate.dataset_id,
@@ -1477,7 +1478,7 @@ def _find_managed_dataset_upload_conflicts(
                 SELECT 1
                 FROM datasets d
                 WHERE d.organization_id = :org
-                  AND d.status NOT IN ('deleted', 'failed')
+                  AND d.status NOT IN ('deleted', 'failed', 'cancelled')
                   AND (
                     d.file_hash = :file_hash
                     OR EXISTS (
@@ -1564,6 +1565,144 @@ def check_managed_dataset_duplicates(
         repo.db.close()
 
 
+def create_managed_dataset_upload_intent(
+    *,
+    workspace_id: str,
+    token: str,
+    filename: str,
+    dataset_name: str,
+    file_sha256: str,
+    content_type: str | None = None,
+    file_size: int = 0,
+    location_id: str | None = None,
+) -> dict[str, Any]:
+    """Create a server-owned unpublished resource before accepting CSV bytes."""
+    claims = _claims(token)
+    context = _authorize_upload(claims, workspace_id, location_id=location_id)
+    safe_filename = _safe_filename(filename)
+    safe_dataset_name = _safe_dataset_name(dataset_name, safe_filename)
+    normalized_hash = str(file_sha256 or "").strip().lower()
+    if re.fullmatch(r"[0-9a-f]{64}", normalized_hash) is None:
+        raise ValueError("A valid SHA-256 file hash is required.")
+    if int(file_size) < 0 or int(file_size) > MAX_DATASET_BYTES:
+        raise ValueError("The upload size is outside the managed-dataset limit.")
+
+    organization_id = str(context["organization_id"])
+    from core.db import SessionLocal
+
+    repo = DatasetRepository(SessionLocal())
+    dataset_id = str(uuid.uuid4())
+    try:
+        _recover_stale_processing_uploads(
+            repo, organization_id, location_id=str(context.get("location_id") or "")
+        )
+        conflicts = _find_managed_dataset_upload_conflicts(
+            repo,
+            organization_id=organization_id,
+            context=context,
+            file_sha256=normalized_hash,
+            dataset_name=safe_dataset_name,
+        )
+        if conflicts:
+            raise DatasetUploadConflict(conflicts)
+
+        now = datetime.now(timezone.utc)
+        dataset = Dataset(
+            dataset_id=dataset_id,
+            organization_id=organization_id,
+            dataset_name=safe_dataset_name,
+            uploaded_by=str(context.get("principal_id") or claims["uid"]),
+            schema_hash="",
+            file_hash=normalized_hash,
+            row_count=0,
+            column_count=0,
+            source_type="csv",
+            last_accessed=now,
+            status="processing",
+            original_filename=safe_filename,
+            content_type=content_type or "text/csv",
+            file_size=int(file_size),
+            current_version_id=None,
+            version_number=0,
+            created_at=now,
+        )
+        repo.create_dataset(dataset, commit=True)
+        try:
+            _register_authorization(
+                claims,
+                workspace_id,
+                dataset_id,
+                str(context["location_id"]),
+            )
+        except Exception:
+            repo.db.rollback()
+            repo.delete_dataset(dataset_id)
+            raise
+
+        resource = _structured_summary(
+            dataset,
+            0,
+            workspace_id=str(context["workspace_id"]),
+            principal_id=str(context["principal_id"]),
+        )
+        intent_revision = f"upload-{dataset_id}"
+        resource.update({
+            "upload_intent_id": dataset_id,
+            "revision": intent_revision,
+            "revision_id": intent_revision,
+        })
+        return {
+            "success": True,
+            "upload_intent_id": dataset_id,
+            "resource": resource,
+        }
+    finally:
+        repo.db.close()
+
+
+def cancel_managed_dataset_upload_intent(
+    *,
+    workspace_id: str,
+    token: str,
+    upload_intent_id: str,
+) -> dict[str, Any]:
+    """Cancel only an unpublished intent owned by the authenticated uploader."""
+    claims = _claims(token)
+    dataset_id = _canonical_dataset_id(upload_intent_id)
+    context = _authorization_context(claims, workspace_id)
+    _authorize_dataset(claims, workspace_id, dataset_id, "dataset.upload")
+    from core.db import SessionLocal
+
+    repo = DatasetRepository(SessionLocal())
+    try:
+        dataset = repo.get_by_id(dataset_id)
+        if (
+            dataset is None
+            or dataset.organization_id != str(context["organization_id"])
+            or dataset.uploaded_by != str(context["principal_id"])
+            or dataset.status != "processing"
+            or dataset.current_version_id is not None
+        ):
+            raise FileNotFoundError("Upload intent not found.")
+        dataset.status = "cancelled"
+        dataset.file_size = 0
+        dataset.row_count = 0
+        dataset.column_count = 0
+        dataset.schema_hash = ""
+        repo.db.commit()
+        _unregister_authorization(workspace_id, dataset_id)
+        _audit_safely(
+            workspace_id,
+            str(claims["uid"]),
+            "dataset.upload",
+            "cancelled",
+            resource_id=dataset_id,
+        )
+        return {"dataset_id": dataset_id, "status": "cancelled"}
+    finally:
+        repo.db.close()
+
+
 def upload_managed_dataset_stream(
     *,
     workspace_id: str,
@@ -1578,20 +1717,34 @@ def upload_managed_dataset_stream(
     confirm_duplicate: bool = False,
     expected_version_id: str | None = None,
     location_id: str | None = None,
+    upload_intent_id: str | None = None,
 ) -> dict[str, Any]:
     claims = _claims(token)
-    requested_new_dataset = dataset_id is None
+    prepared_new_dataset = upload_intent_id is not None
+    if prepared_new_dataset:
+        if dataset_id is not None or replace_dataset_id is not None:
+            raise ValueError("An upload intent cannot be combined with a replacement dataset.")
+        dataset_id = _canonical_dataset_id(str(upload_intent_id))
+    requested_new_dataset = dataset_id is None or prepared_new_dataset
     if replace_dataset_id is not None:
         if dataset_id is not None and dataset_id != replace_dataset_id:
             raise ValueError("Only one replacement dataset may be selected.")
         dataset_id = replace_dataset_id
-    if dataset_id is not None:
+    if dataset_id is not None and not prepared_new_dataset:
         # Resolve branch scope from the authoritative source ACL, not request body.
         dataset_scope = _authorize_dataset(
             claims, workspace_id, dataset_id, "dataset.upload"
         )
         context = _authorize_upload(
             claims, workspace_id, location_id=str(dataset_scope.get("location_id") or "")
+        )
+    elif prepared_new_dataset:
+        dataset_scope = _authorize_dataset(
+            claims, workspace_id, dataset_id, "dataset.upload"
+        )
+        context = _authorize_upload(
+            claims, workspace_id,
+            location_id=str(dataset_scope.get("location_id") or ""),
         )
     else:
         context = _authorize_upload(claims, workspace_id, location_id=location_id)
@@ -1609,7 +1762,7 @@ def upload_managed_dataset_stream(
     registry = DatasetRegistryService(repo)
     registration = None
     stored = None
-    new_dataset = dataset_id is None
+    new_dataset = dataset_id is None or prepared_new_dataset
     provider = provider or SupabaseDatasetStorageProvider()
     base_version_id = None
     upload_lock_connection = None
@@ -1619,11 +1772,24 @@ def upload_managed_dataset_stream(
             repo, organization_id, location_id=str(context.get("location_id") or "")
         )
 
+        current_dataset = None
+        if prepared_new_dataset:
+            current_dataset = repo.get_by_id(dataset_id)
+            if (
+                current_dataset is None
+                or current_dataset.organization_id != organization_id
+                or current_dataset.status != "processing"
+                or current_dataset.current_version_id is not None
+            ):
+                raise FileNotFoundError("Upload intent not found.")
+
         if requested_new_dataset:
             # Hold a PostgreSQL session lock across conflict checking, row
             # creation, authorization registration and final publication.
             incoming_hash, _ = registry._hash_stream(stream, MAX_DATASET_BYTES)
             stream.seek(0)
+            if prepared_new_dataset and incoming_hash != str(current_dataset.file_hash):
+                raise ValueError("The uploaded CSV does not match the server-issued upload intent.")
             upload_lock_connection, upload_lock_keys = _acquire_managed_dataset_upload_locks(
                 repo,
                 organization_id=organization_id,
@@ -1637,13 +1803,19 @@ def upload_managed_dataset_stream(
                 context=context,
                 file_sha256=incoming_hash,
                 dataset_name=safe_dataset_name,
+                dataset_id=(None if prepared_new_dataset else dataset_id),
             )
+            if prepared_new_dataset:
+                conflicts = [
+                    item for item in conflicts
+                    if str(item.get("dataset_id") or "") != str(dataset_id)
+                ]
             replacement_target = _single_replacement_target(conflicts)
             if replace_dataset_id is None and conflicts:
                 raise DatasetUploadConflict(conflicts)
             if replace_dataset_id is not None and replacement_target != replace_dataset_id:
                 raise DatasetUploadConflict(conflicts)
-        if dataset_id is not None:
+        if dataset_id is not None and not prepared_new_dataset:
             if not requested_new_dataset:
                 incoming_hash, _ = registry._hash_stream(stream, MAX_DATASET_BYTES)
                 stream.seek(0)
@@ -1738,7 +1910,7 @@ def upload_managed_dataset_stream(
                 raise RuntimeError("An identical dataset exists but is not READY.")
             return result
 
-        if new_dataset:
+        if new_dataset and not prepared_new_dataset:
             _register_authorization(
                 claims, workspace_id, registration.registration.dataset.dataset_id,
                 str(context["location_id"]),
@@ -1815,6 +1987,23 @@ def upload_managed_dataset_stream(
         return result
     except Exception as exc:
         repo.db.rollback()
+        if prepared_new_dataset and registration is None and dataset_id is not None:
+            try:
+                intent_dataset = repo.get_by_id(dataset_id)
+                if (
+                    intent_dataset is not None
+                    and intent_dataset.status == "processing"
+                    and intent_dataset.current_version_id is None
+                ):
+                    intent_dataset.status = "failed"
+                    intent_dataset.file_size = 0
+                    intent_dataset.row_count = 0
+                    intent_dataset.column_count = 0
+                    intent_dataset.schema_hash = ""
+                    repo.db.commit()
+                    _unregister_authorization(workspace_id, dataset_id)
+            except Exception:
+                repo.db.rollback()
         if stored is not None:
             try:
                 provider.delete(

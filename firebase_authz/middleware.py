@@ -94,6 +94,7 @@ def managed_dataset_route_policy(method: str, path: str) -> tuple[str, bool] | N
         if (
             (suffix in {"proposals", "upload-grants"} and method in {"GET", "POST"})
             or (suffix == "duplicate-check" and method == "POST")
+            or (suffix == "upload-intents" and method == "POST")
             or (suffix in {"upload-grants/me", "upload-scope"} and method == "GET")
             or (
                 len(parts) == 3
@@ -103,6 +104,12 @@ def managed_dataset_route_policy(method: str, path: str) -> tuple[str, bool] | N
             )
             or (len(parts) == 2 and parts[0] == "upload-grants" and method == "DELETE")
             or (len(parts) == 2 and parts[1] == "proposals" and method == "POST")
+            or (
+                len(parts) == 3
+                and parts[0] == "upload-intents"
+                and parts[2] == "cancel"
+                and method == "POST"
+            )
             or (len(parts) == 2 and parts[1] == "versions" and method == "POST")
             or (
                 len(parts) == 3
