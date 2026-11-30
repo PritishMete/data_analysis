@@ -686,8 +686,16 @@ class CanonicalResource {
   final String status;
   final bool _serverDerived;
 
+  String? get revisionId => revision;
+
   static CanonicalResource? fromServerJson(Object? value) =>
       _parse(value, false);
+
+  static CanonicalResource? fromServerMetadata(Object? value) =>
+      _parse(value, true);
+
+  static CanonicalResource? fromUploadIntentResponse(Object? value) =>
+      _parse(value, true, allowProcessing: true);
 
   static CanonicalResource? fromServerResponse(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) return null;
@@ -698,7 +706,11 @@ class CanonicalResource {
     }
   }
 
-  static CanonicalResource? _parse(Object? value, bool serverDerived) {
+  static CanonicalResource? _parse(
+    Object? value,
+    bool serverDerived, {
+    bool allowProcessing = false,
+  }) {
     if (value is! Map) return null;
     final resourceId = _optionalTransportId(value, 'resource_id');
     final datasetId = _optionalTransportId(value, 'dataset_id');
@@ -718,7 +730,8 @@ class CanonicalResource {
     final accessMode = value['access_mode']?.toString().trim().toLowerCase();
     if (status == null && accessMode != 'working_copy') return null;
     if (status != null &&
-        !const {'active', 'ready', 'published'}.contains(status)) {
+        !{if (allowProcessing) 'processing', 'active', 'ready', 'published'}
+            .contains(status)) {
       return null;
     }
     final revision = _canonicalTransportId(
