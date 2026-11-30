@@ -289,7 +289,7 @@ class _SignInScreenState extends State<SignInScreen> {
             busy ? 'Please wait…' : label,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 13,
+              fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -377,7 +377,7 @@ class _SignInScreenState extends State<SignInScreen> {
             ),
             const Text(
               'Remember this device',
-              style: TextStyle(color: TechColors.textMuted, fontSize: 10),
+              style: TextStyle(color: TechColors.textMuted, fontSize: 16, height: 1.5),
             ),
           ],
         ),
