@@ -141,10 +141,9 @@ data in the evidence.
 
 **NOT READY FOR PRODUCTION CUTOVER.**
 
-The branch head is
-`3aa41f45eaf0762d64a6e18c80e2b307ce7dfc49`; the code-review and exact-SHA
-CI commit is `80021a59f89f8fbb0d43bb02f0ee515475879342`. GitHub compare
-confirms 84 commits ahead and 0 behind main. PR #159 remains open, draft,
+The current PR head is available from GitHub; the code-review and exact-SHA
+CI commit is `80021a59f89f8fbb0d43bb02f0ee515475879342`. GitHub compare confirms the branch remains ahead of main with 0 commits
+behind at the time of the last refresh. PR #159 remains open, draft,
 and unmerged. All seven PR-associated workflows independently re-fetched
 for code SHA `80021a59f89f8fbb0d43bb02f0ee515475879342` report
 completed/success, including InsightFlow Backend CI. The separate Flutter
