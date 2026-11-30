@@ -198,7 +198,7 @@ data_analysis/
 └── render.yaml             # Render service configuration
 ```
 
-The Python backend currently remains at the repository root because the Render start command and Python module imports use that layout. Keep backend changes compatible with `uvicorn main:app` until a dedicated backend relocation is planned and its import/deployment paths are updated together.
+The Python backend remains at the repository root because the `uvicorn main:app` entry point and module imports use that layout. Keep backend changes compatible with this entry point across the Oracle deployment and the retained Render rollback service.
 
 ### Open the Flutter project
 

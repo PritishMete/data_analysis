@@ -15,11 +15,11 @@ These files are deployment templates, not a substitute for a verified production
 
 ## Required environment values
 
-Use the repository's `.env.example` as the variable inventory. At minimum, configure the Supabase/database values, production environment mode, and `INSIGHTFLOW_CORS_ORIGINS` with the exact GitHub Pages origin. Keep secrets server-side.
+Use the repository's `.env.example` as the variable inventory. At minimum, configure the Supabase/database values, production environment mode, and `INSIGHTFLOW_CORS_ORIGINS` with the exact Cloudflare Pages origin (`https://insightflow-3e8.pages.dev`). Keep secrets server-side.
 
 ## Verification gate
 
-Before changing the GitHub Pages repository variable, verify:
+Before changing the Pages build repository variable, verify:
 
 ```bash
 curl --fail --silent --show-error https://api.example.com/health
