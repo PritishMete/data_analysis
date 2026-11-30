@@ -23,7 +23,7 @@ not embed or call `https://data-analysis-oajs.onrender.com`.
 
 ## Oracle Cloud VM backend
 
-The backend can run on the Ubuntu Oracle VM without an application-code change. Run the same entry point behind an HTTPS reverse proxy:
+The backend can run on the owner-verified Oracle VM without an application-code change. Confirm the VM operating system first using `deploy/oracle/VERIFY_ORACLE_VM.md`, then run the same entry point behind an HTTPS reverse proxy:
 
 `uvicorn main:app --host 127.0.0.1 --port 8000`
 
