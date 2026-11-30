@@ -22,8 +22,8 @@ approves retirement.
 - [x] GitHub compare was refreshed during this review and confirmed the
       candidate remains ahead of `main` with no commits behind; `main` remains at
       `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
-- [x] All seven observed PR-associated workflows passed for exact current
-      branch head `49d4f00fcd82526553bc90689363844c4127bf3f`:
+- [x] All seven observed PR-associated workflows passed for exact tested SHA
+      `49d4f00fcd82526553bc90689363844c4127bf3f`:
       Backend CI `46368429327`, PostgreSQL dataset security integration
       `46368429329`, Excel Auth PostgreSQL Integration `46368429247`,
       Admin Portal CI `46368429302`, Management Cell Responsive UI CI
@@ -31,9 +31,9 @@ approves retirement.
       Security scanning `46368429288`.
 - [x] Backend CI also passed on the reviewed application-code baseline
       `dec78703ca3fe03eafd65a083d867cd32c78f6b5` in run `46367864353`.
-- [x] The current branch head includes documentation-only checklist commits
-      after the application-code baseline; no application-code changes were
-      introduced by those two checklist refreshes.
+- [x] Commits after the reviewed application-code baseline changed only the
+      Oracle readiness checklist and Oracle deployment README; no application
+      code changed in those documentation commits.
 - [x] Candidate Flutter artifact workflow run `46366011771` passed for
       earlier SHA `5629cafc9212784a93e2a4946b641a1056b252f3`; it is not an
       artifact result for the current branch head. No current-head artifact
