@@ -1361,7 +1361,7 @@ async def location_enrich(payload: LocationEnrichmentRequest):
         return await enrich_rows(payload.rows, payload.columns, payload.preview_only)
     except Exception as exc:
         logger.exception("Location enrichment failed")
-        raise HTTPException(status_code=500, detail=f"Location enrichment failed: {exc}")
+        raise HTTPException(status_code=500, detail="Location enrichment failed.")
 
 
 # ---------------------------------------------------------
