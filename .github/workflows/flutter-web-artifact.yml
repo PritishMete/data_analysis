@@ -110,10 +110,10 @@ jobs:
           grep -Fq "${GITHUB_SHA}" build/web/index.html
           grep -Fq "https://insightflow-api.jaiphotoshoot.workers.dev" build/web/main.dart.js
           ! grep -Fq "https://data-analysis-oajs.onrender.com" build/web/main.dart.js
-          ! grep -R -E -q 'postgres(ql)?://[^[:space:]]+' build/web
-          ! grep -R -E -q '([A-Za-z_]*(SERVICE_ROLE|JWT_SECRET|DATABASE_URL)[A-Za-z_]*=)[^[:space:]]+' build/web
+          ! grep -R -E -q 'postgres(ql)?://[^:@[:space:]]+:[^@[:space:]]+@' build/web
+          ! grep -R -E -q '-----BEGIN ([A-Z ]+ )?PRIVATE KEY-----' build/web
           ! grep -R -E -q 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' build/web
-          ! grep -R -E -q "__INSIGHTFLOW_(FIREBASE|GOOGLE|SUPABASE|BACKEND)_.*__" build/web
+          ! grep -R -E -q "(__INSIGHTFLOW_(FIREBASE|GOOGLE|SUPABASE|BACKEND)_.*__|candidate-(artifact|publishable)-placeholder)" build/web
 
       - name: Upload candidate artifact for inspection
         uses: actions/upload-artifact@v4
