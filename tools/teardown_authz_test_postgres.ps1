@@ -6,6 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $pgCtl = 'C:\Program Files\PostgreSQL\16\bin\pg_ctl.exe'
 if (-not (Test-Path $pgCtl)) { throw 'PostgreSQL 16 pg_ctl.exe was not found.' }
+if ($Port -eq 5432) { throw 'The default PostgreSQL port 5432 is not permitted for acceptance teardown.' }
 if ([string]::IsNullOrWhiteSpace($DataDirectory) -or $DataDirectory -notlike "$env:TEMP\insightflow-authz-postgres-*") {
     throw 'Refusing teardown outside the disposable insightflow-authz temp-directory prefix.'
 }

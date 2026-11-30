@@ -11,9 +11,11 @@ POSTGRES_SCHEMES = frozenset({"postgres", "postgresql", "postgresql+psycopg"})
 def _target_signature(database_url: str) -> tuple[str, str, int, str]:
     parsed = urlsplit(database_url)
     try:
-        port = parsed.port or 5432
+        port = parsed.port
     except ValueError as exc:
         raise AssertionError("database URL has an invalid port") from exc
+    if port is None:
+        raise AssertionError("database URL must include an explicit non-default port")
     return (
         parsed.scheme.lower(),
         (parsed.hostname or "").lower(),
@@ -35,6 +37,7 @@ def validate_disposable_postgres(
 
     assert actual[0] in POSTGRES_SCHEMES, "database target must use PostgreSQL"
     assert actual[1] in LOCAL_HOSTS, "database target must be local"
+    assert actual[2] != 5432, "the default PostgreSQL port is not permitted"
     assert actual[3] == TEST_DB_NAME, f"database name must be {TEST_DB_NAME!r}"
     assert actual == configured, (
         "DATABASE_URL must be the same local disposable target as "

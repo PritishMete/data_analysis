@@ -29,6 +29,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import jwt
+import httpx
 import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -45,6 +46,7 @@ EVIDENCE = (
 TEST_DB_NAME = "insightflow_authz_test"
 TEST_PII_KEY = "00" * 32
 FIXTURE_API_KEY = "local-supabase-acceptance-fixture"
+ASGI_REQUEST_TIMEOUT_SECONDS = 15
 
 ORG_A = "authz-org-a"
 WORKSPACE_A = "authz-workspace-a"
@@ -241,47 +243,66 @@ class _ASGIResponse:
         return json.loads(self.body)
 
 
-def _run_real_asgi_request(app, *, method: str, path: str, headers: dict[str, str]):
-    """Run the real router with a finite receive stream and real disconnect."""
-    sent: list[dict[str, Any]] = []
-    incoming = iter(
-        [
-            {"type": "http.request", "body": b"", "more_body": False},
-            {"type": "http.disconnect"},
-        ]
-    )
+def _run_real_asgi_request_once(
+    app, *, method: str, path: str, headers: dict[str, str]
+) -> _ASGIResponse:
+    async def invoke() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+            return await client.request(method, path, headers=headers)
 
-    async def receive() -> dict[str, Any]:
-        try:
-            return next(incoming)
-        except StopIteration:
-            return {"type": "http.disconnect"}
-
-    async def send(message: dict[str, Any]) -> None:
-        sent.append(message)
-
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0", "spec_version": "2.3"},
-        "http_version": "1.1",
-        "method": method,
-        "scheme": "http",
-        "path": path,
-        "raw_path": path.encode(),
-        "query_string": b"",
-        "root_path": "",
-        "headers": [(key.lower().encode(), value.encode()) for key, value in headers.items()],
-        "client": ("127.0.0.1", 54321),
-        "server": ("127.0.0.1", 8000),
-    }
-    asyncio.run(app(scope, receive, send))
-    start = next(message for message in sent if message["type"] == "http.response.start")
-    body = b"".join(message.get("body", b"") for message in sent if message["type"] == "http.response.body")
+    try:
+        response = asyncio.run(
+            asyncio.wait_for(invoke(), timeout=ASGI_REQUEST_TIMEOUT_SECONDS)
+        )
+    except asyncio.TimeoutError:
+        return _ASGIResponse(
+            status_code=599,
+            headers={},
+            body=(
+                f"ASGI request timed out after {ASGI_REQUEST_TIMEOUT_SECONDS} seconds"
+            ).encode(),
+        )
     return _ASGIResponse(
-        status_code=start["status"],
-        headers={key.decode(): value.decode() for key, value in start.get("headers", [])},
-        body=body,
+        status_code=response.status_code,
+        headers={key.lower(): value for key, value in response.headers.items()},
+        body=response.content,
     )
+
+
+def _run_real_asgi_request(app, *, method: str, path: str, headers: dict[str, str]):
+    """Run the real router with a bounded worker that cannot block pytest."""
+    result: list[_ASGIResponse] = []
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            result.append(
+                _run_real_asgi_request_once(
+                    app, method=method, path=path, headers=headers
+                )
+            )
+        except BaseException as exc:  # pragma: no cover - defensive harness boundary
+            errors.append(exc)
+
+    thread = threading.Thread(target=worker, name="acceptance-asgi-request", daemon=True)
+    thread.start()
+    thread.join(ASGI_REQUEST_TIMEOUT_SECONDS + 1)
+    if thread.is_alive():
+        return _ASGIResponse(
+            status_code=599,
+            headers={},
+            body=(
+                f"ASGI request worker exceeded {ASGI_REQUEST_TIMEOUT_SECONDS} seconds"
+            ).encode(),
+        )
+    if errors:
+        return _ASGIResponse(
+            status_code=599,
+            headers={},
+            body=b"ASGI request worker failed",
+        )
+    return result[0]
 
 
 def _record_observation_blocker(name: str, detail: str) -> None:
@@ -886,51 +907,52 @@ def state():
     supabase_auth._jwks_client.cache_clear()
     from main import app
 
+    client = TestClient(app, raise_server_exceptions=False)
     try:
-        with TestClient(app, raise_server_exceptions=False) as client:
-            acceptance = AcceptanceState(client=client, app=app, auth=auth, tokens=tokens)
-            upload = client.post(
-                "/v1/managed-datasets",
-                headers=acceptance.headers("branch_head"),
-                files={
-                    "file": (
-                        "authorization-acceptance.csv",
-                        b"name,value\nAlice,10\nBob,20\n",
-                        "text/csv",
-                    )
-                },
-                data={"dataset_name": "authorization-acceptance"},
-            )
-            acceptance.upload_response = upload
-            body = (
-                upload.json()
-                if upload.headers.get("content-type", "").startswith("application/json")
-                else {}
-            )
-            dataset = (
-                body.get("dataset")
-                if isinstance(body, dict) and isinstance(body.get("dataset"), dict)
-                else {}
-            )
-            acceptance.dataset_id = str(dataset.get("dataset_id") or "")
-            _record(
-                "managed_upload",
-                upload,
-                200,
-                {
-                    "upload_success": body.get("success") is True,
-                    "published_ready_dataset": dataset.get("status") == "ready",
-                    "dataset_identifier_returned": bool(acceptance.dataset_id),
-                    **_no_sensitive_response(upload, acceptance),
-                },
-            )
-            if not _read_evidence()["observations"]["managed_upload"]["passed"]:
-                raise AssertionError(
-                    "BLOCKER: real managed upload did not publish a READY disposable dataset; "
-                    f"status={upload.status_code}, body_keys={list(body) if isinstance(body, dict) else []}"
+        acceptance = AcceptanceState(client=client, app=app, auth=auth, tokens=tokens)
+        upload = client.post(
+            "/v1/managed-datasets",
+            headers=acceptance.headers("branch_head"),
+            files={
+                "file": (
+                    "authorization-acceptance.csv",
+                    b"name,value\nAlice,10\nBob,20\n",
+                    "text/csv",
                 )
-            yield acceptance
+            },
+            data={"dataset_name": "authorization-acceptance"},
+        )
+        acceptance.upload_response = upload
+        body = (
+            upload.json()
+            if upload.headers.get("content-type", "").startswith("application/json")
+            else {}
+        )
+        dataset = (
+            body.get("dataset")
+            if isinstance(body, dict) and isinstance(body.get("dataset"), dict)
+            else {}
+        )
+        acceptance.dataset_id = str(dataset.get("dataset_id") or "")
+        _record(
+            "managed_upload",
+            upload,
+            200,
+            {
+                "upload_success": body.get("success") is True,
+                "published_ready_dataset": dataset.get("status") == "ready",
+                "dataset_identifier_returned": bool(acceptance.dataset_id),
+                **_no_sensitive_response(upload, acceptance),
+            },
+        )
+        if not _read_evidence()["observations"]["managed_upload"]["passed"]:
+            raise AssertionError(
+                "BLOCKER: real managed upload did not publish a READY disposable dataset; "
+                f"status={upload.status_code}, body_keys={list(body) if isinstance(body, dict) else []}"
+            )
+        yield acceptance
     finally:
+        client.close()
         auth.stop()
 
 
@@ -1150,7 +1172,6 @@ def test_owner_authorization_and_managed_download(state: AcceptanceState):
             "download_content_matches_fixture": owner_download.body == expected_csv,
             "download_replay_status_matches": owner_replay.status_code == 200,
             "download_replay_body_matches": owner_replay.body == expected_csv,
-            "download_disconnect_completed": True,
             **_no_sensitive_response(owner_download, state),
         },
     )
