@@ -15,18 +15,19 @@ approves retirement.
 
 ## Gate 0: Candidate integrity
 
-- [x] Candidate branch: `codex/v12-integration`, current head
-      `dec78703ca3fe03eafd65a083d867cd32c78f6b5`.
+- [x] Candidate branch: `codex/v12-integration`; use the live PR #159 head
+      SHA as the authoritative current head because documentation refreshes
+      advance this branch without changing the reviewed application code.
 - [x] PR #159 is open, draft, and unmerged.
-- [x] GitHub compare confirms 86 commits ahead and 0 behind
-      `main`; main remains at
+- [x] GitHub compare was refreshed during this review and confirmed the
+      candidate was 86 commits ahead and 0 behind `main`; main remains at
       `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
 - [x] Six of seven PR-associated workflows have completed successfully for
       exact current head `dec78703ca3fe03eafd65a083d867cd32c78f6b5`.
 - [ ] InsightFlow Backend CI run `46367864353` is still in progress for the
-      exact current head. Recheck its final conclusion before treating CI as
+      the reviewed application-code head. Recheck its final conclusion before treating CI as
       complete.
-- [x] Security scanning run `46367864279` passed for the exact current head.
+- [x] Security scanning run `46367864279` passed for the reviewed application-code head.
 - [x] Management Cell Responsive UI CI run `46367864235` passed for the
       exact current head.
 - [x] PostgreSQL dataset security integration, Admin Portal CI, Management
@@ -34,7 +35,7 @@ approves retirement.
       exact current head.
 - [x] Candidate Flutter artifact workflow run `46366011771` passed for
       earlier SHA `5629cafc9212784a93e2a4946b641a1056b252f3`; it is not an
-      artifact result for the current head.
+      artifact result for the reviewed application-code head.
 - [ ] Review the complete PR diff before merge, especially authentication,
       authorization, upload/download, deployment workflow, and secrets/config.
 - [x] No production database migration, schema change, secret rotation, or
@@ -112,8 +113,8 @@ data in the evidence.
       `.github/workflows/flutter-web-artifact.yml`.
 - [x] Artifact workflow run `46366011771` reported PASS for earlier SHA
       `5629cafc9212784a93e2a4946b641a1056b252f3`; it was not triggered for
-      current head `dec78703ca3fe03eafd65a083d867cd32c78f6b5` because the
-      intervening checklist update is outside its path filters.
+      reviewed application-code head because the
+      intervening checklist updates are outside its path filters.
 - [x] Artifact named
       `insightflow-flutter-web-5629cafc9212784a93e2a4946b641a1056b252f3`,
       artifact ID `15352262790`, digest
@@ -151,15 +152,17 @@ data in the evidence.
 
 **NOT READY FOR PRODUCTION CUTOVER.**
 
-The current PR head is `dec78703ca3fe03eafd65a083d867cd32c78f6b5`.
-GitHub compare confirms 86 commits ahead of main and 0 behind; main remains
+Use the live PR #159 head SHA as the authoritative current branch head;
+the most recent checklist refresh is documentation-only and does not change
+the reviewed application code. GitHub compare during this review confirmed
+86 commits ahead of main and 0 behind; main remains
 `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`. PR #159 remains open, draft,
-and unmerged. Six of seven PR-associated workflows have passed for the exact
-current head. InsightFlow Backend CI run `46367864353` remains in progress;
-do not reuse earlier-SHA success as current-head evidence.
+and unmerged. Six of seven PR-associated workflows passed for the reviewed
+application-code head. InsightFlow Backend CI run `46367864353` remains in
+progress; do not reuse earlier-SHA success as current-head evidence.
 
 The Flutter artifact passed at earlier SHA
-`5629cafc9212784a93e2a4946b641a1056b252f3`, not at the current head. It
+`5629cafc9212784a93e2a4946b641a1056b252f3`, not at the reviewed application-code head. It
 uses placeholder configuration and proves the non-publishing build contract,
 not live authentication or Oracle connectivity.
 
