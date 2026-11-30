@@ -125,7 +125,8 @@ async function setInsightFlowSourceWorksheetName(sheetName) {
     const name = String(sheetName || "").trim();
     if (!name || _isGeneratedInsightFlowWorksheet(name)) return false;
     try {
-        if (!await window.insightflowRequireMutationAuthorization()) return false;
+        // Source identity is workbook-local metadata; the scan/query operation
+        // performs the actual authorization check before reading or writing data.
         return await Excel.run(async function(context) {
             const workbook = context.workbook;
             const sheet = workbook.worksheets.getItemOrNullObject(name);
@@ -151,7 +152,8 @@ async function establishInsightFlowSourceFromActiveWorksheet() {
     await window.waitForOfficeReady();
     if (typeof Excel === "undefined") return null;
     try {
-        if (!await window.insightflowRequireMutationAuthorization()) return null;
+        // Establishing worksheet/range metadata must work before mutation auth
+        // is available; it does not persist cell values or grant data access.
         return await Excel.run(async function(context) {
             const workbook = context.workbook;
             const sheet = workbook.worksheets.getActiveWorksheet();
@@ -2426,3 +2428,4 @@ async function createInsightFlowWorkingCopy(sourceSheetName, workingCopyId) {
     return { success: true, sheetName: copy.name, workingCopyId };
   });
 }
+
