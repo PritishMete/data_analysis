@@ -155,14 +155,14 @@ data in the evidence.
 
 **READY FOR OWNER LIVE VERIFICATION. NOT APPROVED FOR PRODUCTION CUTOVER.**
 
-The current PR #159 branch head is
-`49d4f00fcd82526553bc90689363844c4127bf3f`. GitHub compare confirms 88
-commits ahead of `main` and 0 behind; `main` remains
-`6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`. PR #159 remains open, draft,
-and unmerged. All seven observed workflows passed for the exact current
-branch head. The reviewed application-code baseline is
-`dec78703ca3fe03eafd65a083d867cd32c78f6b5`; the two later commits changed
-only this checklist.
+The live PR #159 head SHA is authoritative. The last seven-workflow
+verification passed for exact tested SHA
+`49d4f00fcd82526553bc90689363844c4127bf3f`. Later commits changed only
+`deploy/oracle/GO_LIVE_CHECKLIST.md` and `deploy/oracle/README.md`.
+GitHub compare confirms the candidate remains ahead of `main` with 0 behind;
+`main` remains `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`. PR #159 remains
+open, draft, and unmerged. The reviewed application-code baseline is
+`dec78703ca3fe03eafd65a083d867cd32c78f6b5`.
 
 The Flutter artifact workflow passed at earlier SHA
 `5629cafc9212784a93e2a4946b641a1056b252f3`, not at the current branch
