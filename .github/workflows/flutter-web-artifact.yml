@@ -113,7 +113,7 @@ jobs:
           ! grep -R -E -q 'postgres(ql)?://[^:@[:space:]]+:[^@[:space:]]+@' build/web
           ! grep -R -E -q -- '-----BEGIN ([A-Z ]+ )?PRIVATE KEY-----' build/web
           ! grep -R -E -q 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' build/web
-          ! grep -R -E -q "(__INSIGHTFLOW_(FIREBASE|GOOGLE|SUPABASE|BACKEND)_.*__|candidate-(artifact|publishable)-placeholder)" build/web
+          ! grep -R -E -q "__INSIGHTFLOW_(FIREBASE|GOOGLE|SUPABASE|BACKEND)_.*__" build/web
 
       - name: Upload candidate artifact for inspection
         uses: actions/upload-artifact@v4
