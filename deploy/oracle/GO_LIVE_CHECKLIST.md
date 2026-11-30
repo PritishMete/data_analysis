@@ -20,7 +20,7 @@ approves retirement.
       advance this branch without changing the reviewed application code.
 - [x] PR #159 is open, draft, and unmerged.
 - [x] GitHub compare was refreshed during this review and confirmed the
-      candidate was 88 commits ahead and 0 behind `main`; main remains at
+      candidate remains ahead of `main` with no commits behind; `main` remains at
       `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
 - [x] All seven observed PR-associated workflows passed for exact current
       branch head `49d4f00fcd82526553bc90689363844c4127bf3f`:
@@ -181,8 +181,8 @@ Always Free eligibility; identify the intended VM and OS; verify the tunnel
 connector, Worker-to-Oracle route, loopback-only service, HTTPS reverse proxy,
 authenticated authorization, CORS, disposable upload/download/streaming, and
 proof that normal candidate requests do not fall back to Render. The Oracle
-runbook currently assumes Ubuntu; do not apply it until the target VM OS is
-confirmed.
+README now requires OS identification before deployment and intentionally
+defers distro-specific installation steps until the target OS is confirmed.
 
 No production Pages publication, Worker deployment, production routing
 change, database change, Oracle VM change, Render change, Supabase change,
