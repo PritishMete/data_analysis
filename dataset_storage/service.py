@@ -369,7 +369,9 @@ def list_authorized_datasets(
             if not batch:
                 break
             for dataset in batch:
-                if dataset.status in {"deleted", "deleting", "cancelled"}:
+                if dataset.status in {"deleted", "deleting"}:
+                    continue
+                if dataset.status == "cancelled":
                     continue
                 if dataset.status == "failed" and not privileged:
                     continue
