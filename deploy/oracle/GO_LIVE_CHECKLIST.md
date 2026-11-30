@@ -155,17 +155,16 @@ data in the evidence.
 
 **READY FOR OWNER LIVE VERIFICATION. NOT APPROVED FOR PRODUCTION CUTOVER.**
 
-Current candidate: `ecb9e33e739acc6e41d9b59c25c537535be6859d` on
-`codex/v12-integration`. PR #159 is open, draft, and unmerged. The candidate
-is 107 commits ahead of `main` and 0 behind; `main` is
+The live PR #159 head on `codex/v12-integration` is the authoritative current
+candidate SHA; read it directly from the PR before every release action. PR
+#159 is open, draft, and unmerged. The candidate is 109 commits ahead of
+`main` and 0 behind; `main` is
 `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
 
-Seven PR-associated CI workflows passed for the current candidate SHA:
-Backend CI `46382589531`, PostgreSQL dataset security integration
-`46382589599`, Excel Auth PostgreSQL Integration `46382589586`,
-Security scanning `46382589563`, Admin Portal CI `46382589637`,
-Management Cell Validation `46382589549`, and Management Cell Responsive UI
-CI `46382590763`.
+Seven PR-associated CI workflows passed for the preceding candidate
+`ecb9e33e739acc6e41d9b59c25c537535be6859d`. Those runs are historical
+evidence and do not verify the current PR head. CI must pass again for the
+current head after these documentation updates.
 
 **Current exact-SHA Flutter artifact: NOT VERIFIED.** The historical artifact
 run `46366011771` belongs to SHA
