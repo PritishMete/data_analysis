@@ -31,9 +31,13 @@ Use the templates in `deploy/oracle/` for the systemd service and deployment sta
 
 The Flutter Pages workflow reads the public API origin from the GitHub Actions repository variable `INSIGHTFLOW_BACKEND_URL`. Production builds fail closed if it is missing, and source tests reject the legacy Render origin. Set it to the verified Worker origin only after health, authentication, authorization, CORS, upload, and TLS checks pass.
 
-## GitHub Pages Flutter Web
+## Cloudflare Pages Flutter Web
 
-`.github/workflows/flutter-web-pages.yml` installs Flutter, runs bridge/auth/onboarding tests, analyzes changed auth files, validates required build configuration, builds with `/data_analysis/` base href, stamps the commit and OAuth client metadata, creates `404.html`, publishes `gh-pages`, deploys Pages, and verifies the live index, bundle, and fallback.
+`.github/workflows/flutter-web-pages.yml` is the GitHub Actions build-and-publish workflow for the Cloudflare Pages site. The existing GitHub Actions environment is named `github-pages` for compatibility with its stored variables and secrets; this name does not mean the site is hosted by GitHub Pages.
+
+The workflow builds Flutter Web with the root base href `/`, embeds the Oracle-backed Cloudflare Worker API origin, stamps the source commit and OAuth client metadata, creates the `404.html` SPA fallback, and publishes the generated static bundle to the `gh-pages` source branch consumed by the Cloudflare Pages project. The workflow is triggered from `main` or manually; a pull-request preview does not itself publish the production site.
+
+The production site remains Cloudflare Pages at `https://insightflow-3e8.pages.dev/`. The normal backend path is the Cloudflare Worker gateway to the Oracle FastAPI service. The Render service is not a normal production backend target.
 
 ## Required release process
 
@@ -51,7 +55,7 @@ Use versioned files in `migrations/` and the repository migration runner. Review
 
 ## Rollback
 
-Redeploy the last independently verified commit through Render, the Oracle VM, or the Pages workflow. Application rollback and database rollback are separate decisions; do not assume reverting code safely reverses schema changes.
+For an Oracle backend incident, keep the last verified Oracle release available for rollback and use the documented, explicitly approved recovery procedure. Render is a legacy rollback option only while it remains maintained and independently verified; it is not part of normal website traffic. Restore the frontend through the Cloudflare Pages source workflow only after verifying the intended source commit. Application rollback and database rollback are separate decisions; do not assume reverting code safely reverses schema changes.
 
 ## Health and incident handling
 
