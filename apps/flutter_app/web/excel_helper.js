@@ -2428,4 +2428,3 @@ async function createInsightFlowWorkingCopy(sourceSheetName, workingCopyId) {
     return { success: true, sheetName: copy.name, workingCopyId };
   });
 }
-
