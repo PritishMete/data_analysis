@@ -28,12 +28,12 @@ hostnamectl
 cat /etc/os-release
 systemctl is-active insightflow
 systemctl is-enabled insightflow
-sudo ss -ltnp | grep -E '127\\.0\\.0\\.1:8000|0\\.0\\.0\\.0:8000|\\[::\\]:8000' || true
+sudo ss -ltnp | grep -E '127\.0\.0\.1:8000|0\.0\.0\.0:8000|\[::\]:8000' || true
 curl --fail --silent --show-error http://127.0.0.1:8000/health
 systemctl is-active cloudflared
 sudo nft list ruleset | grep -E '8000|443|22' || true
 sudo journalctl -u insightflow --since '-15 min' --no-pager \
-  | sed -E 's/(Bearer )[A-Za-z0-9._~-]+/\\1[REDACTED]/g; s/((password|secret|token|api[_-]?key|credential)[=:][[:space:]]*)[^[:space:]]+/\\1[REDACTED]/gi'
+  | sed -E 's/(Bearer )[A-Za-z0-9._~-]+/\1[REDACTED]/g; s/((password|secret|token|api[_-]?key|credential)[=:][[:space:]]*)[^[:space:]]+/\1[REDACTED]/gi'
 ```
 
 Expected results: the intended VM and OS are confirmed; `insightflow` is active/enabled; Uvicorn listens only on `127.0.0.1:8000`; local health returns a non-sensitive healthy response; `cloudflared` is active; firewall output does not expose port 8000; logs contain no secrets or user data.
