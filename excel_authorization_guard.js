@@ -31,11 +31,12 @@
           action: String(actionOverride || mutationAuthorization.action),
         }
       : null;
+    const workspaceScopedAction = authz && authz.action === "worksheet.create";
     if (
       !authz ||
       !authz.idToken ||
       !authz.workspaceId ||
-      !authz.resourceId ||
+      (!authz.resourceId && !workspaceScopedAction) ||
       !authz.action ||
       !authz.backendBaseUrl
     ) {
@@ -43,21 +44,25 @@
     }
 
     try {
+      const headers = {
+        "Authorization": "Bearer " + authz.idToken,
+        "Content-Type": "application/json",
+        "X-InsightFlow-Workspace-ID": authz.workspaceId,
+      };
+      const body = {
+        workspace_id: authz.workspaceId,
+        action: authz.action,
+      };
+      if (authz.resourceId) {
+        headers["X-InsightFlow-Resource-ID"] = authz.resourceId;
+        body.resource_id = authz.resourceId;
+      }
       const response = await fetch(
         authz.backendBaseUrl.replace(/\/$/, "") + "/v1/authz/check",
         {
           method: "POST",
-          headers: {
-            "Authorization": "Bearer " + authz.idToken,
-            "Content-Type": "application/json",
-            "X-InsightFlow-Workspace-ID": authz.workspaceId,
-            "X-InsightFlow-Resource-ID": authz.resourceId,
-          },
-          body: JSON.stringify({
-            workspace_id: authz.workspaceId,
-            action: authz.action,
-            resource_id: authz.resourceId,
-          }),
+          headers: headers,
+          body: JSON.stringify(body),
           credentials: "omit",
           cache: "no-store",
         }
