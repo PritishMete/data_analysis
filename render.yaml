@@ -27,3 +27,7 @@ services:
         sync: false
       - key: SUPABASE_SECRET_KEY
         sync: false
+      # Required to encrypt the one-time refresh-token handoff between the
+      # Excel sign-in dialog and the authenticated task pane.
+      - key: INSIGHTFLOW_EXCEL_HANDOFF_ENCRYPTION_KEY
+        generateValue: true
