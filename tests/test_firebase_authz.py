@@ -20,6 +20,23 @@ def test_missing_resource_rejected(monkeypatch):
     with pytest.raises(service.PermissionDenied):
         service.authorization("u", "w", "data.view")
 
+def test_worksheet_creation_uses_workspace_permission_without_source_mutation(monkeypatch):
+    monkeypatch.setattr(service, "_user", lambda uid: {"suspended": False})
+    monkeypatch.setattr(service, "_workspace", lambda wid: {
+        "members": {"u": {"roles": {"analyst": True}}},
+        "roles": {"analyst": {"permissions": ["worksheet.create"]}},
+        "resources": {},
+    })
+
+    decision = service.authorization("u", "w", "worksheet.create")
+    assert decision["allowed"] is True
+    assert decision["resource_id"] is None
+
+    # Source-data mutation remains resource-scoped and cannot use this grant.
+    with pytest.raises(service.PermissionDenied):
+        service.authorization("u", "w", "excel.mutate.original")
+
+
 def test_role_only_is_not_enough(monkeypatch):
     monkeypatch.setattr(service, "_user", lambda uid: {"suspended": False})
     monkeypatch.setattr(service, "_workspace", lambda wid: {

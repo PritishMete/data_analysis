@@ -682,6 +682,47 @@ Future<Map<String, dynamic>?> requestWorkingCopy({
   return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
 }
 
+Future<bool> authorizeExcelWorksheetCreation({
+  required String backendBaseUrl,
+}) async {
+  if (insightFlowWorkspaceId.isEmpty) {
+    clearExcelMutationAuthorization();
+    return false;
+  }
+
+  try {
+    // A Quality_Report is a new output worksheet. It does not edit the
+    // selected source worksheet, so authorize it with the workspace-level
+    // worksheet.create permission rather than excel.mutate.original.
+    final headers = await authHeaders();
+    final response = await http.post(
+      Uri.parse('${backendBaseUrl.replaceAll(RegExp(r'/+$'), '')}/v1/authz/check'),
+      headers: {...headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'workspace_id': insightFlowWorkspaceId,
+        'action': 'worksheet.create',
+      }),
+    );
+    if (response.statusCode != 200) {
+      clearExcelMutationAuthorization();
+      return false;
+    }
+
+    final token = await _requireSupabaseAccessToken();
+    await setExcelMutationAuthorization(
+      idToken: token,
+      workspaceId: insightFlowWorkspaceId,
+      resourceId: '',
+      action: 'worksheet.create',
+      backendBaseUrl: backendBaseUrl,
+    );
+    return true;
+  } catch (_) {
+    clearExcelMutationAuthorization();
+    return false;
+  }
+}
+
 Future<bool> authorizeExcelOperation({
   required String backendBaseUrl,
   required String action,

@@ -273,6 +273,8 @@ jobs:
 
       - name: Test Excel source worksheet context
         run: node test/excel_source_context_test.js
+      - name: Test Excel worksheet creation authorization guard
+        run: node test/excel_authorization_guard_test.js
 
       - name: Check Excel auth Dart formatting
         run: >-
