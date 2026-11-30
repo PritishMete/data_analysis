@@ -3070,6 +3070,23 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // backend again and does NOT recompute anything — see
   // web/excel_quality_report_generator.js for the worksheet builder, and
   // AiReport (ai_report_model.dart) for the fields being reused verbatim.
+  Future<Map<String, dynamic>> _writeAuthorizedQualityReportWorksheet(
+    Map<String, dynamic> payload,
+  ) async {
+    final authorized = await authorizeExcelWorksheetCreation(
+      backendBaseUrl: _backendBaseUrl,
+    );
+    if (!authorized) {
+      throw StateError('Worksheet creation authorization denied.');
+    }
+
+    try {
+      return await writeQualityReportWorksheet(json.encode(payload));
+    } finally {
+      clearExcelMutationAuthorization();
+    }
+  }
+
   Future<void> exportQualityReportToExcel() async {
     final report = aiReport;
     if (report == null || report.dataQuality.isEmpty) {
@@ -3091,7 +3108,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         report: report,
         activate: true,
       );
-      final result = await writeQualityReportWorksheet(json.encode(payloadMap));
+      final result = await _writeAuthorizedQualityReportWorksheet(payloadMap);
       if (result["success"] == true) {
         setState(() {
           qualityReportSheetName =
@@ -6062,7 +6079,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         // were swallowed, making the feature appear to do nothing.
         activate: true,
       );
-      final result = await writeQualityReportWorksheet(json.encode(payloadMap));
+      final result = await _writeAuthorizedQualityReportWorksheet(payloadMap);
       if (result['success'] != true) {
         throw result['error'] ?? 'Quality_Report could not be created.';
       }
