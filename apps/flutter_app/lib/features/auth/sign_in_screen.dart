@@ -339,10 +339,34 @@ class _SignInScreenState extends State<SignInScreen> {
       key: const ValueKey<String>('sign-in-form'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AuthGlassFieldLabel('Email'),
+        _submitButton(
+          label: 'Continue with Google',
+          busy: _loading,
+          onTap: _signInWithGoogle,
+          icon: CupertinoIcons.globe,
+        ),
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            const Expanded(child: Divider(color: Color(0xFF303643))),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Text(
+                'or continue with email',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.58),
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            const Expanded(child: Divider(color: Color(0xFF303643))),
+          ],
+        ),
+        const SizedBox(height: 24),
+        const AuthGlassFieldLabel('Work email'),
         GlassTextField(
           controller: _emailController,
-          placeholder: 'Email',
+          placeholder: 'Work email',
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           enabled: !_loading && !_transitioning,
@@ -351,7 +375,7 @@ class _SignInScreenState extends State<SignInScreen> {
           shape: kAuthFieldShape,
           onSubmitted: (_) => FocusScope.of(context).nextFocus(),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         const AuthGlassFieldLabel('Password'),
         GlassPasswordField(
           controller: _passwordController,
@@ -364,7 +388,7 @@ class _SignInScreenState extends State<SignInScreen> {
           shape: kAuthFieldShape,
           onSubmitted: (_) => _signIn(),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         Row(
           children: [
             CupertinoCheckbox(
@@ -375,31 +399,33 @@ class _SignInScreenState extends State<SignInScreen> {
               activeColor: TechColors.borderActive,
               checkColor: CupertinoColors.black,
             ),
-            const Text(
-              'Remember this device',
-              style: TextStyle(color: TechColors.textMuted, fontSize: 16, height: 1.5),
-            ),
-          ],
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: _loading || _transitioning ? null : _resetPassword,
-            style: TextButton.styleFrom(
-              foregroundColor: TechColors.borderActive,
-              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: const Text(
-              'Forgot password?',
-              style: TextStyle(
-                color: TechColors.borderActive,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+            const Expanded(
+              child: Text(
+                'Keep me signed in',
+                style: TextStyle(
+                  color: TechColors.textMuted,
+                  fontSize: 12,
+                ),
               ),
             ),
-          ),
+            TextButton(
+              onPressed: _loading || _transitioning ? null : _resetPassword,
+              style: TextButton.styleFrom(
+                foregroundColor: TechColors.borderActive,
+                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Forgot password?',
+                style: TextStyle(
+                  color: TechColors.borderActive,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),
@@ -412,27 +438,28 @@ class _SignInScreenState extends State<SignInScreen> {
             child: const Text('Send verification email again'),
           ),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 18),
         _submitButton(
-          label: 'Sign In',
+          label: 'Sign in',
           busy: _loading,
           onTap: _signIn,
           icon: CupertinoIcons.arrow_right,
         ),
-        const SizedBox(height: 10),
-        const Divider(height: 1),
-        const SizedBox(height: 10),
-        _submitButton(
-          label: 'Continue with Google',
-          busy: _loading,
-          onTap: _signInWithGoogle,
-          icon: CupertinoIcons.globe,
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         _modeSwitch(
           prompt: 'New to InsightFlow? ',
-          action: 'Create account',
+          action: 'Create an account',
           createAccount: true,
+        ),
+        const SizedBox(height: 48),
+        Text(
+          'By continuing, you agree to our Terms and Privacy Policy.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.48),
+            fontSize: 11,
+            height: 1.4,
+          ),
         ),
       ],
     );
