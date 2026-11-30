@@ -342,7 +342,7 @@ class _AuthBrandPanel extends StatelessWidget {
         children: [
           const Row(
             children: [
-              Icon(CupertinoIcons.diamond, color: Colors.white, size: 22),
+              Text('◇', style: TextStyle(color: Colors.white, fontSize: 24, height: 1.0, fontWeight: FontWeight.w400)),
               SizedBox(width: 8),
               Text(
                 'InsightFlow',
