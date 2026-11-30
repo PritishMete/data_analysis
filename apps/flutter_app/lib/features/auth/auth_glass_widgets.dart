@@ -76,57 +76,93 @@ class AuthGlassScaffold extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: kAuthAccent.withValues(alpha: 0.10),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: kAuthAccent.withValues(alpha: 0.35),
+                            if (brandedLayout)
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'WELCOME BACK',
+                                    style: TextStyle(
+                                      color: Color(0xFFB8A7FF),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.35,
                                     ),
                                   ),
-                                  child: const Icon(
-                                    CupertinoIcons.lock_shield_fill,
-                                    color: kAuthAccent,
-                                    size: 19,
+                                  const SizedBox(height: 22),
+                                  Text(
+                                    title == 'Sign in'
+                                        ? 'Your next insight starts here.'
+                                        : title,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 24,
+                                      height: 1.2,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        title,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.1,
-                                        ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    title == 'Sign in'
+                                        ? 'Sign in to your InsightFlow workspace.'
+                                        : subtitle,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: 0.66),
+                                      fontSize: 13,
+                                      height: 1.5,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: kAuthAccent.withValues(alpha: 0.10),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: kAuthAccent.withValues(alpha: 0.35),
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        subtitle,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.58,
+                                    ),
+                                    child: const Icon(
+                                      CupertinoIcons.lock_shield_fill,
+                                      color: kAuthAccent,
+                                      size: 19,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          title,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.1,
                                           ),
-                                          fontSize: 16,
-                                          height: 1.5,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          subtitle,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.58),
+                                            fontSize: 16,
+                                            height: 1.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                ],
+                              ),
                             SizedBox(height: fitViewport ? 12 : 24),
                             if (fitViewport)
                               Expanded(
