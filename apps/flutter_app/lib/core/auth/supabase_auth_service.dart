@@ -327,8 +327,13 @@ class InsightFlowSupabaseAuthService {
   static Future<bool> signInWithOAuth(
     OAuthProvider provider, {
     String? redirectTo,
+    Map<String, String>? queryParams,
   }) async {
-    return client.auth.signInWithOAuth(provider, redirectTo: redirectTo);
+    return client.auth.signInWithOAuth(
+      provider,
+      redirectTo: redirectTo,
+      queryParams: queryParams,
+    );
   }
 
   /// Starts the Supabase-managed Google OAuth flow. The browser callback is
@@ -346,6 +351,7 @@ class InsightFlowSupabaseAuthService {
       final started = await signInWithOAuth(
         OAuthProvider.google,
         redirectTo: redirectTo ?? InsightFlowSupabaseConfig.authRedirectUrl,
+        queryParams: const {'prompt': 'select_account'},
       );
       if (!started) {
         InsightFlowDiagnosticTelemetry.record(
