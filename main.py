@@ -250,7 +250,10 @@ async def _record_learning_event(
             accepted,
         )
     except Exception:
-        logger.exception("[/smart_query] Failed to record a learning event")
+        logger.error(
+            "[/smart_query] learning event failed error_type=%s",
+            type(exc).__name__,
+        )
 
 
 def _queue_learning_event(
@@ -1454,11 +1457,13 @@ async def agentic_command(payload: dict, request: Request):
                     return cached_result
             finally:
                 db.close()
-        except Exception:
+        except Exception as exc:
             # Cache lookup is a pure optimization — never let a problem here
             # block the actual request; fall through to the normal path.
-            print("[/agentic_command] plan cache lookup failed:")
-            traceback.print_exc()
+            logger.error(
+                "[/agentic_command] plan cache lookup failed error_type=%s",
+                type(exc).__name__,
+            )
 
     try:
         result = await parse_agentic_command(text, available_columns, available_sheets)
@@ -1502,11 +1507,13 @@ async def agentic_command(payload: dict, request: Request):
                     )
                 finally:
                     db.close()
-            except Exception:
+            except Exception as exc:
                 # Same principle as above — logging must never break the
                 # actual response the user is waiting on.
-                print("[/agentic_command] query history logging failed:")
-                traceback.print_exc()
+                logger.error(
+                    "[/agentic_command] query history logging failed error_type=%s",
+                    type(exc).__name__,
+                )
 
         return result
     except Exception as e:
@@ -1823,7 +1830,11 @@ async def agentic_categorize(payload: dict):
                 # A multi-column categorization run must never silently skip a requested
                 # column. Retry ordinary categorization with the deterministic fallback.
                 try:
-                    print(f"[agentic_categorize] retrying {source_column} after error: {exc}")
+                    logger.error(
+                        "[/agentic_categorize] retrying column=%s error_type=%s",
+                        source_column,
+                        type(exc).__name__,
+                    )
                     if df is not None:
                         df, op_metadata = await categorize_dataframe(
                             df, source_column, source_column,
@@ -1837,7 +1848,10 @@ async def agentic_categorize(payload: dict):
                             user_text + " Use a deterministic fallback if needed.",
                             requested_categories=categories, unmatched_label=unmatched,
                         )
-                    op_metadata["retry_after_error"] = str(exc)
+                    op_metadata["retry_after_error"] = {
+                        "error_type": type(exc).__name__,
+                        "fallback": True,
+                    }
                     operations.append(op_metadata)
                     if isinstance(op_metadata.get("mapping"), dict):
                         column_mappings[source_column] = {str(k): str(v) for k, v in op_metadata["mapping"].items()}
@@ -1857,7 +1871,7 @@ async def agentic_categorize(payload: dict):
                         "new_column": source_column, "write_mode": "replace_source",
                         "mode": "fallback_normalization",
                         "categories": sorted(set((df[source_column].astype(str).tolist()) if df is not None else [])),
-                        "explanation": f"Applied final deterministic normalization after agent error: {retry_exc}",
+                        "explanation": "Applied final deterministic normalization after agent error.",
                     }
                     operations.append(op_metadata)
                     column_statuses.append({
