@@ -15,38 +15,38 @@ approves retirement.
 
 ## Gate 0: Candidate integrity
 
-- [x] Candidate branch: `codex/v12-integration`, reviewed SHA:
-      `505448b749c9123d7a246bce6480e35728903d7e`.
-- [x] PR #159 is open, draft, and unmerged; `main` remains at
-      `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5` (69 ahead, 0 behind at
-      the last recorded comparison).
-- [x] Seven required GitHub Actions workflows passed for the exact candidate
-      SHA.
-- [ ] Review the complete PR diff before merge, including authentication,
+- [x] Candidate branch: `codex/v12-integration`, latest reported and checked
+      SHA: `5629cafc9212784a93e2a4946b641a1056b252f3`.
+- [x] PR #159 is open, draft, and unmerged.
+- [x] GitHub compare confirms 79 commits ahead and 0 behind
+      `main`; main remains at
+      `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
+- [x] Seven PR-associated required GitHub Actions runs were independently
+      re-fetched for the exact SHA and all report completed/success.
+- [x] The candidate Flutter artifact workflow run
+      `46366011771` is reported successful for this SHA.
+- [ ] Review the complete PR diff before merge, especially authentication,
       authorization, upload/download, deployment workflow, and secrets/config.
 - [x] No production database migration, schema change, secret rotation, or
-      production cutover was performed in the recorded candidate work.
+      production cutover was reported in the candidate work.
 
 ## Gate 1: Cloudflare candidate preview
 
-- [x] Owner approved the candidate-only build-trigger correction.
-- [x] Trigger re-read before and after correction; candidate branch filter,
-      path filter, root directory, VPC binding, tunnel ID, and unrelated
-      settings were preserved.
-- [x] Build command now copies
-      `deploy/cloudflare/insightflow-api.js` to `insightflow-api.js` and
-      `deploy/cloudflare/wrangler.toml` to `wrangler.toml`.
-- [x] Candidate config enables `preview_urls = true`.
-- [x] Candidate build `2bd23b66-07e1-4862-98f4-43cd1d63f3dc` completed
-      successfully using `npx wrangler preview`.
-- [ ] Cloudflare Worker build configuration currently reports
-      `previews_enabled: false`; the previews list is empty. The successful
-      build log explicitly says the Preview deployment has no active URLs.
-- [ ] Owner must approve and configure Preview Builds and a safe Preview Base
-      configuration. Do not assume Preview inherits production bindings.
-- [ ] Verify the Preview environment has the intended `ORACLE_VPC` binding
-      and a non-production-safe network destination before invoking it.
-- [ ] Verify a Preview URL is active and tied to the exact candidate SHA.
+- [x] Owner-approved candidate-only build-trigger correction is in place.
+- [x] Read-only recheck confirms repository branch
+      `codex/v12-integration`, root directory `/`, path include
+      `deploy/cloudflare/**`, corrected build command, and caching disabled.
+- [x] Candidate config includes `preview_urls = true`.
+- [ ] Cloudflare account configuration still reports
+      `previews_enabled: false`; the previews list is empty.
+- [ ] A successful `npx wrangler preview` build is not proof of an active
+      Preview URL. The last recorded build explicitly reported no active URLs.
+- [ ] Owner must explicitly approve enabling Preview Builds and configuring a
+      separate, non-production Preview Base configuration.
+- [ ] Before enabling Preview, verify its build/deploy commands, environment
+      variables, VPC bindings, and network destination. Do not copy production
+      secrets or route preview traffic to customer data.
+- [ ] Verify an active Preview URL tied to the exact candidate SHA.
 - [ ] Test only health and disposable data through that Preview. Never run
       `wrangler deploy` as part of candidate validation.
 
@@ -58,8 +58,8 @@ approves retirement.
 - [ ] Verify the Cloudflare Tunnel connector is active on the intended VM.
 - [ ] Prove the Worker VPC binding reaches the intended Oracle FastAPI service.
 - [ ] Prove the configured `http://127.0.0.1:8000` destination is valid in the
-      actual tunnel/VPC execution context. Do not infer this from a healthy
-      tunnel connector alone.
+      actual tunnel/VPC execution context. A healthy tunnel connector alone is
+      insufficient.
 - [ ] Verify Uvicorn listens only on loopback and port 8000 is not publicly
       exposed.
 - [ ] Verify HTTPS reverse proxy, certificate, and owner-approved hostname.
@@ -96,14 +96,21 @@ data in the evidence.
 
 ## Gate 4: Flutter artifact and production cutover approval
 
-- [ ] Produce a candidate production-equivalent Flutter web artifact without
-      publishing or updating the Pages source branch. The existing
-      `flutter-web-pages.yml` workflow publishes Pages and must not be
-      dispatched against the candidate for artifact-only verification.
-- [ ] Verify the artifact uses base href `/`, embeds
-      `https://insightflow-api.jaiphotoshoot.workers.dev`, and contains no
-      Render API origin.
-- [ ] Owner explicitly approves merging PR #159 after reviewing final checks.
+- [x] Non-publishing Flutter Web artifact workflow added at
+      `.github/workflows/flutter-web-artifact.yml`.
+- [x] Artifact workflow run `46366011771` reported PASS for exact SHA
+      `5629cafc9212784a93e2a4946b641a1056b252f3`.
+- [x] Artifact named
+      `insightflow-flutter-web-5629cafc9212784a93e2a4946b641a1056b252f3`,
+      artifact ID `15352262790`, digest
+      `sha256:f552e19a9208b2325ffd84af245e8b23dd140c8255fa7da5360727044cd4460d`.
+- [x] Reported artifact checks cover root base href `/`, exact SHA stamping,
+      Oracle Worker origin, Render hostname exclusion, credential/private-key
+      scans, and upload.
+- [ ] Artifact uses non-production placeholder configuration. It proves build
+      structure and static routing safeguards only, not live auth or Oracle
+      connectivity.
+- [ ] Owner explicitly approves merging PR #159 after reviewing the final diff.
 - [ ] Owner explicitly approves the production Worker release and Pages
       publication plan as separate actions.
 - [ ] Confirm the production Worker is configured for the verified Oracle route.
@@ -128,21 +135,30 @@ data in the evidence.
 
 ## Current status
 
-**NOT READY FOR CUTOVER.** The candidate repository and its seven recorded
-GitHub Actions checks are healthy. The Cloudflare candidate build command
-correction is complete, but its successful build did not create an active
-Preview URL. Cloudflare currently reports Previews disabled and no Preview
-resources for this Worker. The Preview Base configuration and its bindings
-must be explicitly verified before testing the Oracle route.
+**NOT READY FOR PRODUCTION CUTOVER.**
 
-The Oracle VM identity/service/firewall/HTTPS checks, Oracle billing
-confirmation, Worker-to-Oracle routing proof, controlled authenticated
-acceptance, and non-publishing candidate Flutter artifact are still
+The candidate is at
+`5629cafc9212784a93e2a4946b641a1056b252f3`. GitHub compare confirms 79
+commits ahead and 0 behind main, and PR #159 remains open, draft, and
+unmerged. Seven PR-associated workflows independently re-fetched for this
+exact SHA report success; the separate Flutter artifact workflow run is also
+reported successful. The artifact has a recorded ID and digest and verifies
+the non-publishing build contract, but uses placeholder configuration.
+
+Cloudflare candidate build settings are corrected, but Cloudflare still
+reports Preview Builds disabled and no Preview resources. No live
+Worker-to-Oracle path has therefore been proven through a candidate Preview.
+Enabling Preview Builds and configuring a separate safe Preview Base remains
+an owner-approval gate.
+
+Oracle billing/Always Free confirmation, live VM/service/firewall/HTTPS
+verification, Worker-to-Oracle routing proof, controlled authenticated
+acceptance, complete PR review, and production release approvals remain
 outstanding. Production Pages, production Worker routing, database state,
 Oracle VM configuration, and Render have not been changed by this checklist
-update.
+refresh.
 
-A repository test, dry run, healthy tunnel connector, or local VM health check
-does not prove that the public Cloudflare-to-Oracle production path works.
-Mark a gate complete only with evidence from the exact environment and commit
-being released.
+A repository test, artifact build, healthy tunnel connector, or local VM
+health check does not prove that the public Cloudflare-to-Oracle production
+path works. Mark a gate complete only with evidence from the exact environment
+and commit being released.
