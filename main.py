@@ -957,8 +957,10 @@ async def clean_data(
         }
     
     except Exception as e:
-        print("[/clean_data] EXCEPTION:")
-        traceback.print_exc()
+        logger.error(
+            "[/clean_data] unexpected failure error_type=%s",
+            type(e).__name__,
+        )
         safe_message = "Cleaning failed. Please try again."
         return {
             "success": False,
@@ -1276,8 +1278,10 @@ async def analysis_business_context_endpoint(req: BusinessProblemsRequest):
         result = await explain_business_problems(req.profile, req.selected_ids, req.analysis_titles)
         return result
     except Exception as e:
-        print("[/analysis_business_context] EXCEPTION:")
-        traceback.print_exc()
+        logger.error(
+            "[/analysis_business_context] unexpected failure error_type=%s",
+            type(e).__name__,
+        )
         return {"error": "Analysis context preparation failed. Please try again."}
 
 
@@ -1336,8 +1340,10 @@ async def analyze_report_focused(
         )
         return result
     except Exception as e:
-        print("[/analyze-report-focused] EXCEPTION:")
-        traceback.print_exc()
+        logger.error(
+            "[/analyze-report-focused] unexpected failure error_type=%s",
+            type(e).__name__,
+        )
         return {"error": "Focused analysis failed. Please try again."}
 
 
@@ -1500,8 +1506,10 @@ async def agentic_command(payload: dict, request: Request):
         # Print full traceback to Render logs — the previous version only
         # returned the error message to the client, so the real cause never
         # showed up anywhere visible.
-        print("[/agentic_command] EXCEPTION:")
-        traceback.print_exc()
+        logger.error(
+            "[/agentic_command] unexpected failure error_type=%s",
+            type(e).__name__,
+        )
         return {
             "action": "unknown",
             "confidence": 0.0,
@@ -1958,7 +1966,10 @@ async def sentiment_analysis(
             )),
         )
     except Exception as e:
-        logger.exception("[/sentiment_analysis] Unhandled exception")
+        logger.error(
+            "[/sentiment_analysis] unhandled failure error_type=%s",
+            type(e).__name__,
+        )
         return JSONResponse(
             status_code=200,
             content=json_safe(smart_query_envelope(
