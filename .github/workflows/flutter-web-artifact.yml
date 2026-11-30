@@ -21,7 +21,6 @@ jobs:
   build-artifact:
     name: Build and audit non-publishing Flutter artifact
     runs-on: ubuntu-latest
-    environment: github-pages
     timeout-minutes: 45
 
     steps:
@@ -53,67 +52,41 @@ jobs:
         working-directory: apps/flutter_app
         run: flutter test test/backend_origin_test.dart
 
-      - name: Validate production-equivalent build configuration
+      - name: Validate candidate build configuration
         shell: bash
         env:
-          INSIGHTFLOW_FIREBASE_WEB_API_KEY: ${{ secrets.INSIGHTFLOW_FIREBASE_WEB_API_KEY }}
-          INSIGHTFLOW_FIREBASE_WEB_APP_ID: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_APP_ID }}
-          INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID }}
-          INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID: insightflow-5a23d
-          INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN }}
-          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
-          INSIGHTFLOW_SUPABASE_URL: ${{ secrets.INSIGHTFLOW_SUPABASE_URL }}
-          INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY }}
           INSIGHTFLOW_BACKEND_URL: https://insightflow-api.jaiphotoshoot.workers.dev
         run: |
           set -euo pipefail
-          required=(
-            INSIGHTFLOW_FIREBASE_WEB_API_KEY
-            INSIGHTFLOW_FIREBASE_WEB_APP_ID
-            INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID
-            INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID
-            INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN
-            INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID
-            INSIGHTFLOW_SUPABASE_URL
-            INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY
-            INSIGHTFLOW_BACKEND_URL
-          )
-          for name in "${required[@]}"; do
-            test -n "${!name:-}" || {
-              echo "::error::Missing required build configuration: ${name}"
-              exit 1
-            }
-          done
           test "${INSIGHTFLOW_BACKEND_URL}" = "https://insightflow-api.jaiphotoshoot.workers.dev"
 
       - name: Build production-equivalent Flutter web artifact
         working-directory: apps/flutter_app
         shell: bash
         env:
-          INSIGHTFLOW_FIREBASE_WEB_API_KEY: ${{ secrets.INSIGHTFLOW_FIREBASE_WEB_API_KEY }}
-          INSIGHTFLOW_FIREBASE_WEB_APP_ID: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_APP_ID }}
-          INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID }}
+          INSIGHTFLOW_FIREBASE_WEB_API_KEY: candidate-artifact-placeholder
+          INSIGHTFLOW_FIREBASE_WEB_APP_ID: 1:000000000000:web:candidateartifact
+          INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID: "000000000000"
           INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID: insightflow-5a23d
-          INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN: ${{ vars.INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN }}
-          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: ${{ vars.INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID }}
-          INSIGHTFLOW_WORKSPACE_ID: ${{ vars.INSIGHTFLOW_WORKSPACE_ID }}
-          INSIGHTFLOW_SUPABASE_URL: ${{ secrets.INSIGHTFLOW_SUPABASE_URL }}
-          INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY }}
+          INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN: insightflow-5a23d.firebaseapp.com
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: candidate-artifact.apps.googleusercontent.com
+          INSIGHTFLOW_WORKSPACE_ID: candidate-artifact-workspace
+          INSIGHTFLOW_SUPABASE_URL: https://example.invalid
+          INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: candidate-publishable-placeholder
           INSIGHTFLOW_BACKEND_URL: https://insightflow-api.jaiphotoshoot.workers.dev
         run: |
           set -euo pipefail
-          clean_env() { printf '%s' "${!1:-}" | tr -d '\r\n'; }
           flutter build web --release --no-wasm-dry-run --base-href "/" \
-            --dart-define "INSIGHTFLOW_FIREBASE_WEB_API_KEY=$(clean_env INSIGHTFLOW_FIREBASE_WEB_API_KEY)" \
-            --dart-define "INSIGHTFLOW_FIREBASE_WEB_APP_ID=$(clean_env INSIGHTFLOW_FIREBASE_WEB_APP_ID)" \
-            --dart-define "INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID=$(clean_env INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID)" \
-            --dart-define "INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID=$(clean_env INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID)" \
-            --dart-define "INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN=$(clean_env INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN)" \
-            --dart-define "INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID=$(clean_env INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID)" \
-            --dart-define "INSIGHTFLOW_WORKSPACE_ID=$(clean_env INSIGHTFLOW_WORKSPACE_ID)" \
-            --dart-define "INSIGHTFLOW_SUPABASE_URL=$(clean_env INSIGHTFLOW_SUPABASE_URL)" \
-            --dart-define "INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY=$(clean_env INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY)" \
-            --dart-define "INSIGHTFLOW_BACKEND_URL=$(clean_env INSIGHTFLOW_BACKEND_URL)"
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_API_KEY=${INSIGHTFLOW_FIREBASE_WEB_API_KEY}" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_APP_ID=${INSIGHTFLOW_FIREBASE_WEB_APP_ID}" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID=${INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID}" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID=${INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID}" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN=${INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN}" \
+            --dart-define "INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID=${INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID}" \
+            --dart-define "INSIGHTFLOW_WORKSPACE_ID=${INSIGHTFLOW_WORKSPACE_ID}" \
+            --dart-define "INSIGHTFLOW_SUPABASE_URL=${INSIGHTFLOW_SUPABASE_URL}" \
+            --dart-define "INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY=${INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY}" \
+            --dart-define "INSIGHTFLOW_BACKEND_URL=${INSIGHTFLOW_BACKEND_URL}"
 
       - name: Stamp candidate commit identity
         working-directory: apps/flutter_app
