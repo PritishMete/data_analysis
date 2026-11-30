@@ -1158,7 +1158,7 @@ def test_owner_authorization_and_managed_download(state: AcceptanceState):
         path=f"/v1/managed-datasets/{state.dataset_id}/download",
         headers=state.headers("owner"),
     )
-    expected_csv = b"name,value\nAlice,10\nBob,20\n"
+    expected_csv = b"name,value\r\nAlice,10\r\nBob,20\r\n"
     _record(
         "owner_download",
         owner_download,
