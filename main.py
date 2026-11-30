@@ -841,7 +841,8 @@ async def analyze(
     except ValueError as e:
         return {"error": str(e)}
     except Exception as e:
-        return {"error": str(e)}
+        logger.error("[/analyze] unexpected failure error_type=%s", type(e).__name__)
+        return {"error": "Analysis failed. Please try again."}
 
 
 # ---------------------------------------------------------
@@ -866,7 +867,8 @@ async def analyze_report(
     except ValueError as e:
         return {"error": str(e)}
     except Exception as e:
-        return {"error": str(e)}
+        logger.error("[/analyze-report] unexpected failure error_type=%s", type(e).__name__)
+        return {"error": "Report generation failed. Please try again."}
 
 
 # ---------------------------------------------------------
@@ -1258,9 +1260,11 @@ async def suggest_analysis_types_endpoint(file: UploadFile = File(...)):
     except ValueError as e:
         return {"error": str(e)}
     except Exception as e:
-        print("[/suggest_analysis_types] EXCEPTION:")
-        traceback.print_exc()
-        return {"error": str(e)}
+        logger.error(
+            "[/suggest_analysis_types] unexpected failure error_type=%s",
+            type(e).__name__,
+        )
+        return {"error": "Unable to suggest analysis types. Please try again."}
 
 
 # ---------------------------------------------------------
@@ -1367,7 +1371,10 @@ async def location_enrich(payload: LocationEnrichmentRequest):
     try:
         return await enrich_rows(payload.rows, payload.columns, payload.preview_only)
     except Exception as exc:
-        logger.exception("Location enrichment failed")
+        logger.error(
+            "[/location/enrich] unexpected failure error_type=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(status_code=500, detail="Location enrichment failed.")
 
 
@@ -1625,8 +1632,11 @@ async def agentic_sheet_name(payload: dict):
             name = re.sub(r"\s+", "_", name).strip("_")[:31]
             if name:
                 return {"success": True, "sheet_name": name, "operation": operation}
-    except Exception:
-        logger.exception("[/agentic_sheet_name] naming agent failed")
+    except Exception as exc:
+        logger.error(
+            "[/agentic_sheet_name] naming agent failed error_type=%s",
+            type(exc).__name__,
+        )
 
     return {"success": True, "sheet_name": _fallback_query_sheet_name(query, operation), "operation": operation, "fallback": True}
 
@@ -1900,9 +1910,12 @@ async def agentic_categorize(payload: dict):
             },
         })
     except Exception as exc:
-        logger.exception("Agentic categorization failed")
+        logger.error(
+            "[/agentic_categorize] unexpected failure error_type=%s",
+            type(exc).__name__,
+        )
         return {"success": False, "route": "operation", "operation": {
-            "action": "categorize", "message": f"Categorization failed: {exc}"
+            "action": "categorize", "message": "Categorization failed. Please try again."
         }}
 
 
@@ -2078,11 +2091,14 @@ async def smart_query(
         return JSONResponse(status_code=200, content=safe_result)
 
     except Exception as e:
-        logger.exception("[/smart_query] Unhandled exception")
+        logger.error(
+            "[/smart_query] Unhandled exception error_type=%s",
+            type(e).__name__,
+        )
         try:
             fallback = json_safe(smart_query_error_response(
                 "Transformation failed.", error_type="TRANSFORMATION_ENGINE_EXCEPTION",
-                extra_operation_fields={"exception": str(e)},
+                extra_operation_fields={},
             ))
             json.dumps(fallback, allow_nan=False)  # final safety check before we trust this is returnable
             _queue_learning_event(text=text, df=df if "df" in locals() else pd.DataFrame(), sheets=sheets if "sheets" in locals() else [], result=fallback)
@@ -2135,9 +2151,11 @@ async def scan_excel_context(
     except ExcelContextError as exc:
         return {"success": False, "error": str(exc)}
     except Exception as exc:
-        print("[/v2/excel/scan] EXCEPTION:")
-        traceback.print_exc()
-        return {"success": False, "error": f"Excel scan failed: {exc}"}
+        logger.error(
+            "[/v2/excel/scan] unexpected failure error_type=%s",
+            type(exc).__name__,
+        )
+        return {"success": False, "error": "Excel scan failed. Please try again."}
 
 
 @app.post("/v2/excel/context")
@@ -2159,9 +2177,11 @@ async def excel_context(
     except ExcelContextError as exc:
         return {"success": False, "error": str(exc)}
     except Exception as exc:
-        print("[/v2/excel/context] EXCEPTION:")
-        traceback.print_exc()
-        return {"success": False, "error": f"Excel context failed: {exc}"}
+        logger.error(
+            "[/v2/excel/context] unexpected failure error_type=%s",
+            type(exc).__name__,
+        )
+        return {"success": False, "error": "Excel context failed. Please try again."}
 
 
 async def _detail_analysis_response(files: list[UploadFile] | None, source_platform: str | None = None):
@@ -2217,9 +2237,11 @@ async def _detail_analysis_response(files: list[UploadFile] | None, source_platf
     except (ValueError, ImportError) as exc:
         return {"success": False, "error": str(exc)}
     except Exception as exc:
-        print("[/v2/detail-analysis] EXCEPTION:")
-        traceback.print_exc()
-        return {"success": False, "error": f"Detail analysis failed: {exc}"}
+        logger.error(
+            "[/v2/detail-analysis] unexpected failure error_type=%s",
+            type(exc).__name__,
+        )
+        return {"success": False, "error": "Detail analysis failed. Please try again."}
 
 
 @app.post("/v2/detail-analysis")
@@ -2261,7 +2283,7 @@ async def detail_analysis_path(path: str = Form(...)):
         result["analyst_answer"] = compose_analyst_answer(result)
         return {"success": True, **result}
     except Exception as exc:
-        return {"success": False, "error": str(exc)}
+        return {"success": False, "error": "Local path analysis failed. Please try again."}
 
 
 def _safe_planner_query(value: object) -> str:
@@ -2334,7 +2356,7 @@ async def chat_plan(payload: dict):
     except ValueError as exc:
         return JSONResponse(status_code=400, content={"success": False, "error": str(exc)})
     except Exception as exc:
-        return {"success": False, "error": str(exc)}
+        return {"success": False, "error": "Chat planning failed. Please try again."}
 
 
 @app.post("/powerbi/detail-analysis")
@@ -2361,7 +2383,7 @@ async def powerbi_customer_clean(
         result = clean_customer_dimension(tables)
         return {"success": True, **result}
     except Exception as exc:
-        return {"success": False, "error": f"Customer cleaning failed: {exc}"}
+        return {"success": False, "error": "Customer cleaning failed. Please try again."}
 
 
 @app.post("/powerbi/product-clean")
@@ -2376,7 +2398,7 @@ async def powerbi_product_clean(files: list[UploadFile] | None = File(default=No
             tables.update(load_dataset_tables(raw, upload.filename or "dataset.csv"))
         return {"success": True, **clean_product_dimension(tables)}
     except Exception as exc:
-        return {"success": False, "error": f"Product cleaning failed: {exc}"}
+        return {"success": False, "error": "Product cleaning failed. Please try again."}
 
 
 @app.post("/powerbi/order-clean")
@@ -2399,7 +2421,7 @@ async def powerbi_order_clean(files: list[UploadFile] | None = File(default=None
         result["raw_source_unchanged"] = result["raw_source_hashes"] == result["raw_source_hashes_after"]
         return {"success": True, **result}
     except Exception as exc:
-        return {"success": False, "error": f"Order cleaning failed: {exc}"}
+        return {"success": False, "error": "Order cleaning failed. Please try again."}
 
 
 @app.post("/powerbi/date-dimension")
@@ -2427,7 +2449,7 @@ async def powerbi_date_dimension(files: list[UploadFile] | None = File(default=N
         result["fact_cleaning_summary"] = fact_result.get("summary", {})
         return {"success": True, **result}
     except Exception as exc:
-        return {"success": False, "error": f"Date dimension creation failed: {exc}"}
+        return {"success": False, "error": "Date dimension creation failed. Please try again."}
 
 
 @app.post("/powerbi/business-analysis")
@@ -2686,7 +2708,7 @@ async def powerbi_business_analysis(
         result["workflow_state"] = ["dim_customer", "dim_product", "dim_date", "dim_region", "fact_orders"]
         return result
     except Exception as exc:
-        return {"success": False, "error": f"Business analysis failed: {exc}"}
+        return {"success": False, "error": "Business analysis failed. Please try again."}
 
 
 @app.get("/powerbi/reports/{filename}")
@@ -2729,7 +2751,7 @@ async def powerbi_dashboard(
         result["source_data_unchanged"] = source_hashes == result.get("source_hashes_after")
         return result
     except Exception as exc:
-        return {"success": False, "error": f"Dashboard creation failed: {exc}"}
+        return {"success": False, "error": "Dashboard creation failed. Please try again."}
 
 
 # ---------------------------------------------------------
