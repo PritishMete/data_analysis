@@ -139,3 +139,56 @@ def test_sentiment_analysis_sanitizes_unexpected_errors(monkeypatch, caplog):
     ]
     assert _MARKER not in response.body.decode()
     assert _MARKER not in caplog.text
+
+
+def test_analyze_sanitizes_unexpected_errors(monkeypatch, caplog):
+    caplog.set_level("ERROR")
+    monkeypatch.setattr(main, "_load_context_aware_dataframe", _raise_marker)
+
+    result = asyncio.run(main.analyze(_upload(), None, None, None))
+
+    assert result == {"error": "Analysis failed. Please try again."}
+    assert _MARKER not in json.dumps(result)
+    assert _MARKER not in caplog.text
+
+
+def test_suggest_analysis_types_sanitizes_unexpected_errors(monkeypatch, caplog):
+    caplog.set_level("ERROR")
+    monkeypatch.setattr(main, "suggest_analysis_types", _raise_marker_async)
+
+    result = asyncio.run(main.suggest_analysis_types_endpoint(_upload()))
+
+    assert result == {"error": "Unable to suggest analysis types. Please try again."}
+    assert _MARKER not in json.dumps(result)
+    assert _MARKER not in caplog.text
+
+
+def test_excel_context_sanitizes_unexpected_errors(monkeypatch, caplog):
+    caplog.set_level("ERROR")
+    monkeypatch.setattr(main, "scan_workbook", _raise_marker)
+
+    result = asyncio.run(main.excel_context(_upload(), None, None))
+
+    assert result == {"success": False, "error": "Excel context failed. Please try again."}
+    assert _MARKER not in json.dumps(result)
+    assert _MARKER not in caplog.text
+
+
+def test_chat_plan_sanitizes_unexpected_errors(monkeypatch, caplog):
+    caplog.set_level("ERROR")
+    monkeypatch.setattr(main, "deterministic_chat_plan", _raise_marker)
+
+    result = asyncio.run(
+        main.chat_plan(
+            {
+                "query": "show the dataset",
+                "dataset_roles": ["dataset"],
+                "capabilities": [],
+                "conversation_context": {},
+            }
+        )
+    )
+
+    assert result == {"success": False, "error": "Chat planning failed. Please try again."}
+    assert _MARKER not in json.dumps(result)
+    assert _MARKER not in caplog.text
