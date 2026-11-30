@@ -1,8 +1,8 @@
 const fs=require('fs');const vm=require('vm');const assert=require('assert');
 const source=fs.readFileSync(require('path').join(__dirname,'..','web','excel_helper.js'),'utf8');
 const state={active:'Quality_Report',settings:{},sourceMatrix:[['Product','marked_price'],['A',100]]};
-const sourceSheet={name:'Restaurants',id:'sheet-source-1',isNullObject:false};
-const reportSheet={name:'Quality_Report',id:'sheet-report-1',isNullObject:false};
+const sourceSheet={name:'Restaurants',id:'sheet-source-1',isNullObject:false,load(){}};
+const reportSheet={name:'Quality_Report',id:'sheet-report-1',isNullObject:false,load(){}};
 const settings={
   getItemOrNullObject(key){return {key,value:state.settings[key],isNullObject:state.settings[key]===undefined,load(){}};},
   add(key,value){state.settings[key]=value;}
@@ -16,10 +16,11 @@ const workbook={
     getItem(name){return name==='Restaurants'?sourceSheet:reportSheet;}
   }
 };
-const context={console,window:{waitForOfficeReady:async()=>{},insightflowRequireMutationAuthorization:async()=>true},Excel:{run:async fn=>fn({workbook,sync:async()=>{}})}};
+const context={console,window:{waitForOfficeReady:async()=>{},insightflowRequireMutationAuthorization:async()=>false},Excel:{run:async fn=>fn({workbook,sync:async()=>{}})}};
 vm.createContext(context);vm.runInContext(source,context);
+context.window._onOfficeReady();
 
-(async()=>{
+async function main(){
   state.settings['InsightFlow.SourceWorksheet']=JSON.stringify({id:'sheet-source-1',name:'Restaurants'});
   const restored=await context.window.getInsightFlowSourceWorksheetName();
   assert.strictEqual(restored,'Restaurants');
@@ -30,7 +31,7 @@ vm.createContext(context);vm.runInContext(source,context);
   const storedRange=JSON.parse(state.settings['InsightFlow.SourceWorksheet']);
   assert.strictEqual(storedRange.rangeAddress,'Restaurants!A1:B2');
   state.active='Quality_Report';
-  assert.strictEqual(await context.window.getInsightFlowSourceWorksheetName(),null);
+  assert.strictEqual(await context.window.getInsightFlowSourceWorksheetName(),'Restaurants');
 
   state.active='Restaurants';
   assert.strictEqual(await context.window.establishInsightFlowSourceFromActiveWorksheet(),'Restaurants');
@@ -45,5 +46,11 @@ vm.createContext(context);vm.runInContext(source,context);
   assert.strictEqual(await context.window.getInsightFlowSourceWorksheetName(),'Products');
 
   assert.strictEqual(await context.window.setInsightFlowSourceWorksheetName('Quality_Report'),false);
+  const mutation = await context.window.jsExecuteLocalFilterQuery(JSON.stringify({
+    useActiveSelection: true,
+    steps: [{column: 'Product', operator: 'equals', value: 'A'}],
+  }));
+  assert.match(mutation.error, /mutation authorization denied/i);
   console.log('excel_source_context_test: PASS');
-})().catch(e=>{console.error(e);process.exit(1)});
+}
+main().catch(e=>{console.error(e);process.exit(1)});
