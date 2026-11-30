@@ -16,15 +16,16 @@ approves retirement.
 ## Gate 0: Candidate integrity
 
 - [x] Candidate branch: `codex/v12-integration`, latest reported and checked
-      SHA: `5629cafc9212784a93e2a4946b641a1056b252f3`.
+      SHA: `80021a59f89f8fbb0d43bb02f0ee515475879342`.
 - [x] PR #159 is open, draft, and unmerged.
-- [x] GitHub compare confirms 79 commits ahead and 0 behind
+- [x] GitHub compare confirms 82 commits ahead and 0 behind
       `main`; main remains at
       `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
 - [x] Seven PR-associated required GitHub Actions runs were independently
       re-fetched for the exact SHA and all report completed/success.
-- [x] The candidate Flutter artifact workflow run
-      `46366011771` is reported successful for this SHA.
+- [x] The candidate Flutter artifact workflow run `46366011771` passed for
+      earlier SHA `5629cafc9212784a93e2a4946b641a1056b252f3`; it is not an
+      artifact result for the current final SHA.
 - [ ] Review the complete PR diff before merge, especially authentication,
       authorization, upload/download, deployment workflow, and secrets/config.
 - [x] No production database migration, schema change, secret rotation, or
@@ -98,8 +99,10 @@ data in the evidence.
 
 - [x] Non-publishing Flutter Web artifact workflow added at
       `.github/workflows/flutter-web-artifact.yml`.
-- [x] Artifact workflow run `46366011771` reported PASS for exact SHA
-      `5629cafc9212784a93e2a4946b641a1056b252f3`.
+- [x] Artifact workflow run `46366011771` reported PASS for earlier SHA
+      `5629cafc9212784a93e2a4946b641a1056b252f3`; the workflow was not
+      triggered for final SHA `80021a59f89f8fbb0d43bb02f0ee515475879342`
+      because the final changes were outside its path filters.
 - [x] Artifact named
       `insightflow-flutter-web-5629cafc9212784a93e2a4946b641a1056b252f3`,
       artifact ID `15352262790`, digest
@@ -138,7 +141,7 @@ data in the evidence.
 **NOT READY FOR PRODUCTION CUTOVER.**
 
 The candidate is at
-`5629cafc9212784a93e2a4946b641a1056b252f3`. GitHub compare confirms 79
+`80021a59f89f8fbb0d43bb02f0ee515475879342`. GitHub compare confirms 79
 commits ahead and 0 behind main, and PR #159 remains open, draft, and
 unmerged. Seven PR-associated workflows independently re-fetched for this
 exact SHA report success; the separate Flutter artifact workflow run is also
