@@ -7,17 +7,21 @@ Candidate under review: `codex/v12-integration`
 
 ## Final evidence classification
 
-For candidate `7a238af678d3ac14865e6bf40d357cc1e501f58e`:
+For candidate `9627805cda3b46c5790d08fdaf72918dd02a7c30`:
 
 | Evidence class | Status | Boundary |
 |---|---|---|
 | Exact-SHA automated CI | PASS | Seven PR workflows completed successfully for this SHA. |
 | Repository inspection | PASS | Backend, Flutter, Worker, workflow, storage, and runbook contracts reviewed. |
-| Exact-SHA Flutter artifact | BLOCKED | The available GitHub interface has no workflow-dispatch capability; no artifact is claimed for this SHA. |
+| Exact-SHA Flutter artifact | OWNER ACTION REQUIRED | The workflow defines `workflow_dispatch`, but the connected GitHub interface used for this review cannot dispatch it. Start it manually from Actions on `codex/v12-integration`, then verify the run's `head_sha` equals `9627805cda3b46c5790d08fdaf72918dd02a7c30` and inspect the uploaded artifact. No artifact is claimed until that succeeds. |
 | Oracle VM verification | OWNER/LIVE | Requires read-only checks on the intended VM. |
 | Cloudflare VPC verification | OWNER/LIVE | Requires a provider-issued Preview or approved verification URL. |
 | Authenticated end-to-end acceptance | OWNER/LIVE | Requires disposable identities and data in an approved verification window. |
 | Production cutover | APPROVAL REQUIRED | No merge, deployment, traffic switch, or Render retirement is authorized here. |
+
+## Exact-SHA Flutter artifact trigger
+
+The non-publishing workflow `.github/workflows/flutter-web-artifact.yml` supports both a push trigger and `workflow_dispatch`. Because this connected GitHub interface cannot dispatch workflows, an owner must open **Actions → Build Flutter web artifact for candidate verification → Run workflow**, select `codex/v12-integration`, and start the run. Confirm the run's commit SHA is exactly `9627805cda3b46c5790d08fdaf72918dd02a7c30`; a run on any other SHA is not evidence for this candidate. Inspect the uploaded artifact for the SHA stamp, root base href, Oracle Worker origin, absence of Render hostname, and absence of credential/private-key markers. Placeholder Supabase/Firebase configuration proves build structure only, not real authentication or live Oracle connectivity.
 
 ## Owner-run read-only verification
 
