@@ -118,8 +118,8 @@ class AuthGlassScaffold extends StatelessWidget {
                                           color: Colors.white.withValues(
                                             alpha: 0.58,
                                           ),
-                                          fontSize: 11,
-                                          height: 1.35,
+                                          fontSize: 16,
+                                          height: 1.5,
                                         ),
                                       ),
                                     ],
@@ -393,8 +393,8 @@ class _AuthBrandPanel extends StatelessWidget {
             'A secure, role-based analytics workspace built for teams that make decisions with data.',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.72),
-              fontSize: 15,
-              height: 1.7,
+              fontSize: 16,
+              height: 1.5,
             ),
           ),
           const SizedBox(height: 32),
@@ -476,9 +476,9 @@ class _AuthFeatureRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+              Text(title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
-              Text(subtitle, style: TextStyle(color: Colors.white.withValues(alpha: 0.58), fontSize: 11, height: 1.4)),
+              Text(subtitle, style: TextStyle(color: Colors.white.withValues(alpha: 0.58), fontSize: 16, height: 1.5)),
             ],
           ),
         ),
@@ -514,7 +514,7 @@ class AuthGlassFieldLabel extends StatelessWidget {
         text.toUpperCase(),
         style: TextStyle(
           color: CupertinoColors.secondaryLabel.resolveFrom(context),
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.5,
         ),
@@ -566,8 +566,8 @@ class AuthGlassMessage extends StatelessWidget {
               text,
               style: TextStyle(
                 color: color,
-                fontSize: 11,
-                height: 1.35,
+                fontSize: 16,
+                height: 1.5,
               ),
             ),
           ),
