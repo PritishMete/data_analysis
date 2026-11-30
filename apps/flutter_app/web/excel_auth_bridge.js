@@ -437,7 +437,17 @@
           });
         });
       });
-    }).catch(function () { throw new Error("excel_handoff_unavailable"); });
+    }).catch(function (error) {
+      var httpStatus = error && error.httpStatus ? Number(error.httpStatus) : null;
+      diagnostic("handoff_start", {
+        result: "failed",
+        error_code: httpStatus === 503 ? "handoff_not_configured" : "handoff_start_failed",
+        http_status: httpStatus
+      });
+      throw new Error(
+        httpStatus === 503 ? "excel_handoff_not_configured" : "excel_handoff_unavailable"
+      );
+    });
   }
 
   function completeDialog(accessToken, refreshToken, backendOrigin) {
