@@ -279,6 +279,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     if (workspace.id != resource.workspaceId) {
       throw StateError('The selected dataset belongs to a different workspace.');
     }
+    if (resource.revisionId == null || resource.contentDescription == null) {
+      throw StateError('The selected dataset metadata is incomplete.');
+    }
+    final revisionId = resource.revisionId!;
+    final contentDescription = resource.contentDescription!;
     final key = _resourceKey(resource);
     final expiry = _contentConsentResourceKey == key &&
             _contentConsentExpiresAt != null &&
@@ -293,8 +298,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       canonicalResourceId: resource.id,
       principalId: session.user.id,
       workspaceId: resource.workspaceId,
-      revisionId: resource.revisionId,
-      contentDescription: resource.contentDescription,
+      revisionId: revisionId,
+      contentDescription: contentDescription,
       expiresAt: expiry,
       dataDescription: 'Managed dataset CSV content',
       operationDescription: 'View or download this authorized dataset',

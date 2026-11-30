@@ -292,24 +292,27 @@ class _SignInScreenState extends State<SignInScreen> {
       height: 46,
       shape: const LiquidRoundedSuperellipse(borderRadius: 14),
       label: busy ? 'Please wait' : label,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (busy)
-            const CupertinoActivityIndicator()
-          else
-            Icon(icon, size: 17, color: TechColors.borderActive),
-          const SizedBox(width: 9),
-          Text(
-            busy ? 'Please wait…' : label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (busy)
+              const CupertinoActivityIndicator()
+            else
+              Icon(icon, size: 17, color: TechColors.borderActive),
+            const SizedBox(width: 9),
+            Text(
+              busy ? 'Please wait…' : label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
