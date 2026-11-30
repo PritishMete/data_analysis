@@ -682,6 +682,170 @@ Future<Map<String, dynamic>?> requestWorkingCopy({
   return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
 }
 
+Future<bool> authorizeExcelWorksheetCreation({
+  required String backendBaseUrl,
+}) async {
+  if (insightFlowWorkspaceId.isEmpty) {
+    clearExcelMutationAuthorization();
+    return false;
+  }
+
+  try {
+    // A Quality_Report is a new output worksheet. It does not edit the
+    // selected source worksheet, so authorize it with the workspace-level
+    // worksheet.create permission rather than excel.mutate.original.
+    final headers = await authHeaders();
+    final response = await http.post(
+      Uri.parse('${backendBaseUrl.replaceAll(RegExp(r'/+  required String backendBaseUrl,
+  required String action,
+  required String resourceId,
+}) async {
+  if (insightFlowWorkspaceId.isEmpty) return false;
+  final safeResourceId = _safeResourceId(resourceId);
+
+  if (action == 'data.view' ||
+      action == 'history.view' ||
+      action == 'organization.view') {
+    return _checkAuthorization(
+      backendBaseUrl: backendBaseUrl,
+      action: action,
+      resourceId: safeResourceId,
+    );
+  }
+
+  final datasetId = safeResourceId.startsWith('wc_')
+      ? safeResourceId
+      : await _resolveDatasetId(resourceId);
+  if (datasetId == null) return false;
+
+  if (datasetId.startsWith('wc_')) {
+    final allowed = await _checkAuthorization(
+      backendBaseUrl: backendBaseUrl,
+      action: 'excel.mutate.working_copy',
+      resourceId: datasetId,
+    );
+    if (!allowed) return false;
+    final token = await _requireSupabaseAccessToken();
+    await setExcelMutationAuthorization(
+      idToken: token,
+      workspaceId: insightFlowWorkspaceId,
+      resourceId: datasetId,
+      action: 'excel.mutate.working_copy',
+      backendBaseUrl: backendBaseUrl,
+    );
+    return true;
+  }
+
+  final originalAllowed = await _checkAuthorization(
+    backendBaseUrl: backendBaseUrl,
+    action: 'excel.mutate.original',
+    resourceId: datasetId,
+  );
+  if (originalAllowed) {
+    final token = await _requireSupabaseAccessToken();
+    await setExcelMutationAuthorization(
+      idToken: token,
+      workspaceId: insightFlowWorkspaceId,
+      resourceId: datasetId,
+      action: 'excel.mutate.original',
+      backendBaseUrl: backendBaseUrl,
+    );
+    return true;
+  }
+
+  final copy = await requestWorkingCopy(
+    backendBaseUrl: backendBaseUrl,
+    datasetId: datasetId,
+  );
+  final workingCopyId = copy?['working_copy_id']?.toString();
+  if (workingCopyId == null || workingCopyId.isEmpty) return false;
+
+  final token = await _requireSupabaseAccessToken();
+  await setExcelMutationAuthorization(
+    idToken: token,
+    workspaceId: insightFlowWorkspaceId,
+    resourceId: workingCopyId,
+    action: 'excel.mutate.working_copy',
+    backendBaseUrl: backendBaseUrl,
+  );
+
+  final sourceSheet = resourceId;
+  final copied = await createWorkbookWorkingCopy(
+    sourceSheetName: sourceSheet,
+    workingCopyId: workingCopyId,
+  );
+  final copiedSheet = copied?['sheetName']?.toString();
+  if (copiedSheet == null || copiedSheet.isEmpty) return false;
+
+  // createWorkbookWorkingCopy persists the copied worksheet as the analytical source.
+  final workingAllowed = await _checkAuthorization(
+    backendBaseUrl: backendBaseUrl,
+    action: 'excel.mutate.working_copy',
+    resourceId: workingCopyId,
+  );
+  if (!workingAllowed) return false;
+
+  return true;
+}
+
+Future<bool> authorizeWorkingCopyExcelMutation({
+  required String backendBaseUrl,
+  required String workingCopyId,
+}) async {
+  if (insightFlowWorkspaceId.isEmpty || workingCopyId.trim().isEmpty) {
+    return false;
+  }
+  final safeResourceId = _safeResourceId(workingCopyId);
+  final headers = await authHeaders(resourceId: safeResourceId);
+  final response = await http.post(
+    Uri.parse('$backendBaseUrl/v1/authz/check'),
+    headers: {...headers, 'Content-Type': 'application/json'},
+    body: jsonEncode({
+      'workspace_id': insightFlowWorkspaceId,
+      'action': 'excel.mutate.working_copy',
+      'resource_id': safeResourceId,
+    }),
+  );
+  if (response.statusCode != 200) {
+    return false;
+  }
+  final token = await _requireSupabaseAccessToken();
+  await setExcelMutationAuthorization(
+    idToken: token,
+    workspaceId: insightFlowWorkspaceId,
+    resourceId: safeResourceId,
+    action: 'excel.mutate.working_copy',
+    backendBaseUrl: backendBaseUrl,
+  );
+  return true;
+}
+), '')}/v1/authz/check'),
+      headers: {...headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'workspace_id': insightFlowWorkspaceId,
+        'action': 'worksheet.create',
+      }),
+    );
+    if (response.statusCode != 200) {
+      clearExcelMutationAuthorization();
+      return false;
+    }
+
+    final token = await _requireSupabaseAccessToken();
+    await setExcelMutationAuthorization(
+      idToken: token,
+      workspaceId: insightFlowWorkspaceId,
+      resourceId: '',
+      action: 'worksheet.create',
+      backendBaseUrl: backendBaseUrl,
+    );
+    return true;
+  } catch (_) {
+    clearExcelMutationAuthorization();
+    return false;
+  }
+}
+
 Future<bool> authorizeExcelOperation({
   required String backendBaseUrl,
   required String action,
