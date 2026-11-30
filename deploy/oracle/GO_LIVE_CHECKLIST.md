@@ -155,39 +155,39 @@ data in the evidence.
 
 **READY FOR OWNER LIVE VERIFICATION. NOT APPROVED FOR PRODUCTION CUTOVER.**
 
-The live PR #159 head SHA is authoritative. The last seven-workflow
-verification passed for exact tested SHA
-`49d4f00fcd82526553bc90689363844c4127bf3f`. Later commits changed only
-`deploy/oracle/GO_LIVE_CHECKLIST.md` and `deploy/oracle/README.md`.
-GitHub compare confirms the candidate remains ahead of `main` with 0 behind;
-`main` remains `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`. PR #159 remains
-open, draft, and unmerged. The reviewed application-code baseline is
-`dec78703ca3fe03eafd65a083d867cd32c78f6b5`.
+Current candidate: `ecb9e33e739acc6e41d9b59c25c537535be6859d` on
+`codex/v12-integration`. PR #159 is open, draft, and unmerged. The candidate
+is 107 commits ahead of `main` and 0 behind; `main` is
+`6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
 
-The Flutter artifact workflow passed at earlier SHA
-`5629cafc9212784a93e2a4946b641a1056b252f3`, not at the current branch
-head. It uses placeholder configuration and proves the non-publishing build
-contract, not live authentication or Oracle connectivity.
+Seven PR-associated CI workflows passed for the current candidate SHA:
+Backend CI `46382589531`, PostgreSQL dataset security integration
+`46382589599`, Excel Auth PostgreSQL Integration `46382589586`,
+Security scanning `46382589563`, Admin Portal CI `46382589637`,
+Management Cell Validation `46382589549`, and Management Cell Responsive UI
+CI `46382590763`.
 
-The Worker has an `ORACLE_VPC` binding for the expected tunnel, but source
-configuration does not prove that the configured loopback destination is
-routable from the VPC execution context. Cloudflare Preview Builds remain
-disabled and no active candidate Preview URL has been verified. Enabling
-Preview Builds and configuring a separate safe Preview Base remains an
-owner-approval gate.
+**Current exact-SHA Flutter artifact: NOT VERIFIED.** The historical artifact
+run `46366011771` belongs to SHA
+`5629cafc9212784a93e2a4946b641a1056b252f3` and is not evidence for the
+current candidate. The current candidate artifact workflow has not yet been
+dispatched or inspected.
 
-Owner live verification remains outstanding: confirm Oracle billing and
-Always Free eligibility; identify the intended VM and OS; verify the tunnel
-connector, Worker-to-Oracle route, loopback-only service, HTTPS reverse proxy,
-authenticated authorization, CORS, disposable upload/download/streaming, and
-proof that normal candidate requests do not fall back to Render. The Oracle
-README now requires OS identification before deployment and intentionally
-defers distro-specific installation steps until the target OS is confirmed.
+**Oracle/VPC live acceptance: OUTSTANDING.** A healthy tunnel connector and
+Worker VPC binding do not prove that a request reaches the intended FastAPI
+service. Correlated Worker, VPC/tunnel, reverse-proxy, and FastAPI evidence is
+still required, followed by disposable authenticated, authorization, CORS,
+upload/download, streaming, and no-Render-fallback tests.
 
-No production Pages publication, Worker deployment, production routing
-change, database change, Oracle VM change, Render change, Supabase change,
-secret/environment-variable change, billing change, or `main` branch change
-was made by this checklist refresh. A passing CI run, artifact build, healthy
-tunnel connector, or local VM health check does not prove that the public
-Cloudflare-to-Oracle production path works. Mark a gate complete only with
-evidence from the exact environment and commit being released.
+**Production cutover: NOT APPROVED.** Owner verification of VM identity/OS,
+service and reverse-proxy configuration, rollback, and Oracle billing/Always
+Free eligibility remains outstanding. The owner must separately approve
+production merge/deployment and traffic cutover.
+
+Historical SHA and artifact records above remain historical evidence only;
+they must not be interpreted as current-candidate verification. No production
+Pages publication, Worker deployment, production routing change, database
+change, Oracle VM change, Render change, Supabase change, secret/environment
+variable change, billing change, or `main` branch change is authorized by
+this checklist. Mark a gate complete only with evidence from the exact
+environment and commit being released.
