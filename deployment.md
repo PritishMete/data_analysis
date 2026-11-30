@@ -63,4 +63,4 @@ Verify `/health`, service status, deployment logs, and expected build identity. 
 
 ## Verification boundary
 
-Repository configuration proves intended commands, not that a deployment is live. Live status must be verified from Render/GitHub provider results for the specific commit.
+Repository configuration proves intended commands, not that a deployment is live. Live status must be verified from the Cloudflare Pages/Worker and Oracle provider results for the specific commit; Render evidence is rollback-only.
