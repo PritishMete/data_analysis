@@ -5,9 +5,34 @@ repository test is not evidence that the Cloudflare Worker reaches the Oracle VM
 
 Candidate under review: `codex/v12-integration`
 
+## Current candidate status (2026-11-30)
+
+Current candidate: `codex/v12-integration`, SHA
+`ecb9e33e739acc6e41d9b59c25c537535be6859d`. PR #159 is open, draft, and
+unmerged. It is 107 commits ahead of `main` and 0 behind; current `main`
+is `6cc83a251c4ac4d008fcd6b21f2fbfb1a11640c5`.
+
+Seven PR-associated CI workflows passed for this exact candidate SHA:
+Backend CI (`46382589531`), PostgreSQL dataset security integration
+(`46382589599`), Excel Auth PostgreSQL Integration (`46382589586`),
+Security scanning (`46382589563`), Admin Portal CI (`46382589637`),
+Management Cell Validation (`46382589549`), and Management Cell Responsive
+UI CI (`46382590763`).
+
+| Current-candidate evidence | Status | Boundary |
+|---|---|---|
+| Seven exact-SHA CI workflows | PASS | PR-associated runs reported successful for `ecb9e33...`. |
+| Current exact-SHA Flutter artifact | NOT VERIFIED | Historical artifact runs belong to earlier SHAs; current artifact has not been dispatched/downloaded/inspected. |
+| Worker-to-FastAPI route | OWNER/LIVE REQUIRED | Healthy tunnel and VPC binding do not prove the configured destination reaches FastAPI. |
+| Authenticated end-to-end acceptance | OWNER/LIVE REQUIRED | Disposable identity/data tests and correlated provider/Oracle logs remain outstanding. |
+| Production cutover | NOT APPROVED | Requires completed live acceptance and separate explicit owner approval. |
+
+Historical records below are retained as historical evidence. They do not
+satisfy current-candidate artifact or live-acceptance gates.
+
 ## Final evidence classification
 
-For candidate `7a238af678d3ac14865e6bf40d357cc1e501f58e`:
+Historical evidence snapshot for candidate `7a238af678d3ac14865e6bf40d357cc1e501f58e` (not the current release candidate):
 
 | Evidence class | Status | Boundary |
 |---|---|---|
