@@ -959,10 +959,11 @@ async def clean_data(
     except Exception as e:
         print("[/clean_data] EXCEPTION:")
         traceback.print_exc()
+        safe_message = "Cleaning failed. Please try again."
         return {
             "success": False,
-            "error": str(e),
-            "message": f"Cleaning failed: {str(e)}",
+            "error": safe_message,
+            "message": safe_message,
         }
 
 
@@ -1277,7 +1278,7 @@ async def analysis_business_context_endpoint(req: BusinessProblemsRequest):
     except Exception as e:
         print("[/analysis_business_context] EXCEPTION:")
         traceback.print_exc()
-        return {"error": str(e)}
+        return {"error": "Analysis context preparation failed. Please try again."}
 
 
 # ---------------------------------------------------------
@@ -1337,7 +1338,7 @@ async def analyze_report_focused(
     except Exception as e:
         print("[/analyze-report-focused] EXCEPTION:")
         traceback.print_exc()
-        return {"error": str(e)}
+        return {"error": "Focused analysis failed. Please try again."}
 
 
 class LocationEnrichmentRequest(BaseModel):
@@ -1501,7 +1502,11 @@ async def agentic_command(payload: dict, request: Request):
         # showed up anywhere visible.
         print("[/agentic_command] EXCEPTION:")
         traceback.print_exc()
-        return {"action": "unknown", "confidence": 0.0, "message": f"Error: {str(e)}"}
+        return {
+            "action": "unknown",
+            "confidence": 0.0,
+            "message": "Agentic command failed. Please try again.",
+        }
 
 
 
@@ -1960,8 +1965,11 @@ async def sentiment_analysis(
                 success=False,
                 route="sentiment",
                 confidence=0.0,
-                message=f"Sentiment analysis failed: {e}",
-                errors=[{"error_type": "SENTIMENT_ANALYSIS_FAILED", "message": str(e)}],
+                message="Sentiment analysis failed. Please try again.",
+                errors=[{
+                    "error_type": "SENTIMENT_ANALYSIS_FAILED",
+                    "message": "Sentiment analysis failed. Please try again.",
+                }],
             )),
         )
 
