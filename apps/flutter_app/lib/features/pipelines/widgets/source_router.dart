@@ -38,6 +38,7 @@ class SourceRouter extends StatelessWidget {
     switch (tab) {
       case _SourceTab.activeSelection:
         state.setState(() {
+          state.sourceSelectionRevision++;
           state.showDetailAnalysis = false;
           state.dataSourceMode = DataSourceMode.excel;
           state.useActiveSelection = true;
@@ -49,6 +50,7 @@ class SourceRouter extends StatelessWidget {
       case _SourceTab.namedSheet:
         await state.refreshWorksheetNames();
         state.setState(() {
+          state.sourceSelectionRevision++;
           state.showDetailAnalysis = false;
           state.dataSourceMode = DataSourceMode.excel;
           state.useActiveSelection = false;
@@ -56,6 +58,15 @@ class SourceRouter extends StatelessWidget {
             state.selectedSourceSheet ??= state.availableSheets.first;
           }
         });
+        final selected = state.selectedSourceSheet;
+        if (selected != null &&
+            !await state.persistSelectedSourceWorksheet(selected)) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Could not save the selected worksheet. Please choose it again.')),
+            );
+          }
+        }
         await state.syncHeadersSilently();
         break;
 
@@ -383,9 +394,19 @@ class SourceRouter extends StatelessWidget {
 
     if (picked != null) {
       state.setState(() {
+        state.sourceSelectionRevision++;
         state.useActiveSelection = false;
         state.selectedSourceSheet = picked;
       });
+      final persisted = await state.persistSelectedSourceWorksheet(picked);
+      if (!persisted) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not save the selected worksheet. Please choose it again.')),
+          );
+        }
+        return;
+      }
       await state.syncHeadersSilently();
     }
   }
