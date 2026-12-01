@@ -102,4 +102,22 @@ void main() {
     expect(activeBuild, contains('viewport.maxWidth >= _figmaDesktopBreakpoint'));
     expect(activeBuild, contains('fit: BoxFit.scaleDown'));
   });
+
+  test('Management Cell follows Figma responsive sidebar rules', () {
+    final source =
+        File('lib/features/auth/management_shell.dart').readAsStringSync();
+
+    expect(source, contains('static const double _figmaDesktopBreakpoint = 1280;'));
+    expect(source, contains('static const double _figmaTabletBreakpoint = 768;'));
+    expect(source, contains('Widget _buildFigmaTabletRail()'));
+    expect(source, contains('width: 72'));
+    expect(source, contains('Widget _buildFigmaMobileDrawer()'));
+    expect(source, contains('Drawer('));
+    expect(source, contains("tooltip: 'Open navigation'"));
+    expect(source, contains('viewport.maxWidth >= _figmaDesktopBreakpoint'));
+    expect(source, contains('viewport.maxWidth >= _figmaTabletBreakpoint'));
+    expect(source, contains('_buildFigmaTabletViewport(viewport)'));
+    expect(source, contains('_buildFigmaMobileViewport(viewport)'));
+  });
+
 }
