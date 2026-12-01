@@ -33,6 +33,7 @@ dependencies:
   flutter:
     sdk: flutter
 
+  google_fonts: ^6.2.1
   supabase_flutter: ^2.10.3
   country_codes_plus: 5.2.1
 

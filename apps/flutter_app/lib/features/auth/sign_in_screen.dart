@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../app_colors.dart';
@@ -334,134 +337,314 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 
-  Widget _signInForm(GlassQuality quality) {
-    return Column(
-      key: const ValueKey<String>('sign-in-form'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _submitButton(
-          label: 'Continue with Google',
-          busy: _loading,
-          onTap: _signInWithGoogle,
-          icon: CupertinoIcons.globe,
-        ),
-        const SizedBox(height: 22),
-        Row(
-          children: [
-            const Expanded(child: Divider(color: Color(0xFF303643))),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(
-                'or continue with email',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.58),
-                  fontSize: 12,
-                ),
+  Widget _figmaAuthField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required TextInputAction textInputAction,
+    TextInputType? keyboardType,
+    bool obscureText = false,
+    required VoidCallback onSubmitted,
+  }) {
+    return Container(
+      height: 80,
+      decoration: BoxDecoration(
+        color: const Color(0xFF151922),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2B3344)),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 15,
+            top: 7,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 12,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
               ),
             ),
-            const Expanded(child: Divider(color: Color(0xFF303643))),
-          ],
+          ),
+          Positioned(
+            left: 15,
+            top: 34,
+            right: 15,
+            height: 32,
+            child: TextField(
+              controller: controller,
+              enabled: !_loading && !_transitioning,
+              obscureText: obscureText,
+              keyboardType: keyboardType,
+              textInputAction: textInputAction,
+              cursorColor: const Color(0xFFA995FF),
+              style: const TextStyle(
+                color: Color(0xFFF3F5FA),
+                fontSize: 14,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: hint,
+                hintStyle: const TextStyle(
+                  color: Color(0xFFF3F5FA),
+                  fontSize: 14,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+              onSubmitted: (_) => onSubmitted(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _figmaActionButton({
+    required String label,
+    required bool busy,
+    required VoidCallback onTap,
+    bool primary = false,
+  }) {
+    final background = primary
+        ? const Color(0xFF78DEAF)
+        : const Color(0xFF1C2230);
+    final border = primary
+        ? const Color(0xFF2B3344)
+        : const Color(0xFF2B3344);
+    return SizedBox(
+      height: 48,
+      width: double.infinity,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: busy ? null : onTap,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: border),
+            ),
+            child: Center(
+              child: busy
+                  ? CupertinoActivityIndicator(
+                      color: primary
+                          ? const Color(0xFF0B0D12)
+                          : const Color(0xFFF3F5FA),
+                    )
+                  : Text(
+                      label,
+                      style: TextStyle(
+                        color: const Color(0xFFF3F5FA),
+                        fontSize: 14,
+                        height: 1.45,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+            ),
+          ),
         ),
-        const SizedBox(height: 24),
-        const AuthGlassFieldLabel('Work email'),
-        GlassTextField(
-          controller: _emailController,
-          placeholder: 'Work email',
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          enabled: !_loading && !_transitioning,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
-          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-        ),
-        const SizedBox(height: 16),
-        const AuthGlassFieldLabel('Password'),
-        GlassPasswordField(
-          controller: _passwordController,
-          placeholder: 'Password',
-          textInputAction: TextInputAction.done,
-          enabled: !_loading && !_transitioning,
-          quality: quality,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
-          onSubmitted: (_) => _signIn(),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            CupertinoCheckbox(
-              value: _rememberDevice,
-              onChanged: _loading || _transitioning
+      ),
+    );
+  }
+
+  Widget _figmaRememberControl() {
+    return SizedBox(
+      width: 440,
+      height: 19,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            child: GestureDetector(
+              onTap: _loading || _transitioning
                   ? null
-                  : (value) => setState(() => _rememberDevice = value ?? true),
-              activeColor: TechColors.borderActive,
-              checkColor: CupertinoColors.black,
-            ),
-            const Expanded(
+                  : () => setState(() => _rememberDevice = !_rememberDevice),
               child: Text(
-                'Keep me signed in',
-                style: TextStyle(
-                  color: TechColors.textMuted,
-                  fontSize: 12,
+                _rememberDevice
+                    ? '☑ Keep me signed in'
+                    : '☐ Keep me signed in',
+                style: const TextStyle(
+                  color: Color(0xFFA6B0C3),
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ),
-            TextButton(
-              onPressed: _loading || _transitioning ? null : _resetPassword,
-              style: TextButton.styleFrom(
-                foregroundColor: TechColors.borderActive,
-                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
+          ),
+          Positioned(
+            left: 312,
+            top: 0,
+            width: 110,
+            child: GestureDetector(
+              onTap: _loading || _transitioning ? null : _resetPassword,
               child: const Text(
                 'Forgot password?',
                 style: TextStyle(
-                  color: TechColors.borderActive,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFA995FF),
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ),
-          ],
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 8),
-          AuthGlassMessage(text: _error!, error: _messageIsError),
-        ],
-        if (_emailVerificationRequired) ...[
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _loading ? null : _resendVerificationEmail,
-            child: const Text('Send verification email again'),
           ),
         ],
-        const SizedBox(height: 18),
-        _submitButton(
-          label: 'Sign in',
-          busy: _loading,
-          onTap: _signIn,
-          icon: CupertinoIcons.arrow_right,
-        ),
-        const SizedBox(height: 16),
-        _modeSwitch(
-          prompt: 'New to InsightFlow? ',
-          action: 'Create an account',
-          createAccount: true,
-        ),
-        const SizedBox(height: 48),
-        Text(
-          'By continuing, you agree to our Terms and Privacy Policy.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.48),
-            fontSize: 11,
-            height: 1.4,
+      ),
+    );
+  }
+
+  Widget _signInForm() {
+    return SizedBox(
+      key: const ValueKey<String>('sign-in-form'),
+      width: 440,
+      height: 593,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            width: 440,
+            child: _figmaActionButton(
+              label: 'Continue with Google',
+              busy: _loading,
+              onTap: _signInWithGoogle,
+            ),
           ),
-        ),
-      ],
+          const Positioned(
+            left: 136,
+            top: 72,
+            width: 125,
+            child: Text(
+              'or continue with email',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 12,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 120,
+            width: 440,
+            child: _figmaAuthField(
+              controller: _emailController,
+              label: 'Work email',
+              hint: 'alex@acme.com',
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              onSubmitted: () => FocusScope.of(context).nextFocus(),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 224,
+            width: 440,
+            child: _figmaAuthField(
+              controller: _passwordController,
+              label: 'Password',
+              hint: '••••••••••••',
+              obscureText: true,
+              textInputAction: TextInputAction.done,
+              onSubmitted: _signIn,
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 328,
+            width: 440,
+            height: 19,
+            child: _figmaRememberControl(),
+          ),
+          if (_error != null)
+            Positioned(
+              left: 0,
+              top: 351,
+              width: 440,
+              child: AuthGlassMessage(text: _error!, error: _messageIsError),
+            ),
+          if (_emailVerificationRequired)
+            Positioned(
+              left: 0,
+              top: 351,
+              width: 440,
+              child: TextButton(
+                onPressed: _loading ? null : _resendVerificationEmail,
+                child: const Text('Send verification email again'),
+              ),
+            ),
+          Positioned(
+            left: 0,
+            top: 384,
+            width: 440,
+            child: _figmaActionButton(
+              label: 'Sign in →',
+              busy: _loading,
+              onTap: _signIn,
+              primary: true,
+            ),
+          ),
+          Positioned(
+            left: 72,
+            top: 464,
+            width: 245,
+            height: 19,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'New to InsightFlow?  ',
+                  style: TextStyle(
+                    color: Color(0xFFA6B0C3),
+                    fontSize: 13,
+                    height: 1.45,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+                GestureDetector(
+                  onTap: _loading || _transitioning
+                      ? null
+                      : () => _switchMode(true),
+                  child: const Text(
+                    'Create an account',
+                    style: TextStyle(
+                      color: Color(0xFFF3F5FA),
+                      fontSize: 13,
+                      height: 1.45,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Positioned(
+            left: 0,
+            top: 576,
+            width: 440,
+            child: Text(
+              'By continuing, you agree to our Terms and Privacy Policy.',
+              style: TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 12,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -546,54 +729,407 @@ class _SignInScreenState extends State<SignInScreen> {
     final quality =
         GlassThemeData.of(context).qualityFor(context) ?? GlassQuality.standard;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    if (!_showCreateAccount) {
+      return _FigmaSignInScaffold(
+        child: _signInForm(),
+      );
+    }
+
     return AuthGlassScaffold(
-      title: _showCreateAccount ? 'Create account' : 'Sign in',
-      subtitle: _showCreateAccount
-          ? 'Set up your InsightFlow workspace access.'
-          : 'Access your InsightFlow workspace securely.',
+      title: 'Create account',
+      subtitle: 'Set up your InsightFlow workspace access.',
       brandedLayout: true,
       animateCardMorph: !reduceMotion,
       cardTransitioning: _transitioning && !reduceMotion,
       children: [
         AnimatedSwitcher(
-          duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
+          duration:
+              reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
-          // Outgoing forms do not hold the layout at their old height. The
-          // incoming form determines the card's target size immediately, so
-          // the whole outer card can expand/collapse during the glass phase.
-          layoutBuilder: (currentChild, previousChildren) => Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              ...previousChildren.map(
-                (child) => Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: child,
-                ),
-              ),
-              ?currentChild,
-            ],
-          ),
-          transitionBuilder: (child, animation) {
-            final offset = Tween<Offset>(
-              begin: const Offset(0, 0.025),
-              end: Offset.zero,
-            ).animate(animation);
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: offset,
-                child: child,
-              ),
-            );
-          },
-          child: _showCreateAccount
-              ? _signUpForm(quality)
-              : _signInForm(quality),
+          child: _signUpForm(quality),
         ),
       ],
+    );
+  }
+}
+
+
+class _FigmaSignInScaffold extends StatelessWidget {
+  const _FigmaSignInScaffold({required this.child});
+
+  static const double referenceWidth = 1440;
+  static const double referenceHeight = 1040;
+  static const double leftPanelWidth = 720;
+  static const double rightPanelWidth = 720;
+  static const double desktopBreakpoint = 1280;
+  static const double formWidth = 440;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseTheme = Theme.of(context);
+    return Theme(
+      data: baseTheme.copyWith(
+        textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
+        primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
+      ),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0D12),
+        body: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < desktopBreakpoint) {
+            return _buildCompact(
+              context,
+              tablet: constraints.maxWidth >= 768,
+            );
+          }
+
+          return Center(
+            child: FittedBox(
+              fit: BoxFit.contain,
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: referenceWidth,
+                height: referenceHeight,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(width: leftPanelWidth, child: _buildLeftPanel()),
+                    SizedBox(width: rightPanelWidth, child: _buildRightPanel()),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+      ),
+    );
+  }
+
+  Widget _buildLeftPanel() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: const Color(0xFF2B3344)),
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  transform: GradientRotation(19.09349200048561 * math.pi / 180),
+                  colors: const [
+                    Color(0xFF21173B),
+                    Color(0xFF0A141A),
+                  ],
+                  stops: const [0.0, 0.83333],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 64,
+              top: 56,
+              child: const _FigmaBrandMark(),
+            ),
+            Positioned(
+              left: 64,
+              top: 216,
+              child: const Text(
+                'LESS GUESSWORK. MORE MOMENTUM.',
+                style: TextStyle(
+                  color: Color(0xFF66DFE8),
+                  fontSize: 11,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.15,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 64,
+              top: 256,
+              child: const Text(
+                'Find the signal.\nMove forward.',
+                style: TextStyle(
+                  color: Color(0xFFF3F5FA),
+                  fontSize: 56,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 64,
+              top: 448,
+              child: const SizedBox(
+                width: 560,
+                child: Text(
+                  'Your AI-powered workspace for turning complex data into clear, confident decisions.',
+                  style: TextStyle(
+                    color: Color(0xFFA6B0C3),
+                    fontSize: 20,
+                    height: 1.45,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 64,
+              top: 592,
+              child: SizedBox(
+                width: 592,
+                height: 256,
+                child: const _FigmaInsightCard(),
+              ),
+            ),
+            Positioned(
+              left: 64,
+              top: 952,
+              child: const Text(
+                'Built for curious minds. Designed for real decisions.',
+                style: TextStyle(
+                  color: Color(0xFFA6B0C3),
+                  fontSize: 12,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildRightPanel() {
+    return Container(
+      color: const Color(0xFF0B0D12),
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 144,
+            top: 184,
+            width: 91,
+            child: Text(
+              'WELCOME BACK',
+              style: TextStyle(
+                color: Color(0xFFA995FF),
+                fontSize: 11,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 144,
+            top: 220,
+            width: 480,
+            child: Text(
+              'Your next insight starts here.',
+              style: TextStyle(
+                color: Color(0xFFF3F5FA),
+                fontSize: 30,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 144,
+            top: 280,
+            width: 273,
+            child: Text(
+              'Sign in to your InsightFlow workspace.',
+              style: TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 15,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 144,
+            top: 336,
+            width: 440,
+            child: child,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompact(BuildContext context, {required bool tablet}) {
+    return Container(
+      color: const Color(0xFF0B0D12),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            tablet ? 64 : 24,
+            tablet ? 56 : 28,
+            tablet ? 64 : 24,
+            40,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: formWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _FigmaBrandMark(),
+                  const SizedBox(height: 64),
+                  const Text(
+                    'WELCOME BACK',
+                    style: TextStyle(
+                      color: Color(0xFFA995FF),
+                      fontSize: 10,
+                      height: 1.2,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  const Text(
+                    'Your next insight starts here.',
+                    style: TextStyle(
+                      color: Color(0xFFF3F5FA),
+                      fontSize: 24,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Sign in to your InsightFlow workspace.',
+                    style: TextStyle(
+                      color: Color(0xFFA6B0C3),
+                      fontSize: 13,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 36),
+                  child,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FigmaBrandMark extends StatelessWidget {
+  const _FigmaBrandMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      width: 167,
+      height: 35,
+      child: Text(
+        '◈ InsightFlow',
+        style: TextStyle(
+          color: Color(0xFFF3F5FA),
+          fontSize: 24,
+          height: 1.45,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _FigmaInsightCard extends StatelessWidget {
+  const _FigmaInsightCard();
+
+  @override
+  Widget build(BuildContext context) {
+    const bars = <({double left, double top, double height, Color color})>[
+      (left: 24, top: 206.4, height: 19.6, color: Color(0xFF78DEAF)),
+      (left: 78, top: 202.48, height: 23.52, color: Color(0xFF78DEAF)),
+      (left: 132, top: 204.72, height: 21.28, color: Color(0xFF78DEAF)),
+      (left: 186, top: 198, height: 28, color: Color(0xFF78DEAF)),
+      (left: 240, top: 190.16, height: 35.84, color: Color(0xFF78DEAF)),
+      (left: 294, top: 194.08, height: 31.92, color: Color(0xFF78DEAF)),
+      (left: 348, top: 185.68, height: 40.32, color: Color(0xFF78DEAF)),
+      (left: 402, top: 178.4, height: 47.6, color: Color(0xFF78DEAF)),
+      (left: 456, top: 181.2, height: 44.8, color: Color(0xFF78DEAF)),
+      (left: 510, top: 170, height: 56, color: Color(0xFF66DFE8)),
+    ];
+
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF151922),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2B3344)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 24,
+            top: 24,
+            width: 124,
+            child: Text(
+              '✦ YOUR NEXT INSIGHT',
+              style: TextStyle(
+                color: Color(0xFFA995FF),
+                fontSize: 11,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 24,
+            top: 64,
+            width: 381,
+            child: Text(
+              'Revenue is up 12.8%. Here’s why.',
+              style: TextStyle(
+                color: Color(0xFFF3F5FA),
+                fontSize: 24,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 24,
+            top: 112,
+            width: 520,
+            child: Text(
+              'Enterprise accounts are driving your strongest quarter yet.',
+              style: TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 15,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+          for (final bar in bars)
+            Positioned(
+              left: bar.left,
+              top: bar.top,
+              width: 36,
+              height: bar.height,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: bar.color,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: const Color(0xFF2B3344)),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
