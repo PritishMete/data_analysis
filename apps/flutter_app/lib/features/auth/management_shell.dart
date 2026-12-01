@@ -5560,7 +5560,7 @@ class _ManagementShellState extends State<ManagementShell> {
               ? null
               : () {
                   Navigator.of(context).maybePop();
-                  onTap();
+                  onTap!();
                 },
           borderRadius: BorderRadius.circular(10),
           child: Ink(
