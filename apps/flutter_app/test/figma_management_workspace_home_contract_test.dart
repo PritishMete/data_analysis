@@ -1,0 +1,124 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('Management Cell desktop shell matches Figma frame 2:4 geometry', () {
+    final source =
+        File('lib/features/auth/management_shell.dart').readAsStringSync();
+
+    expect(source, contains('static const double _figmaWorkspaceWidth = 1440;'));
+    expect(source, contains('static const double _figmaWorkspaceHeight = 1040;'));
+    expect(source, contains('static const double _figmaDesktopBreakpoint = 1280;'));
+    expect(source, contains('static const double _figmaTabletBreakpoint = 768;'));
+
+    expect(source, contains('width: 216,\n      height: 1040'));
+    expect(source, contains('left: 216,\n      top: 0,\n      width: 1224,\n      height: 72'));
+    expect(source, contains("top: 128,\n              label: '⌂ Overview'"));
+
+    expect(source, contains('left: 248,\n          top: 112'));
+    expect(source, contains('left: 1224,\n          top: 112'));
+    expect(source, contains('left: 248,\n          top: 216,\n          width: 1160,\n          height: 176'));
+    expect(source, contains('left: 248, top: 504'));
+    expect(source, contains('left: 648, top: 504'));
+    expect(source, contains('left: 1048, top: 504'));
+    expect(source, contains('left: 248, top: 704'));
+
+    expect(source, contains('width: 376,\n      height: 168'));
+    expect(source, contains('width: 1160,\n      height: 296'));
+  });
+
+  test('Management Cell workspace home uses exact Figma design tokens', () {
+    final source =
+        File('lib/features/auth/management_shell.dart').readAsStringSync();
+
+    expect(source, contains('Color(0xFF0B0D12)'));
+    expect(source, contains('Color(0xFF151922)'));
+    expect(source, contains('Color(0xFF1C2230)'));
+    expect(source, contains('Color(0xFF2B3344)'));
+    expect(source, contains('Color(0xFFF3F5FA)'));
+    expect(source, contains('Color(0xFFA6B0C3)'));
+    expect(source, contains('Color(0xFFA995FF)'));
+    expect(source, contains('Color(0xFF66DFE8)'));
+    expect(source, contains('Color(0xFF78DEAF)'));
+    expect(source, contains('GoogleFonts.interTextTheme'));
+    expect(source, contains('BorderRadius.circular(16)'));
+    expect(source, contains('height: 48'));
+  });
+
+  test('Management Cell workspace home preserves Figma content hierarchy', () {
+    final source =
+        File('lib/features/auth/management_shell.dart').readAsStringSync();
+
+    for (final copy in <String>[
+      '◈ InsightFlow',
+      '⌂ Overview',
+      '▤ Datasets',
+      '✦ AI analyst',
+      '▥ Insights',
+      '↗ Reports',
+      'Workspace /',
+      'Search anything…    ⌘ K',
+      'Your next insight is already waiting.',
+      'TURN QUESTIONS INTO CONFIDENCE',
+      'Your data has a story. Find it.',
+      'Ask a question in plain language. Get answers grounded in your data.',
+      'Your datasets',
+      'View all datasets →',
+      'Recent analyses',
+      '● Complete',
+    ]) {
+      expect(source, contains(copy), reason: 'Missing Figma copy: $copy');
+    }
+
+    expect(source, contains('left: 24,\n                  top: 24'));
+    expect(source, contains('left: 24,\n                  top: 52'));
+    expect(source, contains('left: 24,\n                  top: 104'));
+    expect(source, contains('left: 920,\n                  top: 64'));
+  });
+
+  test('Management Cell keeps live authorization and dataset wiring', () {
+    final source =
+        File('lib/features/auth/management_shell.dart').readAsStringSync();
+
+    expect(source, contains("request('/data-access/catalog')"));
+    expect(source, contains('workspaceDatasets = maps(r[6][\'datasets\']);'));
+    expect(source, contains('List<ManagementSection>? _parseAllowedSections'));
+    expect(source, contains('bool _canUi(String capability)'));
+    expect(source, contains('_sectionAllowed(ManagementSection.dataAccess)'));
+    expect(source, contains("initialView: 'AI_ANALYTICS'"));
+    expect(source, contains('body()'));
+  });
+
+  test('active Management Cell build removes animated tech background', () {
+    final source =
+        File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final buildStart = source.lastIndexOf('Widget build(BuildContext context)');
+    expect(buildStart, greaterThanOrEqualTo(0));
+    final activeBuild = source.substring(buildStart);
+
+    expect(activeBuild, contains('ColoredBox(color: _figmaBackground)'));
+    expect(activeBuild, isNot(contains('TechAnimatedBackground')));
+    expect(activeBuild, contains('viewport.maxWidth >= _figmaDesktopBreakpoint'));
+    expect(activeBuild, contains('scrollDirection: Axis.horizontal'));
+    expect(activeBuild, isNot(contains('FittedBox(')));
+  });
+
+  test('Management Cell follows Figma responsive sidebar rules', () {
+    final source =
+        File('lib/features/auth/management_shell.dart').readAsStringSync();
+
+    expect(source, contains('static const double _figmaDesktopBreakpoint = 1280;'));
+    expect(source, contains('static const double _figmaTabletBreakpoint = 768;'));
+    expect(source, contains('Widget _buildFigmaTabletRail()'));
+    expect(source, contains('width: 72'));
+    expect(source, contains('Widget _buildFigmaMobileDrawer()'));
+    expect(source, contains('Drawer('));
+    expect(source, contains("tooltip: 'Open navigation'"));
+    expect(source, contains('viewport.maxWidth >= _figmaDesktopBreakpoint'));
+    expect(source, contains('viewport.maxWidth >= _figmaTabletBreakpoint'));
+    expect(source, contains('_buildFigmaTabletViewport(viewport)'));
+    expect(source, contains('_buildFigmaMobileViewport(viewport)'));
+  });
+
+}
