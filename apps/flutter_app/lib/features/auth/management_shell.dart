@@ -3004,6 +3004,7 @@ class _ManagementShellState extends State<ManagementShell> {
         readOnly: _uiPolicy()['read_only'] == true,
         canRunAnalysis: _canUi('analysis.run'),
         capabilities: _uiCapabilities(),
+        figmaWorkspaceUpload: true,
       );
       case ManagementSection.audit: return auditView();
     }
@@ -4811,7 +4812,7 @@ class _ManagementShellState extends State<ManagementShell> {
       ManagementSection.organization => 'Organization',
       ManagementSection.people => 'People',
       ManagementSection.invitations => 'Invitations',
-      ManagementSection.dataAccess => 'Datasets',
+      ManagementSection.dataAccess => 'Datasets / Upload',
       ManagementSection.audit => 'Reports',
     };
     final organization = _figmaOrganizationName().toUpperCase();
