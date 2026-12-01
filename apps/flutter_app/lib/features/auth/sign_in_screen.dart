@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -346,33 +348,38 @@ class _SignInScreenState extends State<SignInScreen> {
   }) {
     return Container(
       height: 80,
-      padding: const EdgeInsets.fromLTRB(15, 7, 15, 8),
       decoration: BoxDecoration(
         color: const Color(0xFF151922),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFF2B3344)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFFA6B0C3),
-              fontSize: 12,
-              height: 1.45,
-              fontWeight: FontWeight.w400,
+          Positioned(
+            left: 15,
+            top: 7,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 12,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
             ),
           ),
-          const SizedBox(height: 10),
-          Expanded(
+          Positioned(
+            left: 15,
+            top: 34,
+            right: 15,
+            height: 32,
             child: TextField(
               controller: controller,
               enabled: !_loading && !_transitioning,
               obscureText: obscureText,
               keyboardType: keyboardType,
               textInputAction: textInputAction,
-              cursorColor: const Color(0xFF78DEAF),
+              cursorColor: const Color(0xFFA995FF),
               style: const TextStyle(
                 color: Color(0xFFF3F5FA),
                 fontSize: 14,
@@ -434,9 +441,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   : Text(
                       label,
                       style: TextStyle(
-                        color: primary
-                            ? const Color(0xFFFFFFFF)
-                            : const Color(0xFFF3F5FA),
+                        color: const Color(0xFFF3F5FA),
                         fontSize: 14,
                         height: 1.45,
                         fontWeight: FontWeight.w600,
@@ -450,69 +455,50 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Widget _figmaRememberControl() {
-    return Row(
-      children: [
-        Semantics(
-          label: 'Keep me signed in',
-          checked: _rememberDevice,
-          child: GestureDetector(
-            onTap: _loading || _transitioning
-                ? null
-                : () => setState(() => _rememberDevice = !_rememberDevice),
-            child: Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: _rememberDevice
-                    ? const Color(0xFFE9ECF1)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(
-                  color: _rememberDevice
-                      ? const Color(0xFFE9ECF1)
-                      : const Color(0xFF737B8B),
+    return SizedBox(
+      width: 440,
+      height: 19,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            child: GestureDetector(
+              onTap: _loading || _transitioning
+                  ? null
+                  : () => setState(() => _rememberDevice = !_rememberDevice),
+              child: Text(
+                _rememberDevice
+                    ? '☑ Keep me signed in'
+                    : '☐ Keep me signed in',
+                style: const TextStyle(
+                  color: Color(0xFFA6B0C3),
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
-              child: _rememberDevice
-                  ? const Icon(
-                      CupertinoIcons.check_mark,
-                      size: 8,
-                      color: Color(0xFF0B0D12),
-                    )
-                  : null,
             ),
           ),
-        ),
-        const SizedBox(width: 5),
-        const Text(
-          'Keep me signed in',
-          style: TextStyle(
-            color: Color(0xFFA6B0C3),
-            fontSize: 13,
-            height: 1.45,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-        const Spacer(),
-        TextButton(
-          onPressed: _loading || _transitioning ? null : _resetPassword,
-          style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFFA995FF),
-            padding: EdgeInsets.zero,
-            minimumSize: const Size(0, 20),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: const Text(
-            'Forgot password?',
-            style: TextStyle(
-              color: Color(0xFFA995FF),
-              fontSize: 13,
-              height: 1.45,
-              fontWeight: FontWeight.w400,
+          Positioned(
+            left: 312,
+            top: 0,
+            width: 110,
+            child: GestureDetector(
+              onTap: _loading || _transitioning ? null : _resetPassword,
+              child: const Text(
+                'Forgot password?',
+                style: TextStyle(
+                  color: Color(0xFFA995FF),
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -831,16 +817,18 @@ class _FigmaSignInScaffold extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
+                border: Border.all(color: const Color(0xFF2B3344)),
                 gradient: LinearGradient(
-                  begin: Alignment(-0.33, -1),
-                  end: Alignment(0.33, 1),
-                  colors: [
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  transform: GradientRotation(19.09349200048561 * math.pi / 180),
+                  colors: const [
                     Color(0xFF21173B),
                     Color(0xFF0A141A),
                   ],
-                  stops: [0.0, 0.83333],
+                  stops: const [0.0, 0.83333],
                 ),
               ),
             ),
@@ -1042,29 +1030,18 @@ class _FigmaBrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '◈',
-          style: TextStyle(
-            color: Color(0xFFF3F5FA),
-            fontSize: 24,
-            height: 1.45,
-            fontWeight: FontWeight.w600,
-          ),
+    return const SizedBox(
+      width: 167,
+      height: 35,
+      child: Text(
+        '◈ InsightFlow',
+        style: TextStyle(
+          color: Color(0xFFF3F5FA),
+          fontSize: 24,
+          height: 1.45,
+          fontWeight: FontWeight.w600,
         ),
-        SizedBox(width: 8),
-        Text(
-          'InsightFlow',
-          style: TextStyle(
-            color: Color(0xFFF3F5FA),
-            fontSize: 24,
-            height: 1.45,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
