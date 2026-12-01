@@ -517,119 +517,148 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Widget _signInForm(GlassQuality quality) {
-    return Column(
+    return SizedBox(
       key: const ValueKey<String>('sign-in-form'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _figmaActionButton(
-          label: 'Continue with Google',
-          busy: _loading,
-          onTap: _signInWithGoogle,
-        ),
-        const SizedBox(height: 24),
-        SizedBox(
-          height: 17,
-          child: Row(
-          children: [
-            const Expanded(child: SizedBox.shrink()),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(
-                'or continue with email',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.58),
-                  fontSize: 12,
-                  height: 1.45,
-                ),
-              ),
+      width: 440,
+      height: 593,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            width: 440,
+            child: _figmaActionButton(
+              label: 'Continue with Google',
+              busy: _loading,
+              onTap: _signInWithGoogle,
             ),
-            const Expanded(child: SizedBox.shrink()),
-          ],
-        ),
-        ),
-        const SizedBox(height: 31),
-        _figmaAuthField(
-          controller: _emailController,
-          label: 'Work email',
-          hint: 'alex@acme.com',
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          onSubmitted: () => FocusScope.of(context).nextFocus(),
-        ),
-        const SizedBox(height: 24),
-        _figmaAuthField(
-          controller: _passwordController,
-          label: 'Password',
-          hint: '••••••••••••',
-          obscureText: true,
-          textInputAction: TextInputAction.done,
-          onSubmitted: _signIn,
-        ),
-        const SizedBox(height: 24),
-        SizedBox(height: 19, child: _figmaRememberControl()),
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          AuthGlassMessage(text: _error!, error: _messageIsError),
-        ],
-        if (_emailVerificationRequired) ...[
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _loading ? null : _resendVerificationEmail,
-            child: const Text('Send verification email again'),
           ),
-        ],
-        const SizedBox(height: 37),
-        _figmaActionButton(
-          label: 'Sign in →',
-          busy: _loading,
-          onTap: _signIn,
-          primary: true,
-        ),
-        const SizedBox(height: 32),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Text(
-              'New to InsightFlow? ',
+          const Positioned(
+            left: 136,
+            top: 72,
+            width: 125,
+            child: Text(
+              'or continue with email',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 color: Color(0xFFA6B0C3),
-                fontSize: 13,
+                fontSize: 12,
                 height: 1.45,
+                fontWeight: FontWeight.w400,
               ),
             ),
-            TextButton(
-              onPressed: _loading || _transitioning
-                  ? null
-                  : () => _switchMode(true),
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(0, 20),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text(
-                'Create an account',
-                style: TextStyle(
-                  color: Color(0xFFF2F3F5),
-                  fontSize: 12,
-                  height: 1.45,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 93),
-        Text(
-          'By continuing, you agree to our Terms and Privacy Policy.',
-          textAlign: TextAlign.left,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.48),
-            fontSize: 12,
-            height: 1.45,
           ),
-        ),
-      ],
+          Positioned(
+            left: 0,
+            top: 120,
+            width: 440,
+            child: _figmaAuthField(
+              controller: _emailController,
+              label: 'Work email',
+              hint: 'alex@acme.com',
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              onSubmitted: () => FocusScope.of(context).nextFocus(),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 224,
+            width: 440,
+            child: _figmaAuthField(
+              controller: _passwordController,
+              label: 'Password',
+              hint: '••••••••••••',
+              obscureText: true,
+              textInputAction: TextInputAction.done,
+              onSubmitted: _signIn,
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 328,
+            width: 440,
+            height: 19,
+            child: _figmaRememberControl(),
+          ),
+          if (_error != null)
+            Positioned(
+              left: 0,
+              top: 351,
+              width: 440,
+              child: AuthGlassMessage(text: _error!, error: _messageIsError),
+            ),
+          if (_emailVerificationRequired)
+            Positioned(
+              left: 0,
+              top: 351,
+              width: 440,
+              child: TextButton(
+                onPressed: _loading ? null : _resendVerificationEmail,
+                child: const Text('Send verification email again'),
+              ),
+            ),
+          Positioned(
+            left: 0,
+            top: 384,
+            width: 440,
+            child: _figmaActionButton(
+              label: 'Sign in →',
+              busy: _loading,
+              onTap: _signIn,
+              primary: true,
+            ),
+          ),
+          Positioned(
+            left: 72,
+            top: 464,
+            width: 245,
+            height: 19,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'New to InsightFlow?  ',
+                  style: TextStyle(
+                    color: Color(0xFFA6B0C3),
+                    fontSize: 13,
+                    height: 1.45,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+                GestureDetector(
+                  onTap: _loading || _transitioning
+                      ? null
+                      : () => _switchMode(true),
+                  child: const Text(
+                    'Create an account',
+                    style: TextStyle(
+                      color: Color(0xFFF3F5FA),
+                      fontSize: 13,
+                      height: 1.45,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Positioned(
+            left: 0,
+            top: 576,
+            width: 440,
+            child: Text(
+              'By continuing, you agree to our Terms and Privacy Policy.',
+              style: TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 12,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -756,8 +785,12 @@ class _FigmaSignInScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTextStyle.merge(
-      style: GoogleFonts.inter(),
+    final baseTheme = Theme.of(context);
+    return Theme(
+      data: baseTheme.copyWith(
+        textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
+        primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
+      ),
       child: Scaffold(
         backgroundColor: const Color(0xFF0B0D12),
         body: LayoutBuilder(
@@ -822,8 +855,8 @@ class _FigmaSignInScaffold extends StatelessWidget {
               child: const Text(
                 'LESS GUESSWORK. MORE MOMENTUM.',
                 style: TextStyle(
-                  color: Color(0xFF63D7F2),
-                  fontSize: 12,
+                  color: Color(0xFF66DFE8),
+                  fontSize: 11,
                   height: 1.45,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.15,
@@ -874,7 +907,7 @@ class _FigmaSignInScaffold extends StatelessWidget {
               child: const Text(
                 'Built for curious minds. Designed for real decisions.',
                 style: TextStyle(
-                  color: Color(0xFF838997),
+                  color: Color(0xFFA6B0C3),
                   fontSize: 12,
                   height: 1.45,
                   fontWeight: FontWeight.w400,
@@ -890,59 +923,57 @@ class _FigmaSignInScaffold extends StatelessWidget {
   Widget _buildRightPanel() {
     return Container(
       color: const Color(0xFF0B0D12),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final available = constraints.maxWidth;
-          final left = available >= rightPanelWidth
-              ? rightFormLeftInset
-              : ((available - formWidth) / 2).clamp(32.0, rightFormLeftInset);
-          return Stack(
-            children: [
-              Positioned(
-                left: left,
-                top: 184,
-                width: formWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'WELCOME BACK',
-                      style: TextStyle(
-                        color: Color(0xFFA995FF),
-                        fontSize: 11,
-                        height: 1.45,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'Your next insight starts here.',
-                      style: TextStyle(
-                        color: Color(0xFFF3F5FA),
-                        fontSize: 30,
-                        height: 1.45,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 0),
-                    const Text(
-                      'Sign in to your InsightFlow workspace.',
-                      style: TextStyle(
-                        color: Color(0xFFA6B0C3),
-                        fontSize: 15,
-                        height: 1.45,
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    child,
-                  ],
-                ),
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 144,
+            top: 184,
+            width: 91,
+            child: Text(
+              'WELCOME BACK',
+              style: TextStyle(
+                color: Color(0xFFA995FF),
+                fontSize: 11,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
               ),
-            ],
-          );
-        },
+            ),
+          ),
+          const Positioned(
+            left: 144,
+            top: 220,
+            width: 480,
+            child: Text(
+              'Your next insight starts here.',
+              style: TextStyle(
+                color: Color(0xFFF3F5FA),
+                fontSize: 30,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 144,
+            top: 280,
+            width: 273,
+            child: Text(
+              'Sign in to your InsightFlow workspace.',
+              style: TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 15,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 144,
+            top: 336,
+            width: 440,
+            child: child,
+          ),
+        ],
       ),
     );
   }
@@ -1015,7 +1046,7 @@ class _FigmaBrandMark extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          '◇',
+          '◈',
           style: TextStyle(
             color: Color(0xFFF3F5FA),
             fontSize: 24,
@@ -1043,68 +1074,84 @@ class _FigmaInsightCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const heights = <double>[19.6, 23.52, 21.28, 28, 35.84, 31.92, 40.32, 47.6, 44.8, 56];
+    const bars = <({double left, double top, double height, Color color})>[
+      (left: 24, top: 206.4, height: 19.6, color: Color(0xFF78DEAF)),
+      (left: 78, top: 202.48, height: 23.52, color: Color(0xFF78DEAF)),
+      (left: 132, top: 204.72, height: 21.28, color: Color(0xFF78DEAF)),
+      (left: 186, top: 198, height: 28, color: Color(0xFF78DEAF)),
+      (left: 240, top: 190.16, height: 35.84, color: Color(0xFF78DEAF)),
+      (left: 294, top: 194.08, height: 31.92, color: Color(0xFF78DEAF)),
+      (left: 348, top: 185.68, height: 40.32, color: Color(0xFF78DEAF)),
+      (left: 402, top: 178.4, height: 47.6, color: Color(0xFF78DEAF)),
+      (left: 456, top: 181.2, height: 44.8, color: Color(0xFF78DEAF)),
+      (left: 510, top: 170, height: 56, color: Color(0xFF66DFE8)),
+    ];
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
       decoration: BoxDecoration(
         color: const Color(0xFF151922),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFF2B3344)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          const Text(
-            '✦ YOUR NEXT INSIGHT',
-            style: TextStyle(
-              color: Color(0xFFA995FF),
-              fontSize: 11,
-              height: 1.45,
-              fontWeight: FontWeight.w600,
+          const Positioned(
+            left: 24,
+            top: 24,
+            width: 124,
+            child: Text(
+              '✦ YOUR NEXT INSIGHT',
+              style: TextStyle(
+                color: Color(0xFFA995FF),
+                fontSize: 11,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          const SizedBox(height: 24),
-          const Text(
-            'Revenue is up 12.8%. Here’s why.',
-            style: TextStyle(
-              color: Color(0xFFF3F5FA),
-              fontSize: 24,
-              height: 1.45,
-              fontWeight: FontWeight.w600,
+          const Positioned(
+            left: 24,
+            top: 64,
+            width: 381,
+            child: Text(
+              'Revenue is up 12.8%. Here’s why.',
+              style: TextStyle(
+                color: Color(0xFFF3F5FA),
+                fontSize: 24,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'Enterprise accounts are driving your strongest quarter yet.',
-            style: TextStyle(
-              color: Color(0xFFA6B0C3),
-              fontSize: 15,
-              height: 1.45,
-              fontWeight: FontWeight.w400,
+          const Positioned(
+            left: 24,
+            top: 112,
+            width: 520,
+            child: Text(
+              'Enterprise accounts are driving your strongest quarter yet.',
+              style: TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 15,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
             ),
           ),
-          const Spacer(),
-          SizedBox(
-            height: 56,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var index = 0; index < heights.length; index++) ...[
-                  Container(
-                    width: 36,
-                    height: heights[index],
-                    decoration: BoxDecoration(
-                      color: index == heights.length - 1
-                          ? const Color(0xFF66DFE8)
-                          : const Color(0xFF78DEAF),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  if (index != heights.length - 1) const SizedBox(width: 18),
-                ],
-              ],
+          for (final bar in bars)
+            Positioned(
+              left: bar.left,
+              top: bar.top,
+              width: 36,
+              height: bar.height,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: bar.color,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: const Color(0xFF2B3344)),
+                ),
+              ),
             ),
-          ),
         ],
       ),
     );
