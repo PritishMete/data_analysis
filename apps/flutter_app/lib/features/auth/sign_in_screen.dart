@@ -502,7 +502,7 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 
-  Widget _signInForm(GlassQuality quality) {
+  Widget _signInForm() {
     return SizedBox(
       key: const ValueKey<String>('sign-in-form'),
       width: 440,
@@ -732,7 +732,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
     if (!_showCreateAccount) {
       return _FigmaSignInScaffold(
-        child: _signInForm(quality),
+        child: _signInForm(),
       );
     }
 
@@ -765,7 +765,6 @@ class _FigmaSignInScaffold extends StatelessWidget {
   static const double rightPanelWidth = 720;
   static const double desktopBreakpoint = 1280;
   static const double formWidth = 440;
-  static const double rightFormLeftInset = 144;
 
   final Widget child;
 
