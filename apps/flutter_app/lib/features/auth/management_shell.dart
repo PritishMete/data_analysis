@@ -4717,7 +4717,7 @@ class _ManagementShellState extends State<ManagementShell> {
               top: 863,
               width: 150,
               child: Text(
-                '$datasetCount datasets available',
+                '$datasetCount of 20 datasets used',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
