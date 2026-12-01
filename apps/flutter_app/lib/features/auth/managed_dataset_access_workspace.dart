@@ -22,12 +22,14 @@ class ManagedDatasetAccessWorkspace extends StatefulWidget {
     this.readOnly = false,
     this.canRunAnalysis = false,
     this.capabilities = const <String>{},
+    this.figmaWorkspaceUpload = false,
   });
 
   /// External viewers can inspect explicitly authorized resources only.
   final bool readOnly;
   final bool canRunAnalysis;
   final Set<String> capabilities;
+  final bool figmaWorkspaceUpload;
   @override
   State<ManagedDatasetAccessWorkspace> createState() => _ManagedDatasetAccessWorkspaceState();
 }
@@ -615,6 +617,13 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         refreshError = null;
         _hasLoadedCoreSnapshot = true;
       });
+
+      if (widget.figmaWorkspaceUpload &&
+          canViewOriginal &&
+          selected == null &&
+          ds.isNotEmpty) {
+        unawaited(_select(ds.first));
+      }
 
       if (!widget.readOnly) {
         final optionalLoads = <Future<void>>[];
@@ -1703,6 +1712,698 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
 
   Widget _action(String label, IconData icon, VoidCallback onTap, {bool active = false}) => GlassButton.custom(onTap: onTap, height: 36, shape: const LiquidRoundedSuperellipse(borderRadius: 12), label: label, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 14, color: active ? TechColors.borderActive : TechColors.textPrimary), const SizedBox(width: 6), Text(label, style: TextStyle(color: active ? TechColors.borderActive : TechColors.textPrimary, fontSize: 9, fontWeight: FontWeight.w700, fontFamily: 'monospace'))]));
 
+
+  static const Color _figmaPanel = Color(0xFF151922);
+  static const Color _figmaLine = Color(0xFF2B3344);
+  static const Color _figmaText = Color(0xFFF3F5FA);
+  static const Color _figmaMuted = Color(0xFFA6B0C3);
+  static const Color _figmaViolet = Color(0xFFA995FF);
+  static const Color _figmaCyan = Color(0xFF66DFE8);
+  static const Color _figmaPrimary = Color(0xFF78DEAF);
+
+  Map<String, dynamic>? _figmaDataset() {
+    if (selected != null) return selected;
+    if (datasets.isEmpty) return null;
+    return datasets.first;
+  }
+
+  String _figmaFileName(Map<String, dynamic>? dataset) {
+    if (dataset == null) return 'Choose a dataset to preview';
+    final original = dataset['original_filename']?.toString().trim() ?? '';
+    if (original.isNotEmpty) return original;
+    final name = _name(dataset).trim();
+    if (name.isEmpty) return 'Uploaded dataset';
+    return name.toLowerCase().endsWith('.csv') ? name : name + '.csv';
+  }
+
+  String _figmaUploadMeta(Map<String, dynamic>? dataset) {
+    if (_uploading) {
+      return _uploadProgress > 0
+          ? 'Uploading · ' + (_uploadProgress * 100).round().toString() + '%'
+          : 'Preparing upload…';
+    }
+    if (dataset == null) return 'No dataset uploaded yet';
+    final rowCount =
+        (dataset['row_count'] ?? profile?['row_count'] ?? '—').toString();
+    final bytes = int.tryParse(
+      (dataset['file_size_bytes'] ??
+              dataset['size_bytes'] ??
+              dataset['byte_size'] ??
+              '')
+          .toString(),
+    );
+    final size = bytes == null
+        ? ''
+        : bytes >= 1024 * 1024
+            ? (bytes / (1024 * 1024)).toStringAsFixed(1) + ' MB · '
+            : (bytes / 1024).toStringAsFixed(0) + ' KB · ';
+    return size + 'Upload complete · ' + rowCount + ' rows detected';
+  }
+
+  List<String> _figmaPreviewColumns() {
+    final profileColumns = ((profile?['column_names'] as List?) ?? const [])
+        .map((value) => value.toString())
+        .where((value) => value.isNotEmpty)
+        .toList();
+    if (profileColumns.isNotEmpty) return profileColumns.take(5).toList();
+    if (rows.isNotEmpty && rows.first['row_data'] is Map) {
+      return Map<String, dynamic>.from(rows.first['row_data'])
+          .keys
+          .take(5)
+          .toList();
+    }
+    return const ['order_id', 'date', 'region', 'segment', 'revenue'];
+  }
+
+  String _figmaPreviewValue(Map<String, dynamic> row, String column) {
+    final data = row['row_data'] is Map
+        ? Map<String, dynamic>.from(row['row_data'])
+        : row;
+    final raw = data[column];
+    if (raw == null) return '—';
+    if (raw is num &&
+        (column.toLowerCase().contains('revenue') ||
+            column.toLowerCase().contains('amount') ||
+            column.toLowerCase().contains('sales'))) {
+      return '\$' + raw.toString();
+    }
+    return raw.toString();
+  }
+
+  Widget _figmaUploadDropZone({required bool enabled}) {
+    return CustomPaint(
+      painter: const _FigmaDatasetDashedBorderPainter(),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: enabled && !_uploading ? () => _upload() : null,
+          borderRadius: BorderRadius.circular(16),
+          child: Ink(
+            width: 704,
+            height: 240,
+            decoration: BoxDecoration(
+              color: _figmaPanel,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Stack(
+              children: [
+                const Positioned(
+                  left: 281,
+                  top: 31,
+                  width: 142,
+                  child: Text(
+                    '↑',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _figmaViolet,
+                      fontSize: 44,
+                      height: 1,
+                      fontWeight: FontWeight.w300,
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  left: 172,
+                  top: 92,
+                  width: 360,
+                  child: Text(
+                    'Drop your dataset here',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _figmaText,
+                      fontSize: 20,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  left: 172,
+                  top: 132,
+                  width: 360,
+                  child: Text(
+                    'CSV, XLSX or JSON · Up to 100 MB',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _figmaMuted,
+                      fontSize: 13,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 247,
+                  top: 182,
+                  width: 210,
+                  child: Text(
+                    enabled
+                        ? (_uploading ? 'upload in progress' : 'or browse files')
+                        : 'upload unavailable',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: _figmaViolet,
+                      fontSize: 14,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaSmoothStart() {
+    Widget item({
+      required double top,
+      required String number,
+      required String title,
+      required String detail,
+    }) {
+      return Positioned(
+        left: 24,
+        top: top,
+        width: 384,
+        height: 66,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              width: 28,
+              child: Text(
+                number,
+                style: const TextStyle(
+                  color: _figmaViolet,
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 40,
+              top: 0,
+              width: 320,
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: _figmaText,
+                  fontSize: 15,
+                  height: 1.45,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 40,
+              top: 32,
+              width: 320,
+              child: Text(
+                detail,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 12,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: 432,
+      height: 352,
+      decoration: BoxDecoration(
+        color: _figmaPanel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _figmaLine),
+      ),
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 24,
+            top: 24,
+            child: Text(
+              'A smooth start',
+              style: TextStyle(
+                color: _figmaText,
+                fontSize: 20,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          item(
+            top: 80,
+            number: '01',
+            title: 'Choose your source',
+            detail: 'CSV, XLSX or JSON up to 100 MB.',
+          ),
+          item(
+            top: 168,
+            number: '02',
+            title: 'Let us check the details',
+            detail: 'We detect types, gaps and duplicates.',
+          ),
+          item(
+            top: 256,
+            number: '03',
+            title: 'Keep control of your data',
+            detail: 'Review every fix before it is applied.',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _figmaUploadedRow(Map<String, dynamic>? dataset) {
+    return Container(
+      width: 704,
+      height: 88,
+      decoration: BoxDecoration(
+        color: _figmaPanel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _figmaLine),
+      ),
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 24,
+            top: 31,
+            child: Text(
+              '▤',
+              style: TextStyle(
+                color: _figmaCyan,
+                fontSize: 22,
+                height: 1,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 72,
+            top: 15,
+            width: 520,
+            child: Text(
+              _figmaFileName(dataset),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _figmaText,
+                fontSize: 15,
+                height: 1.45,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 72,
+            top: 47,
+            width: 560,
+            child: Text(
+              _figmaUploadMeta(dataset),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _figmaMuted,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ),
+          Positioned(
+            right: 28,
+            top: 30,
+            child: _uploading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.8,
+                      color: _figmaViolet,
+                    ),
+                  )
+                : const Text(
+                    '✓',
+                    style: TextStyle(
+                      color: _figmaPrimary,
+                      fontSize: 22,
+                      height: 1,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _figmaPreviewPanel(Map<String, dynamic>? dataset) {
+    final columns = _figmaPreviewColumns();
+    final previewRows = rows.take(3).toList();
+    final detectedColumns = profile?['column_names'] is List
+        ? (profile!['column_names'] as List).length
+        : int.tryParse((dataset?['column_count'] ?? '').toString()) ??
+            columns.length;
+
+    return Container(
+      width: 1160,
+      height: 256,
+      decoration: BoxDecoration(
+        color: _figmaPanel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _figmaLine),
+      ),
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 24,
+            top: 20,
+            child: Text(
+              'Preview your dataset',
+              style: TextStyle(
+                color: _figmaText,
+                fontSize: 18,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 24,
+            top: 53,
+            child: Text(
+              'First 3 rows · ' +
+                  detectedColumns.toString() +
+                  ' columns detected',
+              style: const TextStyle(
+                color: _figmaMuted,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ),
+          for (var columnIndex = 0;
+              columnIndex < columns.length && columnIndex < 5;
+              columnIndex++)
+            Positioned(
+              left: 24 + 224.0 * columnIndex,
+              top: 96,
+              width: 190,
+              child: Text(
+                columns[columnIndex],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 11,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          for (var rowIndex = 0; rowIndex < 3; rowIndex++)
+            for (var columnIndex = 0;
+                columnIndex < columns.length && columnIndex < 5;
+                columnIndex++)
+              Positioned(
+                left: 24 + 224.0 * columnIndex,
+                top: 132 + 36.0 * rowIndex,
+                width: 190,
+                child: Text(
+                  rowIndex < previewRows.length
+                      ? _figmaPreviewValue(
+                          previewRows[rowIndex],
+                          columns[columnIndex],
+                        )
+                      : '—',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _figmaText,
+                    fontSize: 13,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFigmaDatasetUploadDesktop() {
+    final dataset = _figmaDataset();
+    return SizedBox(
+      width: 1160,
+      height: 872,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Positioned(
+            left: 0,
+            top: 0,
+            child: Text(
+              'Bring your data into focus',
+              style: TextStyle(
+                color: _figmaText,
+                fontSize: 30,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 0,
+            top: 48,
+            child: Text(
+              'Upload once. Ask better questions, instantly.',
+              style: TextStyle(
+                color: _figmaMuted,
+                fontSize: 14,
+                height: 1.45,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 0,
+            top: 100,
+            child: Text(
+              '1  Upload dataset      →      2  Review quality      →      3  Start exploring',
+              style: TextStyle(
+                color: _figmaCyan,
+                fontSize: 13,
+                height: 1.45,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 160,
+            child: _figmaUploadDropZone(enabled: canUpload),
+          ),
+          Positioned(
+            left: 728,
+            top: 160,
+            child: _figmaSmoothStart(),
+          ),
+          Positioned(
+            left: 0,
+            top: 424,
+            child: _figmaUploadedRow(dataset),
+          ),
+          Positioned(
+            left: 0,
+            top: 536,
+            child: _figmaPreviewPanel(dataset),
+          ),
+          const Positioned(
+            left: 0,
+            top: 840,
+            width: 620,
+            child: Text(
+              '◊ Private by default. Your source data is never modified.',
+              style: TextStyle(
+                color: _figmaMuted,
+                fontSize: 11,
+                height: 1.45,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 952,
+            top: 824,
+            width: 208,
+            height: 48,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: dataset == null
+                    ? null
+                    : () {
+                        if (selected == null ||
+                            selected?['dataset_id']?.toString() !=
+                                dataset['dataset_id']?.toString()) {
+                          _select(dataset);
+                        }
+                      },
+                borderRadius: BorderRadius.circular(16),
+                child: Ink(
+                  decoration: BoxDecoration(
+                    color: _figmaPrimary,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: _figmaLine),
+                  ),
+                  child: const Center(
+                    child: Text(
+                      'Continue to quality →',
+                      style: TextStyle(
+                        color: _figmaText,
+                        fontSize: 14,
+                        height: 1.45,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFigmaDatasetUploadResponsive(BoxConstraints constraints) {
+    final dataset = _figmaDataset();
+    final tablet = constraints.maxWidth >= 720;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Bring your data into focus',
+          style: TextStyle(
+            color: _figmaText,
+            fontSize: 30,
+            height: 1.45,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const Text(
+          'Upload once. Ask better questions, instantly.',
+          style: TextStyle(
+            color: _figmaMuted,
+            fontSize: 14,
+            height: 1.45,
+          ),
+        ),
+        const SizedBox(height: 28),
+        const Text(
+          '1  Upload dataset   →   2  Review quality   →   3  Start exploring',
+          style: TextStyle(
+            color: _figmaCyan,
+            fontSize: 12,
+            height: 1.45,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 28),
+        if (tablet)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.fitWidth,
+                  alignment: Alignment.topLeft,
+                  child: _figmaUploadDropZone(enabled: canUpload),
+                ),
+              ),
+              const SizedBox(width: 24),
+              SizedBox(
+                width: 320,
+                child: FittedBox(
+                  fit: BoxFit.fitWidth,
+                  alignment: Alignment.topLeft,
+                  child: _figmaSmoothStart(),
+                ),
+              ),
+            ],
+          )
+        else ...[
+          FittedBox(
+            fit: BoxFit.fitWidth,
+            alignment: Alignment.topLeft,
+            child: _figmaUploadDropZone(enabled: canUpload),
+          ),
+          const SizedBox(height: 20),
+          FittedBox(
+            fit: BoxFit.fitWidth,
+            alignment: Alignment.topLeft,
+            child: _figmaSmoothStart(),
+          ),
+        ],
+        const SizedBox(height: 24),
+        FittedBox(
+          fit: BoxFit.fitWidth,
+          alignment: Alignment.topLeft,
+          child: _figmaUploadedRow(dataset),
+        ),
+        const SizedBox(height: 24),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: _figmaPreviewPanel(dataset),
+        ),
+        const SizedBox(height: 28),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 20,
+          children: [
+            const Text(
+              '◊ Private by default. Your source data is never modified.',
+              style: TextStyle(
+                color: _figmaMuted,
+                fontSize: 11,
+                height: 1.45,
+              ),
+            ),
+            SizedBox(
+              width: 208,
+              height: 48,
+              child: FilledButton(
+                onPressed: dataset == null ? null : () => _select(dataset),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _figmaPrimary,
+                  foregroundColor: _figmaText,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: const Text('Continue to quality →'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFigmaDatasetUpload() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 1100) {
+          return _buildFigmaDatasetUploadDesktop();
+        }
+        return _buildFigmaDatasetUploadResponsive(constraints);
+      },
+    );
+  }
+
   @override Widget build(BuildContext context) {
     if (loading) return ManagedDatasetAccessSkeleton(
       capabilities: widget.capabilities,
@@ -1714,6 +2415,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       const Text('We could not load the current access information. Please retry; no access settings were changed.', style: TextStyle(color: TechColors.textMuted, fontSize: 11, height: 1.4)),
       const SizedBox(height: 12), _action('RETRY', Icons.refresh, _load, active: true),
     ]));
+    if (widget.figmaWorkspaceUpload) return _buildFigmaDatasetUpload();
     final q = (search ?? '').trim().toLowerCase();
     final canManage = !widget.readOnly && _can('dataset.upload_grants.manage');
     final locationOptions = <String, String>{};
@@ -2061,4 +2763,34 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       )),
     ],
   ]));
+}
+
+
+class _FigmaDatasetDashedBorderPainter extends CustomPainter {
+  const _FigmaDatasetDashedBorderPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFA995FF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final rect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(16),
+    );
+    final path = Path()..addRRect(rect);
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end = (distance + 8).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance += 16;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FigmaDatasetDashedBorderPainter oldDelegate) =>
+      false;
 }
