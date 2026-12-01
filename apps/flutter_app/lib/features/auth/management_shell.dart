@@ -5998,10 +5998,9 @@ class _ManagementShellState extends State<ManagementShell> {
                   child: LayoutBuilder(
                     builder: (context, viewport) {
                       if (viewport.maxWidth >= _figmaDesktopBreakpoint) {
-                        return Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.topCenter,
+                        return SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: SingleChildScrollView(
                             child: SizedBox(
                               width: _figmaWorkspaceWidth,
                               height: _figmaWorkspaceHeight,
