@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../app_colors.dart';
@@ -345,26 +346,25 @@ class _SignInScreenState extends State<SignInScreen> {
   }) {
     return Container(
       height: 80,
-      padding: const EdgeInsets.fromLTRB(16, 11, 16, 10),
+      padding: const EdgeInsets.fromLTRB(15, 7, 15, 8),
       decoration: BoxDecoration(
         color: const Color(0xFF151922),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF343B4B)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2B3344)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 1),
           Text(
             label,
             style: const TextStyle(
-              color: Color(0xFF8F96A5),
-              fontSize: 10,
-              height: 1.2,
+              color: Color(0xFFA6B0C3),
+              fontSize: 12,
+              height: 1.45,
               fontWeight: FontWeight.w400,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 10),
           Expanded(
             child: TextField(
               controller: controller,
@@ -374,9 +374,9 @@ class _SignInScreenState extends State<SignInScreen> {
               textInputAction: textInputAction,
               cursorColor: const Color(0xFF78DEAF),
               style: const TextStyle(
-                color: Color(0xFFF4F5F7),
-                fontSize: 12,
-                height: 1.35,
+                color: Color(0xFFF3F5FA),
+                fontSize: 14,
+                height: 1.45,
                 fontWeight: FontWeight.w400,
               ),
               decoration: InputDecoration(
@@ -384,9 +384,9 @@ class _SignInScreenState extends State<SignInScreen> {
                 border: InputBorder.none,
                 hintText: hint,
                 hintStyle: const TextStyle(
-                  color: Color(0xFFF4F5F7),
-                  fontSize: 12,
-                  height: 1.35,
+                  color: Color(0xFFF3F5FA),
+                  fontSize: 14,
+                  height: 1.45,
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -408,20 +408,20 @@ class _SignInScreenState extends State<SignInScreen> {
         ? const Color(0xFF78DEAF)
         : const Color(0xFF1C2230);
     final border = primary
-        ? const Color(0xFF78DEAF)
-        : const Color(0xFF343B4B);
+        ? const Color(0xFF2B3344)
+        : const Color(0xFF2B3344);
     return SizedBox(
       height: 48,
       width: double.infinity,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           onTap: busy ? null : onTap,
           child: Ink(
             decoration: BoxDecoration(
               color: background,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: border),
             ),
             child: Center(
@@ -429,16 +429,16 @@ class _SignInScreenState extends State<SignInScreen> {
                   ? CupertinoActivityIndicator(
                       color: primary
                           ? const Color(0xFF0B0D12)
-                          : const Color(0xFFF7F8FA),
+                          : const Color(0xFFF3F5FA),
                     )
                   : Text(
                       label,
                       style: TextStyle(
                         color: primary
                             ? const Color(0xFFFFFFFF)
-                            : const Color(0xFFF7F8FA),
-                        fontSize: 12,
-                        height: 1.2,
+                            : const Color(0xFFF3F5FA),
+                        fontSize: 14,
+                        height: 1.45,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -466,7 +466,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 color: _rememberDevice
                     ? const Color(0xFFE9ECF1)
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(4),
                 border: Border.all(
                   color: _rememberDevice
                       ? const Color(0xFFE9ECF1)
@@ -487,9 +487,9 @@ class _SignInScreenState extends State<SignInScreen> {
         const Text(
           'Keep me signed in',
           style: TextStyle(
-            color: Color(0xFF9EA4B0),
-            fontSize: 10,
-            height: 1.2,
+            color: Color(0xFFA6B0C3),
+            fontSize: 13,
+            height: 1.45,
             fontWeight: FontWeight.w400,
           ),
         ),
@@ -497,7 +497,7 @@ class _SignInScreenState extends State<SignInScreen> {
         TextButton(
           onPressed: _loading || _transitioning ? null : _resetPassword,
           style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFFB8A7FF),
+            foregroundColor: const Color(0xFFA995FF),
             padding: EdgeInsets.zero,
             minimumSize: const Size(0, 20),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -505,9 +505,9 @@ class _SignInScreenState extends State<SignInScreen> {
           child: const Text(
             'Forgot password?',
             style: TextStyle(
-              color: Color(0xFFB8A7FF),
-              fontSize: 10,
-              height: 1.2,
+              color: Color(0xFFA995FF),
+              fontSize: 13,
+              height: 1.45,
               fontWeight: FontWeight.w400,
             ),
           ),
@@ -527,24 +527,27 @@ class _SignInScreenState extends State<SignInScreen> {
           onTap: _signInWithGoogle,
         ),
         const SizedBox(height: 24),
-        Row(
+        SizedBox(
+          height: 17,
+          child: Row(
           children: [
-            const Expanded(child: Divider(color: Color(0xFF303643), height: 1)),
+            const Expanded(child: SizedBox.shrink()),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Text(
                 'or continue with email',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.58),
-                  fontSize: 10,
-                  height: 1.2,
+                  fontSize: 12,
+                  height: 1.45,
                 ),
               ),
             ),
-            const Expanded(child: Divider(color: Color(0xFF303643), height: 1)),
+            const Expanded(child: SizedBox.shrink()),
           ],
         ),
-        const SizedBox(height: 24),
+        ),
+        const SizedBox(height: 31),
         _figmaAuthField(
           controller: _emailController,
           label: 'Work email',
@@ -563,7 +566,7 @@ class _SignInScreenState extends State<SignInScreen> {
           onSubmitted: _signIn,
         ),
         const SizedBox(height: 24),
-        SizedBox(height: 20, child: _figmaRememberControl()),
+        SizedBox(height: 19, child: _figmaRememberControl()),
         if (_error != null) ...[
           const SizedBox(height: 12),
           AuthGlassMessage(text: _error!, error: _messageIsError),
@@ -575,14 +578,14 @@ class _SignInScreenState extends State<SignInScreen> {
             child: const Text('Send verification email again'),
           ),
         ],
-        const SizedBox(height: 28),
+        const SizedBox(height: 37),
         _figmaActionButton(
-          label: 'Sign in  →',
+          label: 'Sign in →',
           busy: _loading,
           onTap: _signIn,
           primary: true,
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 32),
         Wrap(
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -590,9 +593,9 @@ class _SignInScreenState extends State<SignInScreen> {
             const Text(
               'New to InsightFlow? ',
               style: TextStyle(
-                color: Color(0xFF9EA4B0),
-                fontSize: 10,
-                height: 1.2,
+                color: Color(0xFFA6B0C3),
+                fontSize: 13,
+                height: 1.45,
               ),
             ),
             TextButton(
@@ -608,22 +611,22 @@ class _SignInScreenState extends State<SignInScreen> {
                 'Create an account',
                 style: TextStyle(
                   color: Color(0xFFF2F3F5),
-                  fontSize: 10,
-                  height: 1.2,
+                  fontSize: 12,
+                  height: 1.45,
                   fontWeight: FontWeight.w400,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 92),
+        const SizedBox(height: 93),
         Text(
           'By continuing, you agree to our Terms and Privacy Policy.',
           textAlign: TextAlign.left,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.48),
-            fontSize: 10,
-            height: 1.3,
+            fontSize: 12,
+            height: 1.45,
           ),
         ),
       ],
@@ -745,7 +748,7 @@ class _FigmaSignInScaffold extends StatelessWidget {
   static const double referenceHeight = 1040;
   static const double leftPanelWidth = 720;
   static const double rightPanelWidth = 720;
-  static const double desktopBreakpoint = 1100;
+  static const double desktopBreakpoint = 1280;
   static const double formWidth = 440;
   static const double rightFormLeftInset = 144;
 
@@ -753,33 +756,38 @@ class _FigmaSignInScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B0D12),
-      body: LayoutBuilder(
+    return DefaultTextStyle.merge(
+      style: GoogleFonts.inter(),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0D12),
+        body: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth < desktopBreakpoint) {
-            return _buildCompact(context);
+            return _buildCompact(
+              context,
+              tablet: constraints.maxWidth >= 768,
+            );
           }
 
-          final minHeight = constraints.maxHeight < referenceHeight
-              ? referenceHeight
-              : constraints.maxHeight;
-          return SingleChildScrollView(
-            physics: const ClampingScrollPhysics(),
-            child: SizedBox(
-              width: constraints.maxWidth,
-              height: minHeight,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: _buildLeftPanel()),
-                  Container(width: 1, color: const Color(0xFF1D222D)),
-                  Expanded(child: _buildRightPanel()),
-                ],
+          return Center(
+            child: FittedBox(
+              fit: BoxFit.contain,
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: referenceWidth,
+                height: referenceHeight,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(width: leftPanelWidth, child: _buildLeftPanel()),
+                    SizedBox(width: rightPanelWidth, child: _buildRightPanel()),
+                  ],
+                ),
               ),
             ),
           );
         },
+      ),
       ),
     );
   }
@@ -787,93 +795,88 @@ class _FigmaSignInScaffold extends StatelessWidget {
   Widget _buildLeftPanel() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final panelWidth = constraints.maxWidth;
-        final horizontalScale = panelWidth / leftPanelWidth;
-        final x = horizontalScale.clamp(0.82, 1.28);
         return Stack(
           fit: StackFit.expand,
           children: [
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+                  begin: Alignment(-0.33, -1),
+                  end: Alignment(0.33, 1),
                   colors: [
-                    Color(0xFF22173A),
-                    Color(0xFF121728),
-                    Color(0xFF091318),
+                    Color(0xFF21173B),
+                    Color(0xFF0A141A),
                   ],
-                  stops: [0.0, 0.52, 1.0],
+                  stops: [0.0, 0.83333],
                 ),
               ),
             ),
             Positioned(
-              left: 64 * x,
-              top: 64,
+              left: 64,
+              top: 56,
               child: const _FigmaBrandMark(),
             ),
             Positioned(
-              left: 64 * x,
-              top: 220,
+              left: 64,
+              top: 216,
               child: const Text(
                 'LESS GUESSWORK. MORE MOMENTUM.',
                 style: TextStyle(
                   color: Color(0xFF63D7F2),
-                  fontSize: 10,
-                  height: 1.2,
+                  fontSize: 12,
+                  height: 1.45,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.15,
                 ),
               ),
             ),
             Positioned(
-              left: 64 * x,
-              top: 268,
+              left: 64,
+              top: 256,
               child: const Text(
                 'Find the signal.\nMove forward.',
                 style: TextStyle(
-                  color: Color(0xFFF7F7FA),
-                  fontSize: 42,
-                  height: 1.19,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.9,
+                  color: Color(0xFFF3F5FA),
+                  fontSize: 56,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             Positioned(
-              left: 64 * x,
-              top: 452,
+              left: 64,
+              top: 448,
               child: const SizedBox(
-                width: 548,
+                width: 560,
                 child: Text(
-                  'Your AI-powered workspace for turning complex data into\nclear, confident decisions.',
+                  'Your AI-powered workspace for turning complex data into clear, confident decisions.',
                   style: TextStyle(
-                    color: Color(0xFFB0B4C1),
-                    fontSize: 16,
-                    height: 1.5,
+                    color: Color(0xFFA6B0C3),
+                    fontSize: 20,
+                    height: 1.45,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
               ),
             ),
             Positioned(
-              left: 64 * x,
+              left: 64,
               top: 592,
               child: SizedBox(
-                width: 592 * x,
+                width: 592,
                 height: 256,
                 child: const _FigmaInsightCard(),
               ),
             ),
             Positioned(
-              left: 64 * x,
-              top: 960,
+              left: 64,
+              top: 952,
               child: const Text(
                 'Built for curious minds. Designed for real decisions.',
                 style: TextStyle(
                   color: Color(0xFF838997),
-                  fontSize: 10,
-                  height: 1.2,
+                  fontSize: 12,
+                  height: 1.45,
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -897,7 +900,7 @@ class _FigmaSignInScaffold extends StatelessWidget {
             children: [
               Positioned(
                 left: left,
-                top: 188,
+                top: 184,
                 width: formWidth,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -905,35 +908,34 @@ class _FigmaSignInScaffold extends StatelessWidget {
                     const Text(
                       'WELCOME BACK',
                       style: TextStyle(
-                        color: Color(0xFFB8A7FF),
-                        fontSize: 10,
-                        height: 1.2,
+                        color: Color(0xFFA995FF),
+                        fontSize: 11,
+                        height: 1.45,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.2,
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 20),
                     const Text(
                       'Your next insight starts here.',
                       style: TextStyle(
-                        color: Color(0xFFF7F8FA),
-                        fontSize: 24,
-                        height: 1.2,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.25,
+                        color: Color(0xFFF3F5FA),
+                        fontSize: 30,
+                        height: 1.45,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 0),
                     const Text(
                       'Sign in to your InsightFlow workspace.',
                       style: TextStyle(
-                        color: Color(0xFFA3A8B4),
-                        fontSize: 13,
+                        color: Color(0xFFA6B0C3),
+                        fontSize: 15,
                         height: 1.45,
                         fontWeight: FontWeight.w400,
                       ),
                     ),
-                    const SizedBox(height: 36),
+                    const SizedBox(height: 28),
                     child,
                   ],
                 ),
@@ -945,12 +947,17 @@ class _FigmaSignInScaffold extends StatelessWidget {
     );
   }
 
-  Widget _buildCompact(BuildContext context) {
+  Widget _buildCompact(BuildContext context, {required bool tablet}) {
     return Container(
       color: const Color(0xFF0B0D12),
       child: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 40),
+          padding: EdgeInsets.fromLTRB(
+            tablet ? 64 : 24,
+            tablet ? 56 : 28,
+            tablet ? 64 : 24,
+            40,
+          ),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: formWidth),
@@ -962,7 +969,7 @@ class _FigmaSignInScaffold extends StatelessWidget {
                   const Text(
                     'WELCOME BACK',
                     style: TextStyle(
-                      color: Color(0xFFB8A7FF),
+                      color: Color(0xFFA995FF),
                       fontSize: 10,
                       height: 1.2,
                       fontWeight: FontWeight.w600,
@@ -972,7 +979,7 @@ class _FigmaSignInScaffold extends StatelessWidget {
                   const Text(
                     'Your next insight starts here.',
                     style: TextStyle(
-                      color: Color(0xFFF7F8FA),
+                      color: Color(0xFFF3F5FA),
                       fontSize: 24,
                       height: 1.2,
                       fontWeight: FontWeight.w700,
@@ -982,7 +989,7 @@ class _FigmaSignInScaffold extends StatelessWidget {
                   const Text(
                     'Sign in to your InsightFlow workspace.',
                     style: TextStyle(
-                      color: Color(0xFFA3A8B4),
+                      color: Color(0xFFA6B0C3),
                       fontSize: 13,
                       height: 1.45,
                     ),
@@ -1010,21 +1017,20 @@ class _FigmaBrandMark extends StatelessWidget {
         Text(
           '◇',
           style: TextStyle(
-            color: Color(0xFFF4F5F8),
+            color: Color(0xFFF3F5FA),
             fontSize: 24,
-            height: 1.0,
-            fontWeight: FontWeight.w400,
+            height: 1.45,
+            fontWeight: FontWeight.w600,
           ),
         ),
         SizedBox(width: 8),
         Text(
           'InsightFlow',
           style: TextStyle(
-            color: Color(0xFFF7F8FA),
-            fontSize: 20,
-            height: 1.0,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
+            color: Color(0xFFF3F5FA),
+            fontSize: 24,
+            height: 1.45,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -1037,13 +1043,13 @@ class _FigmaInsightCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const heights = <double>[20, 24, 22, 30, 40, 36, 44, 52, 48, 56];
+    const heights = <double>[19.6, 23.52, 21.28, 28, 35.84, 31.92, 40.32, 47.6, 44.8, 56];
     return Container(
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
       decoration: BoxDecoration(
         color: const Color(0xFF151922),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF354252)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2B3344)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1051,30 +1057,29 @@ class _FigmaInsightCard extends StatelessWidget {
           const Text(
             '✦ YOUR NEXT INSIGHT',
             style: TextStyle(
-              color: Color(0xFFB8A7FF),
-              fontSize: 9,
-              height: 1.2,
+              color: Color(0xFFA995FF),
+              fontSize: 11,
+              height: 1.45,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 24),
           const Text(
             'Revenue is up 12.8%. Here’s why.',
             style: TextStyle(
-              color: Color(0xFFF7F8FA),
-              fontSize: 18,
-              height: 1.2,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
+              color: Color(0xFFF3F5FA),
+              fontSize: 24,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 12),
           const Text(
             'Enterprise accounts are driving your strongest quarter yet.',
             style: TextStyle(
-              color: Color(0xFFA8AEB9),
-              fontSize: 12,
-              height: 1.35,
+              color: Color(0xFFA6B0C3),
+              fontSize: 15,
+              height: 1.45,
               fontWeight: FontWeight.w400,
             ),
           ),
@@ -1086,16 +1091,16 @@ class _FigmaInsightCard extends StatelessWidget {
               children: [
                 for (var index = 0; index < heights.length; index++) ...[
                   Container(
-                    width: 32,
+                    width: 36,
                     height: heights[index],
                     decoration: BoxDecoration(
                       color: index == heights.length - 1
-                          ? const Color(0xFF5DD9EA)
+                          ? const Color(0xFF66DFE8)
                           : const Color(0xFF78DEAF),
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
-                  if (index != heights.length - 1) const SizedBox(width: 22),
+                  if (index != heights.length - 1) const SizedBox(width: 18),
                 ],
               ],
             ),
