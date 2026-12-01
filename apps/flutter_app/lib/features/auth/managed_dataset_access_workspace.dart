@@ -1040,6 +1040,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     }
   }
 
+  // ignore: unused_element
   Future<void> _grant(String uid, List<String> permissions) async {
     final id = selected?['dataset_id']?.toString();
     if (id == null || id.isEmpty) return;
