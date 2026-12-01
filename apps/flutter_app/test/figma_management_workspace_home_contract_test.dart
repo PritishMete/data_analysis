@@ -100,7 +100,8 @@ void main() {
     expect(activeBuild, contains('ColoredBox(color: _figmaBackground)'));
     expect(activeBuild, isNot(contains('TechAnimatedBackground')));
     expect(activeBuild, contains('viewport.maxWidth >= _figmaDesktopBreakpoint'));
-    expect(activeBuild, contains('fit: BoxFit.scaleDown'));
+    expect(activeBuild, contains('scrollDirection: Axis.horizontal'));
+    expect(activeBuild, isNot(contains('FittedBox(')));
   });
 
   test('Management Cell follows Figma responsive sidebar rules', () {
