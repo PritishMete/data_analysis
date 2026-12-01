@@ -4836,24 +4836,26 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
             Positioned(
               left: 663,
-              top: 14,
+              top: 0,
               width: 260,
-              height: 44,
+              height: 72,
               child: Material(
                 color: Colors.transparent,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
                   onTap: _sectionAllowed(ManagementSection.people)
                       ? () => setState(() => section = ManagementSection.people)
                       : null,
-                  child: const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Search anything…    ⌘ K',
-                      style: TextStyle(
-                        color: _figmaMuted,
-                        fontSize: 13,
-                        height: 1.45,
+                  child: const Padding(
+                    padding: EdgeInsets.only(top: 23),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Text(
+                        'Search anything…    ⌘ K',
+                        style: TextStyle(
+                          color: _figmaMuted,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
                       ),
                     ),
                   ),
@@ -4862,11 +4864,12 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
             Positioned(
               left: 1039,
-              top: 14,
+              top: 23,
               width: 160,
-              height: 44,
+              height: 20,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   GestureDetector(
                     onTap: _showCurrentUserProfile,
@@ -4883,7 +4886,11 @@ class _ManagementShellState extends State<ManagementShell> {
                     padding: EdgeInsets.symmetric(horizontal: 13),
                     child: Text(
                       '•',
-                      style: TextStyle(color: _figmaMuted, fontSize: 13),
+                      style: TextStyle(
+                        color: _figmaMuted,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
                     ),
                   ),
                   Flexible(
@@ -5190,8 +5197,8 @@ class _ManagementShellState extends State<ManagementShell> {
             child: Stack(
               children: [
                 const Positioned(
-                  left: 23,
-                  top: 23,
+                  left: 24,
+                  top: 24,
                   child: Text(
                     'TURN QUESTIONS INTO CONFIDENCE',
                     style: TextStyle(
@@ -5203,8 +5210,8 @@ class _ManagementShellState extends State<ManagementShell> {
                   ),
                 ),
                 const Positioned(
-                  left: 23,
-                  top: 51,
+                  left: 24,
+                  top: 52,
                   child: Text(
                     'Your data has a story. Find it.',
                     style: TextStyle(
@@ -5216,8 +5223,8 @@ class _ManagementShellState extends State<ManagementShell> {
                   ),
                 ),
                 const Positioned(
-                  left: 23,
-                  top: 103,
+                  left: 24,
+                  top: 104,
                   child: Text(
                     'Ask a question in plain language. Get answers grounded in your data.',
                     style: TextStyle(
@@ -5228,8 +5235,8 @@ class _ManagementShellState extends State<ManagementShell> {
                   ),
                 ),
                 Positioned(
-                  left: 919,
-                  top: 63,
+                  left: 920,
+                  top: 64,
                   child: _figmaButton(
                     label: 'Open AI analyst ↗',
                     onTap: _canUi('analysis.run')
