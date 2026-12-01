@@ -2023,7 +2023,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           ),
           Positioned(
             left: 72,
-            top: 47,
+            top: 51,
             width: 560,
             child: Text(
               _figmaUploadMeta(dataset),
@@ -2165,7 +2165,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         children: [
           const Positioned(
             left: 0,
-            top: 0,
+            top: 4,
             child: Text(
               'Bring your data into focus',
               style: TextStyle(
@@ -2190,7 +2190,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           ),
           const Positioned(
             left: 0,
-            top: 100,
+            top: 106,
             child: Text(
               '1  Upload dataset      →      2  Review quality      →      3  Start exploring',
               style: TextStyle(
@@ -2405,6 +2405,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   }
 
   @override Widget build(BuildContext context) {
+    if (loading && widget.figmaWorkspaceUpload) {
+      return _buildFigmaDatasetUpload();
+    }
     if (loading) return ManagedDatasetAccessSkeleton(
       capabilities: widget.capabilities,
       readOnly: widget.readOnly,
@@ -2783,7 +2786,8 @@ class _FigmaDatasetDashedBorderPainter extends CustomPainter {
     for (final metric in path.computeMetrics()) {
       var distance = 0.0;
       while (distance < metric.length) {
-        final end = (distance + 8).clamp(0.0, metric.length);
+        final end =
+            (distance + 8).clamp(0.0, metric.length).toDouble();
         canvas.drawPath(metric.extractPath(distance, end), paint);
         distance += 16;
       }
