@@ -861,6 +861,7 @@ class _ManagementShellState extends State<ManagementShell> {
     style: const TextStyle(color: TechColors.textMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0),
   );
 
+  // ignore: unused_element
   Widget _title(String text, {String? detail, IconData? icon}) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -2756,6 +2757,7 @@ class _ManagementShellState extends State<ManagementShell> {
     ]);
   }
 
+  // ignore: unused_element
   Widget _sectionLoadingSkeleton() => switch (section) {
     ManagementSection.overview when _loadingManagementTier == 'team' ||
         _loadingManagementTier == 'section' ||
@@ -2976,6 +2978,7 @@ class _ManagementShellState extends State<ManagementShell> {
     ManagementSection.audit => 'Review recent organization activity and understand who performed important management actions.',
   };
 
+  // ignore: unused_element
   IconData _sectionIcon(ManagementSection value) => switch (value) {
     ManagementSection.overview => Icons.dashboard_outlined,
     ManagementSection.organization => Icons.account_tree_outlined,
@@ -3993,6 +3996,7 @@ class _ManagementShellState extends State<ManagementShell> {
     ),
   );
 
+  // ignore: unused_element
   Widget _buildManagementHeader() {
     final actor = overview['actor'];
     final actorName = actor is Map
@@ -4181,6 +4185,7 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
+  // ignore: unused_element
   Widget _buildManagementNavigation() {
     final tabs = <MapEntry<ManagementSection, String>>[
       const MapEntry(ManagementSection.overview, 'OVERVIEW'),
@@ -4279,6 +4284,7 @@ class _ManagementShellState extends State<ManagementShell> {
   String _branchIdentifier() =>
       _currentBranchSummary?['branch_identifier']?.toString().trim() ?? '';
 
+  // ignore: unused_element
   Widget _buildDashboardSidebar() {
     final nav = <(ManagementSection, String, IconData)>[
       (ManagementSection.overview, 'Dashboard', Icons.home_rounded),
@@ -5559,7 +5565,7 @@ class _ManagementShellState extends State<ManagementShell> {
               ? null
               : () {
                   Navigator.of(context).maybePop();
-                  onTap!();
+                  onTap();
                 },
           borderRadius: BorderRadius.circular(10),
           child: Ink(
