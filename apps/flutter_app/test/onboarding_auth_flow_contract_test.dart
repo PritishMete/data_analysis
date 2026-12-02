@@ -216,6 +216,29 @@ void main() {
     expect(gate, contains('_workspaceLookupFailureCode'));
   });
 
+  test('transient workspace lookup screen surfaces the safe failure code', () {
+    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+    final transientStart = gate.indexOf(
+      'case InsightFlowOnboardingState.transientFailure:',
+    );
+    final denialStart = gate.indexOf(
+      'case InsightFlowOnboardingState.authoritativeDenial:',
+      transientStart,
+    );
+    expect(transientStart, greaterThanOrEqualTo(0));
+    expect(denialStart, greaterThan(transientStart));
+    final transientBlock = gate.substring(transientStart, denialStart);
+    expect(
+      transientBlock,
+      contains('final failureCode = _workspaceLookupFailureCode;'),
+    );
+    expect(transientBlock, contains('Diagnostic code: $failureCode'));
+    expect(
+      transientBlock,
+      contains('ORGANIZATION AUTHORIZATION TEMPORARILY UNAVAILABLE'),
+    );
+  });
+
   test('startup waits for authoritative organization lookup before rendering registration', () {
     final http = File('lib/core/auth/authenticated_http.dart')
         .readAsStringSync();
