@@ -508,12 +508,15 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         );
         break;
       case InsightFlowOnboardingState.transientFailure:
+        final failureCode = _workspaceLookupFailureCode;
         authenticatedChild = AuthGlassScaffold(
           title: 'AUTH / WORKSPACE LOOKUP',
           subtitle: 'ORGANIZATION AUTHORIZATION TEMPORARILY UNAVAILABLE',
           children: [
-            const AuthGlassMessage(
-              text: 'InsightFlow could not confirm your organization membership. Your account was not sent to company registration. Retry when the organization service is available.',
+            AuthGlassMessage(
+              text: failureCode == null
+                  ? 'InsightFlow could not confirm your organization membership. Your account was not sent to company registration. Retry when the organization service is available.'
+                  : 'InsightFlow could not confirm your organization membership. Your account was not sent to company registration. Retry when the organization service is available. Diagnostic code: $failureCode',
             ),
             const SizedBox(height: 12),
             GlassButton.custom(
