@@ -148,7 +148,17 @@ void main() {
       ).readAsStringSync();
 
       expect(http, contains('/v1/authz/invitations/pending'));
-      expect(http, contains('supabaseAuthHeaders()'));
+      expect(
+        http,
+        contains('fetchInsightFlowPendingInvitations({\\n  String? accessToken,'),
+      );
+      expect(http, contains("headers: {'Authorization': 'Bearer \\$token'}"));
+      expect(
+        RegExp(r'fetchInsightFlowPendingInvitations\\(\\s*accessToken: session\\.accessToken,')
+            .allMatches(http)
+            .length,
+        2,
+      );
       expect(
         onboarding,
         contains('InsightFlowSupabaseAuthService.ensureSession()'),
@@ -162,6 +172,27 @@ void main() {
       expect(onboarding, isNot(contains('InsightFlowAuthService.currentUser')));
     },
   );
+
+  test('no-membership invitation lookup reuses the authoritative session token', () {
+    final http = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
+    expect(
+      http,
+      contains('var token = accessToken?.trim() ?? \'\';'),
+    );
+    expect(
+      http,
+      contains("headers: {'Authorization': 'Bearer \\$token'}"),
+    );
+    expect(
+      http,
+      isNot(
+        contains(
+          "Uri.parse('\\$insightFlowBackendBaseUrl/v1/authz/invitations/pending'),\\n        headers: await supabaseAuthHeaders(),",
+        ),
+      ),
+    );
+  });
 
   test('transient authorization failures preserve safe diagnostic codes', () {
     final http = File('lib/core/auth/authenticated_http.dart')
