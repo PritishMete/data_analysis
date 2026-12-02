@@ -184,15 +184,17 @@ void main() {
       http,
       contains(r"headers: {'Authorization': 'Bearer $token'}"),
     );
-    expect(
-      http,
-      isNot(
-        contains(
-          r"Uri.parse('$insightFlowBackendBaseUrl/v1/authz/invitations/pending'),
-        headers: await supabaseAuthHeaders(),",
-        ),
-      ),
+    final pendingStart = http.indexOf(
+      'Future<List<Map<String, dynamic>>> fetchInsightFlowPendingInvitations',
     );
+    final pendingEnd = http.indexOf(
+      'class _AuthenticationRequiredFailure',
+      pendingStart,
+    );
+    expect(pendingStart, greaterThanOrEqualTo(0));
+    expect(pendingEnd, greaterThan(pendingStart));
+    final pendingLookup = http.substring(pendingStart, pendingEnd);
+    expect(pendingLookup, isNot(contains('supabaseAuthHeaders()')));
   });
 
   test('transient authorization failures preserve safe diagnostic codes', () {
