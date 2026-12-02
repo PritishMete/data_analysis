@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
@@ -396,24 +397,14 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
       return const _SupabaseEmailVerificationScreen();
     }
     if (_workspaceLookupFailed) {
-      return AuthGlassScaffold(
+      return _FigmaAuthStatusScaffold(
         title: 'AUTH / WORKSPACE LOOKUP',
         subtitle: 'AUTHENTICATED IDENTITY VERIFIED',
-        children: [
-          const AuthGlassMessage(
-            text:
-                'InsightFlow could not confirm your organization membership. Your account was not sent to the data workspace. Retry when the organization service is available.',
-          ),
-          const SizedBox(height: 12),
-          GlassButton.custom(
-            onTap: _refresh,
-            width: double.infinity,
-            height: 44,
-            shape: const LiquidRoundedSuperellipse(borderRadius: 14),
-            label: 'Retry',
-            child: const Text('Retry'),
-          ),
-        ],
+        message:
+            'InsightFlow could not confirm your organization membership. Your account was not sent to the data workspace. Retry when the organization service is available.',
+        error: true,
+        actionLabel: 'Retry',
+        onAction: _refresh,
       );
     }
 
@@ -546,22 +537,357 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
   }
 }
 
+
+class _FigmaAuthStatusScaffold extends StatelessWidget {
+  const _FigmaAuthStatusScaffold({
+    required this.title,
+    required this.subtitle,
+    this.message,
+    this.loading = false,
+    this.error = false,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  static const double _referenceWidth = 1440;
+  static const double _referenceHeight = 1040;
+  static const double _desktopBreakpoint = 1280;
+  static const double _tabletBreakpoint = 768;
+  static const double _panelWidth = 568;
+
+  static const Color _background = Color(0xFF0B0D12);
+  static const Color _panel = Color(0xFF151922);
+  static const Color _raised = Color(0xFF1C2230);
+  static const Color _line = Color(0xFF2B3344);
+  static const Color _text = Color(0xFFF3F5FA);
+  static const Color _muted = Color(0xFFA6B0C3);
+  static const Color _violet = Color(0xFFA995FF);
+  static const Color _cyan = Color(0xFF66DFE8);
+  static const Color _primary = Color(0xFF78DEAF);
+  static const Color _danger = Color(0xFFFF7A90);
+
+  final String title;
+  final String subtitle;
+  final String? message;
+  final bool loading;
+  final bool error;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseTheme = Theme.of(context);
+    return Theme(
+      data: baseTheme.copyWith(
+        textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
+        primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
+      ),
+      child: Scaffold(
+        backgroundColor: _background,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= _desktopBreakpoint) {
+              return Center(
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  alignment: Alignment.center,
+                  child: SizedBox(
+                    width: _referenceWidth,
+                    height: _referenceHeight,
+                    child: _buildReferenceCanvas(),
+                  ),
+                ),
+              );
+            }
+            return _buildCompact(
+              tablet: constraints.maxWidth >= _tabletBreakpoint,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReferenceCanvas() {
+    return ColoredBox(
+      color: _background,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Positioned(
+            left: 48,
+            top: 48,
+            child: _FigmaAuthStatusBrand(),
+          ),
+          Center(child: _buildPanel()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompact({required bool tablet}) {
+    return ColoredBox(
+      color: _background,
+      child: SafeArea(
+        child: Stack(
+          children: [
+            Positioned(
+              left: tablet ? 32 : 20,
+              top: tablet ? 28 : 20,
+              child: const _FigmaAuthStatusBrand(),
+            ),
+            Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  tablet ? 32 : 16,
+                  96,
+                  tablet ? 32 : 16,
+                  32,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _panelWidth),
+                  child: _buildPanel(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPanel() {
+    return Container(
+      width: _panelWidth,
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        color: _panel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _line),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: _raised,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _line),
+                ),
+                child: Icon(
+                  error
+                      ? Icons.error_outline_rounded
+                      : Icons.lock_outline_rounded,
+                  size: 22,
+                  color: error ? _danger : _primary,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: _text,
+                        fontSize: 22,
+                        height: 1.25,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        color: _muted,
+                        fontSize: 13,
+                        height: 1.45,
+                        fontWeight: FontWeight.w400,
+                        letterSpacing: 0.1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          const Divider(height: 1, thickness: 1, color: _line),
+          if (loading) ...[
+            const SizedBox(height: 28),
+            Row(
+              children: [
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: _violet,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Text(
+                    'Securing your workspace and permissions…',
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 14,
+                      height: 1.45,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Padding(
+              padding: EdgeInsets.only(left: 36),
+              child: Text(
+                'Your data workspace opens only after organization access is verified.',
+                style: TextStyle(
+                  color: _muted,
+                  fontSize: 12,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ),
+          ],
+          if (message != null) ...[
+            const SizedBox(height: 24),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: _raised,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _line),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    error
+                        ? Icons.info_outline_rounded
+                        : Icons.check_circle_outline_rounded,
+                    size: 18,
+                    color: error ? _danger : _cyan,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      message!,
+                      style: const TextStyle(
+                        color: _text,
+                        fontSize: 13,
+                        height: 1.55,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 20),
+            SizedBox(
+              height: 48,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onAction,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Ink(
+                    decoration: BoxDecoration(
+                      color: _primary,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: _line),
+                    ),
+                    child: Center(
+                      child: Text(
+                        actionLabel!,
+                        style: const TextStyle(
+                          color: _text,
+                          fontSize: 14,
+                          height: 1.45,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FigmaAuthStatusBrand extends StatelessWidget {
+  const _FigmaAuthStatusBrand();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      height: 40,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: _FigmaAuthStatusScaffold._raised,
+              borderRadius: BorderRadius.all(Radius.circular(12)),
+              border: Border.fromBorderSide(
+                BorderSide(color: _FigmaAuthStatusScaffold._line),
+              ),
+            ),
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(
+                Icons.auto_awesome_rounded,
+                size: 18,
+                color: _FigmaAuthStatusScaffold._violet,
+              ),
+            ),
+          ),
+          SizedBox(width: 12),
+          Text(
+            'InsightFlow',
+            style: TextStyle(
+              color: _FigmaAuthStatusScaffold._text,
+              fontSize: 18,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
 class _AuthLoading extends StatelessWidget {
   const _AuthLoading();
 
   @override
   Widget build(BuildContext context) {
-    return const AuthGlassScaffold(
+    return const _FigmaAuthStatusScaffold(
       title: 'AUTH / INITIALIZING',
       subtitle: 'CHECKING IDENTITY AND WORKSPACE AUTHORIZATION',
-      children: [
-        Center(
-          child: CircularProgressIndicator(
-            strokeWidth: 1.8,
-            color: TechColors.borderActive,
-          ),
-        ),
-      ],
+      loading: true,
     );
   }
 }
@@ -571,15 +897,12 @@ class _AuthError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const AuthGlassScaffold(
+    return const _FigmaAuthStatusScaffold(
       title: 'AUTH / ERROR',
       subtitle: 'AUTHENTICATION CHANNEL UNAVAILABLE',
-      children: [
-        AuthGlassMessage(
-          text:
-              'Authentication could not be initialized. Please reload the add-in.',
-        ),
-      ],
+      message:
+          'Authentication could not be initialized. Please reload the add-in.',
+      error: true,
     );
   }
 }
