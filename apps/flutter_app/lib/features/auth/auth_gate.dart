@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -32,9 +33,11 @@ class AuthGate extends StatelessWidget {
     try {
       final values = <String, String>{...query};
       if (fragment.isNotEmpty) {
-        values.addAll(Uri.splitQueryString(
-          fragment.startsWith('#') ? fragment.substring(1) : fragment,
-        ));
+        values.addAll(
+          Uri.splitQueryString(
+            fragment.startsWith('#') ? fragment.substring(1) : fragment,
+          ),
+        );
       }
       final error = (values['error'] ?? '').toLowerCase();
       final code = (values['error_code'] ?? '').toLowerCase();
@@ -89,7 +92,6 @@ class AuthGate extends StatelessWidget {
   }
 }
 
-
 class _SupabaseRedirectErrorScreen extends StatelessWidget {
   const _SupabaseRedirectErrorScreen({required this.message});
 
@@ -105,7 +107,11 @@ class _SupabaseRedirectErrorScreen extends StatelessWidget {
         const SizedBox(height: 12),
         const Text(
           'Use Sign in to return to InsightFlow. Email confirmation is checked again before workspace access.',
-          style: TextStyle(color: TechColors.textMuted, fontSize: 10, height: 1.35),
+          style: TextStyle(
+            color: TechColors.textMuted,
+            fontSize: 10,
+            height: 1.35,
+          ),
         ),
         const SizedBox(height: 12),
         GlassButton.custom(
@@ -204,8 +210,7 @@ class _SupabaseEmailVerificationScreenState
       subtitle: email,
       children: [
         AuthGlassMessage(
-          text: _message ??
-              'Your account is created, but your email address is not verified yet. Verify your email before continuing.',
+          text: _message ?? 'Your account is created, but your email address is not verified yet. Verify your email before continuing.',
           error: _error,
         ),
         const SizedBox(height: 14),
@@ -216,8 +221,10 @@ class _SupabaseEmailVerificationScreenState
           height: 44,
           shape: const LiquidRoundedSuperellipse(borderRadius: 14),
           label: 'Check verification',
-          child: const Text('Check verification',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          child: const Text(
+            'Check verification',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
         ),
         const SizedBox(height: 8),
         GlassButton.custom(
@@ -227,8 +234,10 @@ class _SupabaseEmailVerificationScreenState
           height: 44,
           shape: const LiquidRoundedSuperellipse(borderRadius: 14),
           label: 'Resend verification email',
-          child: const Text('Resend verification email',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          child: const Text(
+            'Resend verification email',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
         ),
         const SizedBox(height: 8),
         TextButton(
@@ -253,6 +262,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
   bool _loading = true;
   bool _verificationRequired = false;
   bool _workspaceLookupFailed = false;
+  String? _workspaceLookupFailureCode;
   InsightFlowOnboardingState _onboardingState =
       InsightFlowOnboardingState.initializing;
   List<Map<String, dynamic>> _pendingInvitations = const [];
@@ -266,9 +276,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
     _refresh();
   }
 
-  Future<void> _refresh({
-    bool showLoading = true,
-  }) async {
+  Future<void> _refresh({bool showLoading = true}) async {
     if (!mounted) return;
 
     if (showLoading) {
@@ -276,6 +284,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         _loading = true;
         _verificationRequired = false;
         _workspaceLookupFailed = false;
+        _workspaceLookupFailureCode = null;
       });
     }
 
@@ -341,14 +350,22 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         setState(() {
           _loading = false;
           _workspaceLookupFailed = true;
+          _workspaceLookupFailureCode = 'authorization_resolution_unavailable';
         });
         return;
+      }
+
+      if (resolved.failureCode != null) {
+        debugPrint(
+          '[authz] workspace_lookup_failure code=${resolved.failureCode}',
+        );
       }
 
       setState(() {
         _loading = false;
         _verificationRequired = false;
         _workspaceLookupFailed = false;
+        _workspaceLookupFailureCode = resolved.failureCode;
         _onboardingState = resolved.state;
         _pendingInvitations = resolved.pendingInvitations;
         _authoritativeWorkspaceId = resolved.workspaceId;
@@ -356,7 +373,8 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
       });
     } on AuthException catch (error) {
       final message = error.message.toLowerCase();
-      final invalidSession = message.contains('user not found') ||
+      final invalidSession =
+          message.contains('user not found') ||
           message.contains('user does not exist') ||
           message.contains('does not exist') ||
           message.contains('invalid jwt') ||
@@ -370,6 +388,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         setState(() {
           _loading = false;
           _workspaceLookupFailed = true;
+          _workspaceLookupFailureCode = 'auth_exception';
         });
       }
     } catch (_) {
@@ -377,6 +396,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         setState(() {
           _loading = false;
           _workspaceLookupFailed = true;
+          _workspaceLookupFailureCode = 'unexpected_auth_gate_failure';
         });
       }
     }
@@ -400,8 +420,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
       return _FigmaAuthStatusScaffold(
         title: 'AUTH / WORKSPACE LOOKUP',
         subtitle: 'AUTHENTICATED IDENTITY VERIFIED',
-        message:
-            'InsightFlow could not confirm your organization membership. Your account was not sent to the data workspace. Retry when the organization service is available.',
+        message: 'InsightFlow could not confirm your organization membership. Your account was not sent to the data workspace. Retry when the organization service is available.',
         error: true,
         actionLabel: 'Retry',
         onAction: _refresh,
@@ -425,16 +444,16 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
       case InsightFlowOnboardingState.activeMember:
         // The backend /v1/authz/me response supplies role IDs. Never infer a
         // role from a display name or cached preference.
-        final landingRole =
-            resolveInsightFlowLandingRole(_authoritativeRoleIds);
+        final landingRole = resolveInsightFlowLandingRole(
+          _authoritativeRoleIds,
+        );
         if (landingRole == null) {
           authenticatedChild = AuthGlassScaffold(
             title: 'AUTH / ROLE VERIFICATION',
             subtitle: 'NO UNAMBIGUOUS ACTIVE ROLE',
             children: [
               const AuthGlassMessage(
-                text:
-                    'InsightFlow could not verify one authorized role for this active membership. Access is blocked until the organization administrator resolves the assignment.',
+                text: 'InsightFlow could not verify one authorized role for this active membership. Access is blocked until the organization administrator resolves the assignment.',
                 error: true,
               ),
               const SizedBox(height: 12),
@@ -460,8 +479,9 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
               authenticatedChild = const DataScreen();
               break;
             case 'external_viewer':
-              authenticatedChild =
-                  const ManagedDatasetAccessWorkspace(readOnly: true);
+              authenticatedChild = const ManagedDatasetAccessWorkspace(
+                readOnly: true,
+              );
               break;
             default:
               authenticatedChild = const _AuthError();
@@ -490,8 +510,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
           subtitle: 'ORGANIZATION AUTHORIZATION TEMPORARILY UNAVAILABLE',
           children: [
             const AuthGlassMessage(
-              text:
-                  'InsightFlow could not confirm your organization membership. Your account was not sent to company registration. Retry when the organization service is available.',
+              text: 'InsightFlow could not confirm your organization membership. Your account was not sent to company registration. Retry when the organization service is available.',
             ),
             const SizedBox(height: 12),
             GlassButton.custom(
@@ -511,8 +530,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
           subtitle: 'ORGANIZATION AUTHORIZATION REJECTED',
           children: [
             const AuthGlassMessage(
-              text:
-                  'Your InsightFlow identity is still signed in, but organization access was denied. Cached workspace data cannot restore access. Retry later or contact your organization administrator. You can sign out manually below.',
+              text: 'Your InsightFlow identity is still signed in, but organization access was denied. Cached workspace data cannot restore access. Retry later or contact your organization administrator. You can sign out manually below.',
               error: true,
             ),
             const SizedBox(height: 12),
@@ -536,7 +554,6 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
     return AuthenticatedBrandShell(child: authenticatedChild);
   }
 }
-
 
 class _FigmaAuthStatusScaffold extends StatelessWidget {
   const _FigmaAuthStatusScaffold({
@@ -580,7 +597,9 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
     return Theme(
       data: baseTheme.copyWith(
         textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
-        primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
+        primaryTextTheme: GoogleFonts.interTextTheme(
+          baseTheme.primaryTextTheme,
+        ),
       ),
       child: Scaffold(
         backgroundColor: _background,
@@ -614,11 +633,7 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const Positioned(
-            left: 48,
-            top: 48,
-            child: _FigmaAuthStatusBrand(),
-          ),
+          const Positioned(left: 48, top: 48, child: _FigmaAuthStatusBrand()),
           Center(child: _buildPanel()),
         ],
       ),
@@ -877,7 +892,6 @@ class _FigmaAuthStatusBrand extends StatelessWidget {
     );
   }
 }
-
 
 class _AuthLoading extends StatelessWidget {
   const _AuthLoading();
