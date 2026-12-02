@@ -2,16 +2,27 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-void main() { // Pages deployment trigger: keep the startup authorization contract deployed. CI runs the existing Flutter Pages pipeline for this source contract. This comment is intentionally non-functional.
+void main() {
+  // Pages deployment trigger: keep the startup authorization contract deployed. CI runs the existing Flutter Pages pipeline for this source contract. This comment is intentionally non-functional.
   test('startup authorization accommodates Render cold starts', () {
-    final source = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
-    expect(source, contains('insightFlowAuthorizationTimeout = Duration(seconds: 45)'));
-    expect(RegExp(r'\.timeout\(insightFlowAuthorizationTimeout\)').allMatches(source).length, 2);
+    final source = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
+    expect(
+      source,
+      contains('insightFlowAuthorizationTimeout = Duration(seconds: 45)'),
+    );
+    expect(
+      RegExp(r'\.timeout\(insightFlowAuthorizationTimeout\)')
+          .allMatches(source)
+          .length,
+      2,
+    );
   });
 
   test('AuthGate distinguishes active, invitation, no-membership and failure states', () {
     final source = File('lib/features/auth/auth_gate.dart').readAsStringSync();
-    final http = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
+    final http = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
 
     for (final state in [
       'InsightFlowOnboardingState.activeMember',
@@ -41,35 +52,36 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
       source,
       contains("ORGANIZATION AUTHORIZATION TEMPORARILY UNAVAILABLE"),
     );
-    expect(
-      source,
-      contains("Cached workspace data cannot restore access."),
-    );
-    expect(
-      source,
-      contains("Your InsightFlow identity is still signed in"),
-    );
+    expect(source, contains("Cached workspace data cannot restore access."));
+    expect(source, contains("Your InsightFlow identity is still signed in"));
   });
 
-  test('authoritative user lookup refreshes an expired session before getUser', () {
-    final auth = File('lib/core/auth/supabase_auth_service.dart').readAsStringSync();
-    final start = auth.indexOf('static Future<User?> fetchAuthoritativeUser');
-    final end = auth.indexOf('static String userFacingAuthError', start);
-    expect(start, greaterThanOrEqualTo(0));
-    expect(end, greaterThan(start));
-    final lookup = auth.substring(start, end);
-    expect(lookup, contains('ensureSession(timeout: timeout)'));
-    final getUserPattern = RegExp(r'client\.auth\.getUser\(\s*session\.accessToken\s*\)');
-    expect(lookup, contains('client.auth.getUser'));
-    expect(getUserPattern.hasMatch(lookup), isTrue);
-    expect(
-      lookup.indexOf('ensureSession(timeout: timeout)'),
-      lessThan(getUserPattern.firstMatch(lookup)!.start),
-    );
-  });
+  test(
+    'authoritative user lookup refreshes an expired session before getUser',
+    () {
+      final auth = File('lib/core/auth/supabase_auth_service.dart')
+          .readAsStringSync();
+      final start = auth.indexOf('static Future<User?> fetchAuthoritativeUser');
+      final end = auth.indexOf('static String userFacingAuthError', start);
+      expect(start, greaterThanOrEqualTo(0));
+      expect(end, greaterThan(start));
+      final lookup = auth.substring(start, end);
+      expect(lookup, contains('ensureSession(timeout: timeout)'));
+      final getUserPattern = RegExp(
+        r'client\.auth\.getUser\(\s*session\.accessToken\s*\)',
+      );
+      expect(lookup, contains('client.auth.getUser'));
+      expect(getUserPattern.hasMatch(lookup), isTrue);
+      expect(
+        lookup.indexOf('ensureSession(timeout: timeout)'),
+        lessThan(getUserPattern.firstMatch(lookup)!.start),
+      );
+    },
+  );
 
   test('authorization denial does not terminate a valid Supabase login', () {
-    final http = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
+    final http = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
     final meStart = http.indexOf(
       '// A 403 is an authorization decision, not a logout instruction.',
     );
@@ -77,14 +89,18 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
     expect(meStart, greaterThanOrEqualTo(0));
     expect(meEnd, greaterThan(meStart));
     final forbiddenBlock = http.substring(meStart, meEnd);
-    expect(forbiddenBlock, contains('InsightFlowOnboardingState.authoritativeDenial'));
+    expect(
+      forbiddenBlock,
+      contains('InsightFlowOnboardingState.authoritativeDenial'),
+    );
     expect(forbiddenBlock, isNot(contains('signOut()')));
     expect(http, contains('if (response.statusCode == 401)'));
     expect(http, contains('_AuthenticationRequiredFailure()'));
   });
 
   test('company registration locks before session preflight and catches the whole operation', () {
-    final company = File('lib/features/auth/company_registration_screen.dart').readAsStringSync();
+    final company = File('lib/features/auth/company_registration_screen.dart')
+        .readAsStringSync();
     final start = company.indexOf('Future<void> _register() async {');
     final end = company.indexOf('Widget _field(', start);
     expect(start, greaterThanOrEqualTo(0));
@@ -104,9 +120,13 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
   });
 
   test('signup prevents duplicate submissions and onboarding controllers are disposed', () {
-    final signup = File('lib/features/auth/sign_up_screen.dart').readAsStringSync();
-    final company = File('lib/features/auth/company_registration_screen.dart').readAsStringSync();
-    final employee = File('lib/features/auth/employee_profile_onboarding_screen.dart').readAsStringSync();
+    final signup = File('lib/features/auth/sign_up_screen.dart')
+        .readAsStringSync();
+    final company = File('lib/features/auth/company_registration_screen.dart')
+        .readAsStringSync();
+    final employee = File(
+      'lib/features/auth/employee_profile_onboarding_screen.dart',
+    ).readAsStringSync();
     final normalizedSignup = signup.replaceAll('\r\n', '\n');
     final normalizedCompany = company.replaceAll('\r\n', '\n');
     final normalizedEmployee = employee.replaceAll('\r\n', '\n');
@@ -118,22 +138,53 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
     expect(normalizedEmployee, contains('_proofNumber,\n    ])'));
   });
 
-  test('pending invitation lookup and acceptance use Supabase authentication', () {
-    final http = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
-    final onboarding =
-        File('lib/features/auth/organization_onboarding_screen.dart').readAsStringSync();
+  test(
+    'pending invitation lookup and acceptance use Supabase authentication',
+    () {
+      final http = File('lib/core/auth/authenticated_http.dart')
+          .readAsStringSync();
+      final onboarding = File(
+        'lib/features/auth/organization_onboarding_screen.dart',
+      ).readAsStringSync();
 
-    expect(http, contains('/v1/authz/invitations/pending'));
-    expect(http, contains('supabaseAuthHeaders()'));
-    expect(onboarding, contains('InsightFlowSupabaseAuthService.ensureSession()'));
-    expect(onboarding, contains('final headers = await supabaseAuthHeaders();'));
-    expect(onboarding, contains("invitation['organization_id']?.toString()"));
-    expect(onboarding, isNot(contains('firebaseAuthHeaders(')));
-    expect(onboarding, isNot(contains('InsightFlowAuthService.currentUser')));
+      expect(http, contains('/v1/authz/invitations/pending'));
+      expect(http, contains('supabaseAuthHeaders()'));
+      expect(
+        onboarding,
+        contains('InsightFlowSupabaseAuthService.ensureSession()'),
+      );
+      expect(
+        onboarding,
+        contains('final headers = await supabaseAuthHeaders();'),
+      );
+      expect(onboarding, contains("invitation['organization_id']?.toString()"));
+      expect(onboarding, isNot(contains('firebaseAuthHeaders(')));
+      expect(onboarding, isNot(contains('InsightFlowAuthService.currentUser')));
+    },
+  );
+
+  test('transient authorization failures preserve safe diagnostic codes', () {
+    final http = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
+    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+    expect(http, contains('return lastTransient;'));
+    for (final code in [
+      'session_unavailable',
+      'authorization_request_failed',
+      'authorization_response_malformed',
+      'invitation_lookup_failed',
+      'workspace_id_missing',
+      'workspace_membership_inconsistent',
+    ]) {
+      expect(http, contains("failureCode: '$code'"));
+    }
+    expect(gate, contains('workspace_lookup_failure code='));
+    expect(gate, contains('_workspaceLookupFailureCode'));
   });
 
   test('startup waits for authoritative organization lookup before rendering registration', () {
-    final http = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
+    final http = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
     final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
 
     expect(http, contains('reconcileInsightFlowOnboardingWithRetry'));
@@ -141,7 +192,10 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
     expect(http, contains('InsightFlowOnboardingState.authoritativeDenial'));
     expect(http, contains('InsightFlowOnboardingState.noMembership'));
     expect(gate, contains('_loading = true;'));
-    expect(gate, contains('resolveInsightFlowOnboardingStateFromBackend(widget.user.uid)'));
+    expect(
+      gate,
+      contains('resolveInsightFlowOnboardingStateFromBackend(widget.user.uid)'),
+    );
     expect(gate, contains('if (_loading) return const _AuthLoading();'));
     expect(gate, contains('case InsightFlowOnboardingState.noMembership:'));
     expect(gate, contains('Registration is never the default/fallback state'));
@@ -150,19 +204,24 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
   });
 
   test('active invited employees are gated by backend profile completion before Management Cell', () {
-    final http = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
+    final http = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
     final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
     // Profile completion is read from the authoritative top-level /me response.
     expect(http, contains("decoded['profile_complete']"));
     expect(http, contains('InsightFlowOnboardingState.profileIncomplete'));
-    expect(gate, contains('case InsightFlowOnboardingState.profileIncomplete:'));
+    expect(
+      gate,
+      contains('case InsightFlowOnboardingState.profileIncomplete:'),
+    );
     expect(gate, contains('EmployeeProfileOnboardingScreen('));
     expect(gate, contains('case InsightFlowOnboardingState.activeMember:'));
     expect(gate, contains('ManagementShell()'));
   });
 
   test('authoritative /me top-level state controls onboarding before workspace details', () {
-    final http = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
+    final http = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
     final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
 
     expect(http, contains("decoded['membership_status']"));
@@ -178,42 +237,55 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
     expect(gate, contains('workspaceId: _authoritativeWorkspaceId ?? \'\''));
   });
 
-  test('active employee with missing profile_complete cannot become activeMember', () {
-    final http = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
-    final profileGuard = http.indexOf('if (profileComplete != true)');
-    final activeReturn = http.indexOf(
-      'InsightFlowOnboardingState.activeMember',
-      profileGuard,
-    );
+  test(
+    'active employee with missing profile_complete cannot become activeMember',
+    () {
+      final http = File('lib/core/auth/authenticated_http.dart')
+          .readAsStringSync();
+      final profileGuard = http.indexOf('if (profileComplete != true)');
+      final activeReturn = http.indexOf(
+        'InsightFlowOnboardingState.activeMember',
+        profileGuard,
+      );
 
-    expect(profileGuard, greaterThanOrEqualTo(0));
-    expect(activeReturn, greaterThan(profileGuard));
-    expect(
-      http.substring(profileGuard, activeReturn),
-      contains('InsightFlowOnboardingState.profileIncomplete'),
-    );
-  });
+      expect(profileGuard, greaterThanOrEqualTo(0));
+      expect(activeReturn, greaterThan(profileGuard));
+      expect(
+        http.substring(profileGuard, activeReturn),
+        contains('InsightFlowOnboardingState.profileIncomplete'),
+      );
+    },
+  );
 
-  test('stale cached workspace cannot bypass authoritative profileIncomplete', () {
-    final http = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
-    final activeBranch = http.indexOf("if (membershipStatus == 'active')");
-    final profileGuard = http.indexOf('if (profileComplete != true)', activeBranch);
+  test(
+    'stale cached workspace cannot bypass authoritative profileIncomplete',
+    () {
+      final http = File('lib/core/auth/authenticated_http.dart')
+          .readAsStringSync();
+      final activeBranch = http.indexOf("if (membershipStatus == 'active')");
+      final profileGuard = http.indexOf(
+        'if (profileComplete != true)',
+        activeBranch,
+      );
 
-    expect(activeBranch, greaterThanOrEqualTo(0));
-    expect(profileGuard, greaterThan(activeBranch));
-    expect(
-      http.substring(activeBranch, profileGuard),
-      contains('setInsightFlowWorkspaceId(uid, authoritativeWorkspaceId)'),
-    );
-    expect(
-      http.substring(profileGuard, profileGuard + 260),
-      contains('InsightFlowOnboardingState.profileIncomplete'),
-    );
-  });
+      expect(activeBranch, greaterThanOrEqualTo(0));
+      expect(profileGuard, greaterThan(activeBranch));
+      expect(
+        http.substring(activeBranch, profileGuard),
+        contains('setInsightFlowWorkspaceId(uid, authoritativeWorkspaceId)'),
+      );
+      expect(
+        http.substring(profileGuard, profileGuard + 260),
+        contains('InsightFlowOnboardingState.profileIncomplete'),
+      );
+    },
+  );
 
   test('active members route according to authoritative role, with employee analysis access', () {
     final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
-    final activeStart = gate.indexOf('case InsightFlowOnboardingState.activeMember:');
+    final activeStart = gate.indexOf(
+      'case InsightFlowOnboardingState.activeMember:',
+    );
     final pendingStart = gate.indexOf(
       'case InsightFlowOnboardingState.pendingInvitation:',
       activeStart,
@@ -228,48 +300,58 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
     expect(activeBlock, contains("case 'employee':"));
     expect(activeBlock, contains('const DataScreen()'));
     expect(activeBlock, contains("case 'external_viewer':"));
-    expect(activeBlock, contains('ManagedDatasetAccessWorkspace(readOnly: true)'));
+    expect(activeBlock, contains('ManagedDatasetAccessWorkspace('));
+    expect(activeBlock, contains('readOnly: true'));
 
-    final management = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final management = File('lib/features/auth/management_shell.dart')
+        .readAsStringSync();
     expect(management, contains("contextData['role_ids']"));
     expect(management, contains("'organization_owner'"));
     // The shared shell retains a legacy employee access-policy mapping;
     // routing and invitation-role contracts are asserted separately.
   });
 
-  test('profile onboarding uses dropdowns without phone OTP and without email OTP', () {
-    final registration =
-        File('lib/features/auth/company_registration_screen.dart').readAsStringSync();
-    final employee =
-        File('lib/features/auth/employee_profile_onboarding_screen.dart').readAsStringSync();
-    final geo =
-        File('lib/core/profile/profile_geo_data.dart').readAsStringSync();
-    expect(registration, contains('Country *'));
-    expect(registration, contains('State / Province / Region *'));
-    expect(registration, contains('ID Proof Type *'));
-    expect(registration, contains('phone_country_calling_code'));
-    expect(registration, isNot(contains('EMAIL OTP')));
-    expect(employee, contains('Country *'));
-    expect(employee, contains('State / Province / Region *'));
-    expect(employee, contains("label: 'COUNTRY CODE *'"));
-    expect(employee, isNot(contains('Email OTP')));
-    expect(employee, isNot(contains("_field('Address Line 2'")));
-    expect(geo, contains('subdivisionsForCountry'));
-    expect(geo, contains('allCountries'));
-    expect(geo, contains('idProofOptions'));
-  });
+  test(
+    'profile onboarding uses dropdowns without phone OTP and without email OTP',
+    () {
+      final registration = File(
+        'lib/features/auth/company_registration_screen.dart',
+      ).readAsStringSync();
+      final employee = File(
+        'lib/features/auth/employee_profile_onboarding_screen.dart',
+      ).readAsStringSync();
+      final geo = File('lib/core/profile/profile_geo_data.dart')
+          .readAsStringSync();
+      expect(registration, contains('Country *'));
+      expect(registration, contains('State / Province / Region *'));
+      expect(registration, contains('ID Proof Type *'));
+      expect(registration, contains('phone_country_calling_code'));
+      expect(registration, isNot(contains('EMAIL OTP')));
+      expect(employee, contains('Country *'));
+      expect(employee, contains('State / Province / Region *'));
+      expect(employee, contains("label: 'COUNTRY CODE *'"));
+      expect(employee, isNot(contains('Email OTP')));
+      expect(employee, isNot(contains("_field('Address Line 2'")));
+      expect(geo, contains('subdivisionsForCountry'));
+      expect(geo, contains('allCountries'));
+      expect(geo, contains('idProofOptions'));
+    },
+  );
 
-  test('confirmation callback errors are rendered as a usable InsightFlow route', () {
-    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
-    expect(gate, contains('Uri.base.fragment'));
-    expect(gate, contains('otp_expired'));
-    expect(gate, contains('This confirmation link has expired'));
-    expect(gate, contains('_SupabaseRedirectErrorScreen'));
-  });
+  test(
+    'confirmation callback errors are rendered as a usable InsightFlow route',
+    () {
+      final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+      expect(gate, contains('Uri.base.fragment'));
+      expect(gate, contains('otp_expired'));
+      expect(gate, contains('This confirmation link has expired'));
+      expect(gate, contains('_SupabaseRedirectErrorScreen'));
+    },
+  );
 
   test('company registration explains branch identity and initial role', () {
-    final source =
-        File('lib/features/auth/company_registration_screen.dart').readAsStringSync();
+    final source = File('lib/features/auth/company_registration_screen.dart')
+        .readAsStringSync();
 
     expect(source, contains('initial Branch Head'));
     expect(source, contains('AUTO-GENERATED'));
@@ -282,10 +364,10 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
   });
 
   test('management analysis route uses the existing DataScreen and returns to ManagementShell', () {
-    final navigation =
-        File('lib/features/auth/management_navigation.dart').readAsStringSync();
-    final dataScreen =
-        File('lib/features/dashboard/data_screen.dart').readAsStringSync();
+    final navigation = File('lib/features/auth/management_navigation.dart')
+        .readAsStringSync();
+    final dataScreen = File('lib/features/dashboard/data_screen.dart')
+        .readAsStringSync();
 
     expect(navigation, contains('DataScreen('));
     expect(navigation, contains('const ManagementShell()'));
@@ -297,18 +379,27 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
   });
 
   test('protected Supabase headers restore or refresh the current session', () {
-    final http = File('lib/core/auth/authenticated_http.dart').readAsStringSync();
+    final http = File('lib/core/auth/authenticated_http.dart')
+        .readAsStringSync();
 
-    expect(http, contains('final session = await InsightFlowSupabaseAuthService.ensureSession();'));
+    expect(
+      http,
+      contains(
+        'final session = await InsightFlowSupabaseAuthService.ensureSession();',
+      ),
+    );
     expect(http, contains('final token = session?.accessToken;'));
-    expect(http, contains("throw StateError('Supabase authentication required.')"));
+    expect(
+      http,
+      contains("throw StateError('Supabase authentication required.')"),
+    );
   });
 
   test('execute pipeline uses the shared dock glass constants', () {
-    final execute =
-        File('lib/features/dashboard/execute_pipeline_fab.dart').readAsStringSync();
-    final dock =
-        File('lib/widgets/shared/dock_glass_material.dart').readAsStringSync();
+    final execute = File('lib/features/dashboard/execute_pipeline_fab.dart')
+        .readAsStringSync();
+    final dock = File('lib/widgets/shared/dock_glass_material.dart')
+        .readAsStringSync();
 
     for (final constant in [
       'kDockLightIntensity',
@@ -324,8 +415,11 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
     );
   });
   test('management Data Access is an integrated managed dataset workspace', () {
-    final shell = File('lib/features/auth/management_shell.dart').readAsStringSync();
-    final workspace = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
+    final shell = File('lib/features/auth/management_shell.dart')
+        .readAsStringSync();
+    final workspace = File(
+      'lib/features/auth/managed_dataset_access_workspace.dart',
+    ).readAsStringSync();
 
     expect(shell, contains('ManagedDatasetAccessWorkspace'));
     expect(shell, isNot(contains("actionLabel: 'OPEN MANAGED DATASETS'")));
@@ -341,9 +435,13 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
 
   test('managed dataset backend reads physical tables when data_table_name is present', () {
     final repository = File('../../datasets/repository.py').readAsStringSync();
-    final physical = File('../../datasets/physical_table.py').readAsStringSync();
+    final physical = File('../../datasets/physical_table.py')
+        .readAsStringSync();
 
-    expect(repository, contains('if version is None or not version.data_table_name'));
+    expect(
+      repository,
+      contains('if version is None or not version.data_table_name'),
+    );
     expect(repository, contains('version.data_table_name'));
     expect(repository, contains('schema="managed_data"'));
     expect(repository, contains('offset(max(0, offset))'));
@@ -352,28 +450,25 @@ void main() { // Pages deployment trigger: keep the startup authorization contra
     expect(physical, contains('def physical_table_name(version_pk: str)'));
   });
 
+  test(
+    'password signup and change flows enforce at least eight characters',
+    () {
+      final sourceByFlow = <String, String>{
+        'Sign in and signup': File('lib/features/auth/sign_in_screen.dart')
+            .readAsStringSync(),
+        'Standalone signup': File('lib/features/auth/sign_up_screen.dart')
+            .readAsStringSync(),
+        'Employee invitation password setup': File(
+          'lib/features/auth/employee_invitation_password_setup_screen.dart',
+        ).readAsStringSync(),
+        'Account password change': File(
+          'lib/features/auth/account_management_screen.dart',
+        ).readAsStringSync(),
+      };
 
-  test('password signup and change flows enforce at least eight characters', () {
-    final sourceByFlow = <String, String>{
-      'Sign in and signup': File('lib/features/auth/sign_in_screen.dart')
-          .readAsStringSync(),
-      'Standalone signup': File('lib/features/auth/sign_up_screen.dart')
-          .readAsStringSync(),
-      'Employee invitation password setup':
-          File('lib/features/auth/employee_invitation_password_setup_screen.dart')
-              .readAsStringSync(),
-      'Account password change':
-          File('lib/features/auth/account_management_screen.dart')
-              .readAsStringSync(),
-    };
-
-    for (final entry in sourceByFlow.entries) {
-      expect(
-        entry.value,
-        contains('password.length < 8'),
-        reason: entry.key,
-      );
-    }
-  });
-
+      for (final entry in sourceByFlow.entries) {
+        expect(entry.value, contains('password.length < 8'), reason: entry.key);
+      }
+    },
+  );
 }

@@ -64,25 +64,29 @@ class InsightFlowOnboardingResolution {
     this.pendingInvitations = const <Map<String, dynamic>>[],
     this.roleIds = const <String>[],
     this.workspaceId,
+    this.failureCode,
   });
 
   final InsightFlowOnboardingState state;
   final List<Map<String, dynamic>> pendingInvitations;
   final List<String> roleIds;
   final String? workspaceId;
+  final String? failureCode;
 }
 
 Future<InsightFlowOnboardingResolution?>
-    reconcileInsightFlowOnboardingWithRetry({
+reconcileInsightFlowOnboardingWithRetry({
   required Future<InsightFlowOnboardingResolution> Function() resolve,
   int maxAttempts = 4,
   Duration initialDelay = const Duration(seconds: 1),
 }) async {
+  InsightFlowOnboardingResolution? lastTransient;
   for (var attempt = 0; attempt < maxAttempts; attempt++) {
     final result = await resolve();
     if (result.state != InsightFlowOnboardingState.transientFailure) {
       return result;
     }
+    lastTransient = result;
     if (attempt + 1 < maxAttempts) {
       final seconds = 1 << attempt;
       await Future<void>.delayed(
@@ -90,7 +94,7 @@ Future<InsightFlowOnboardingResolution?>
       );
     }
   }
-  return null;
+  return lastTransient;
 }
 
 // Render cold starts can exceed the previous eight-second startup deadline.
@@ -137,8 +141,12 @@ class _TransientAuthorizationFailure implements Exception {}
 /// Branch Head role created during organization registration.
 String? resolveInsightFlowLandingRole(Iterable<String> roleIds) {
   const supported = <String>{
-    'organization_owner', 'branch_head', 'manager', 'team_lead',
-    'employee', 'external_viewer',
+    'organization_owner',
+    'branch_head',
+    'manager',
+    'team_lead',
+    'employee',
+    'external_viewer',
   };
   final roles = roleIds
       .map((role) => role.trim().toLowerCase())
@@ -166,11 +174,12 @@ List<String> _roleIdsFromAuthorization(Map<String, dynamic> decoded) {
 }
 
 Future<InsightFlowOnboardingResolution>
-    resolveInsightFlowOnboardingStateFromBackend(String uid) async {
+resolveInsightFlowOnboardingStateFromBackend(String uid) async {
   final session = await InsightFlowSupabaseAuthService.ensureSession();
   if (session == null || session.accessToken.isEmpty) {
     return const InsightFlowOnboardingResolution(
       InsightFlowOnboardingState.transientFailure,
+      failureCode: 'session_unavailable',
     );
   }
 
@@ -206,6 +215,7 @@ Future<InsightFlowOnboardingResolution>
     if (response.statusCode != 200) {
       return const InsightFlowOnboardingResolution(
         InsightFlowOnboardingState.transientFailure,
+        failureCode: 'authorization_request_failed',
       );
     }
 
@@ -213,14 +223,17 @@ Future<InsightFlowOnboardingResolution>
     if (decodedJson is! Map) {
       return const InsightFlowOnboardingResolution(
         InsightFlowOnboardingState.transientFailure,
+        failureCode: 'authorization_response_malformed',
       );
     }
     final decoded = Map<String, dynamic>.from(decodedJson);
 
     // The top-level /v1/authz/me contract is the sole authorization source
     // for post-auth routing. Workspace cache is continuity only.
-    final membershipStatus =
-        decoded['membership_status']?.toString().trim().toLowerCase();
+    final membershipStatus = decoded['membership_status']
+        ?.toString()
+        .trim()
+        .toLowerCase();
     final profileComplete = decoded['profile_complete'];
     final authoritativeWorkspaceId =
         decoded['workspace_id']?.toString().trim() ?? '';
@@ -232,6 +245,7 @@ Future<InsightFlowOnboardingResolution>
         workspaces is! List) {
       return const InsightFlowOnboardingResolution(
         InsightFlowOnboardingState.transientFailure,
+        failureCode: 'authorization_response_malformed',
       );
     }
 
@@ -261,10 +275,12 @@ Future<InsightFlowOnboardingResolution>
         } on _TransientAuthorizationFailure {
           return const InsightFlowOnboardingResolution(
             InsightFlowOnboardingState.transientFailure,
+            failureCode: 'invitation_lookup_failed',
           );
         } catch (_) {
           return const InsightFlowOnboardingResolution(
             InsightFlowOnboardingState.transientFailure,
+            failureCode: 'invitation_lookup_failed',
           );
         }
       }
@@ -280,21 +296,21 @@ Future<InsightFlowOnboardingResolution>
       if (authoritativeWorkspaceId.isEmpty) {
         return const InsightFlowOnboardingResolution(
           InsightFlowOnboardingState.transientFailure,
+          failureCode: 'workspace_id_missing',
         );
       }
 
-      final activeWorkspaceMatches = workspaces
-          .whereType<Map>()
-          .any(
-            (item) =>
-                item['workspace_id']?.toString().trim() ==
-                    authoritativeWorkspaceId &&
-                item['membership_status']?.toString().trim().toLowerCase() ==
-                    'active',
-          );
+      final activeWorkspaceMatches = workspaces.whereType<Map>().any(
+        (item) =>
+            item['workspace_id']?.toString().trim() ==
+                authoritativeWorkspaceId &&
+            item['membership_status']?.toString().trim().toLowerCase() ==
+                'active',
+      );
       if (!activeWorkspaceMatches) {
         return const InsightFlowOnboardingResolution(
           InsightFlowOnboardingState.transientFailure,
+          failureCode: 'workspace_membership_inconsistent',
         );
       }
 
@@ -351,11 +367,13 @@ Future<InsightFlowOnboardingResolution>
     } on _TransientAuthorizationFailure {
       return const InsightFlowOnboardingResolution(
         InsightFlowOnboardingState.transientFailure,
+        failureCode: 'invitation_lookup_failed',
       );
     }
   } catch (_) {
     return const InsightFlowOnboardingResolution(
       InsightFlowOnboardingState.transientFailure,
+      failureCode: 'authorization_unexpected_failure',
     );
   }
 }
@@ -488,7 +506,8 @@ String? organizationServiceBusinessErrorMessage(http.Response response) {
     final decoded = jsonDecode(response.body);
     if (decoded is Map) {
       final detail = decoded['detail']?.toString().trim();
-      if (detail == 'Branch identifier is already in use by an active branch.') {
+      if (detail ==
+          'Branch identifier is already in use by an active branch.') {
         return detail;
       }
     }
@@ -699,7 +718,9 @@ Future<bool> authorizeExcelWorksheetCreation({
     // worksheet.create permission rather than excel.mutate.original.
     final headers = await authHeaders();
     final response = await http.post(
-      Uri.parse('${backendBaseUrl.replaceAll(RegExp(r'/+$'), '')}/v1/authz/check'),
+      Uri.parse(
+        '${backendBaseUrl.replaceAll(RegExp(r'/+$'), '')}/v1/authz/check',
+      ),
       headers: {...headers, 'Content-Type': 'application/json'},
       body: jsonEncode({
         'workspace_id': insightFlowWorkspaceId,
