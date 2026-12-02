@@ -100,15 +100,21 @@ reconcileInsightFlowOnboardingWithRetry({
 // Render cold starts can exceed the previous eight-second startup deadline.
 const insightFlowAuthorizationTimeout = Duration(seconds: 45);
 
-Future<List<Map<String, dynamic>>> fetchInsightFlowPendingInvitations() async {
-  final session = await InsightFlowSupabaseAuthService.ensureSession();
-  if (session == null || session.accessToken.isEmpty) {
+Future<List<Map<String, dynamic>>> fetchInsightFlowPendingInvitations({
+  String? accessToken,
+}) async {
+  var token = accessToken?.trim() ?? '';
+  if (token.isEmpty) {
+    final session = await InsightFlowSupabaseAuthService.ensureSession();
+    token = session?.accessToken ?? '';
+  }
+  if (token.isEmpty) {
     throw StateError('Supabase authentication required.');
   }
   final response = await http
       .get(
         Uri.parse('$insightFlowBackendBaseUrl/v1/authz/invitations/pending'),
-        headers: await supabaseAuthHeaders(),
+        headers: {'Authorization': 'Bearer $token'},
       )
       .timeout(insightFlowAuthorizationTimeout);
   if (response.statusCode == 401) {
@@ -255,7 +261,9 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
       // removed, inactive, ambiguous, and unknown states fail closed.
       if (membershipStatus == 'approved' || membershipStatus == 'invited') {
         try {
-          final invitations = await fetchInsightFlowPendingInvitations();
+          final invitations = await fetchInsightFlowPendingInvitations(
+            accessToken: session.accessToken,
+          );
           return InsightFlowOnboardingResolution(
             InsightFlowOnboardingState.pendingInvitation,
             pendingInvitations: invitations,
@@ -338,7 +346,9 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
     insightFlowWorkspaceId = '';
 
     try {
-      final invitations = await fetchInsightFlowPendingInvitations();
+      final invitations = await fetchInsightFlowPendingInvitations(
+            accessToken: session.accessToken,
+          );
       if (invitations.isNotEmpty) {
         return InsightFlowOnboardingResolution(
           InsightFlowOnboardingState.pendingInvitation,
