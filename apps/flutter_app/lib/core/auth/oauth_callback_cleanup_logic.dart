@@ -24,8 +24,8 @@ bool cleanOAuthCallbackUrlFromUri(
 
   final cleaned = current.replace(queryParameters: retained);
   final relativeUrl =
-      '${cleaned.path}${cleaned.hasQuery ? '?\${cleaned.query}' : ''}'
-      '${cleaned.hasFragment ? '#\${cleaned.fragment}' : ''}';
+      '${cleaned.path}${cleaned.query.isEmpty ? '' : '?${cleaned.query}'}'
+      '${cleaned.hasFragment ? '#${cleaned.fragment}' : ''}';
   replaceState(relativeUrl);
   return true;
 }

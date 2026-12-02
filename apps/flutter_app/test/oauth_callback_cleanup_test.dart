@@ -4,6 +4,12 @@ import '../lib/core/auth/oauth_callback_cleanup_logic.dart';
 import '../lib/core/auth/oauth_callback_cleanup_stub.dart';
 
 void main() {
+  test('code-only callback leaves a clean production root', () {
+    final calls = <String>[];
+    cleanOAuthCallbackUrlFromUri(Uri.parse('/?code=test'), calls.add);
+    expect(calls, ['/']);
+  });
+
   test('removes OAuth callback parameters and preserves fragment', () {
     final calls = <String>[];
     final changed = cleanOAuthCallbackUrlFromUri(
