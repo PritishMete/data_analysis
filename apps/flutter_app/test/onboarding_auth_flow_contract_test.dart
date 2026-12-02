@@ -232,7 +232,7 @@ void main() {
       transientBlock,
       contains('final failureCode = _workspaceLookupFailureCode;'),
     );
-    expect(transientBlock, contains('Diagnostic code: $failureCode'));
+    expect(transientBlock, contains(r'Diagnostic code: $failureCode'));
     expect(
       transientBlock,
       contains('ORGANIZATION AUTHORIZATION TEMPORARILY UNAVAILABLE'),
