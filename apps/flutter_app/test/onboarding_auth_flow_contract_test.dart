@@ -4,6 +4,36 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   // Pages deployment trigger: keep the startup authorization contract deployed. CI runs the existing Flutter Pages pipeline for this source contract. This comment is intentionally non-functional.
+  test('auth status errors reuse the initialization design', () {
+    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+    for (final title in [
+      'EMAIL / CONFIRMATION LINK',
+      'AUTH / ROLE VERIFICATION',
+      'AUTH / ACCESS DENIED',
+      'AUTH / WORKSPACE LOOKUP',
+      'AUTH / INITIALIZING',
+      'AUTH / ERROR',
+    ]) {
+      final pattern = RegExp(
+        r'_FigmaAuthStatusScaffold\(\s*title: ' + RegExp.escape("'$title'"),
+      );
+      expect(pattern.hasMatch(gate), isTrue, reason: title);
+    }
+    final transient = gate.substring(
+      gate.indexOf('case InsightFlowOnboardingState.transientFailure:'),
+      gate.indexOf('case InsightFlowOnboardingState.authoritativeDenial:'),
+    );
+    expect(transient, contains('return _FigmaAuthStatusScaffold('));
+    expect(transient, contains('onAction: _refresh'));
+    expect(transient, contains(r'Diagnostic code: $failureCode'));
+    final denial = gate.substring(
+      gate.indexOf('case InsightFlowOnboardingState.authoritativeDenial:'),
+      gate.indexOf('// ManagementShell provides'),
+    );
+    expect(denial, contains('return _FigmaAuthStatusScaffold('));
+    expect(denial, contains('onAction: InsightFlowSupabaseAuthService.signOut'));
+  });
+
   test('startup authorization accommodates Render cold starts', () {
     final source = File('lib/core/auth/authenticated_http.dart')
         .readAsStringSync();
