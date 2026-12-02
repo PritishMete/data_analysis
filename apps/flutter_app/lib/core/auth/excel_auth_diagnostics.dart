@@ -136,12 +136,23 @@ class ExcelAuthDiagnostics {
               .whereType<Map>()
               .map((event) => Map<String, Object?>.from(event))
               .toList();
-      final all = <Map<String, Object?>>[...local, ...bridge]
-        ..sort(
-          (a, b) =>
-              (a['timestamp'] as String).compareTo(b['timestamp'] as String),
-        );
-      return jsonEncode(all.length > 300 ? all.sublist(all.length - 300) : all);
+      final all = <Map<String, Object?>>[...local, ...bridge];
+      final ordered = all.asMap().entries.toList()
+        ..sort((a, b) {
+          final aRaw = a.value['timestamp']?.toString() ?? '';
+          final bRaw = b.value['timestamp']?.toString() ?? '';
+          final aTime = DateTime.tryParse(aRaw);
+          final bTime = DateTime.tryParse(bRaw);
+          final byTime = aTime != null && bTime != null
+              ? aTime.compareTo(bTime)
+              : aRaw.compareTo(bRaw);
+          if (byTime != 0) return byTime;
+          return a.key.compareTo(b.key);
+        });
+      final sorted = ordered.map((entry) => entry.value).toList();
+      return jsonEncode(
+        sorted.length > 300 ? sorted.sublist(sorted.length - 300) : sorted,
+      );
     } catch (_) {
       return jsonEncode(_events);
     }
