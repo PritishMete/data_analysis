@@ -93,6 +93,9 @@ Future<InsightFlowOnboardingResolution?>
   return null;
 }
 
+// Render cold starts can exceed the previous eight-second startup deadline.
+const insightFlowAuthorizationTimeout = Duration(seconds: 45);
+
 Future<List<Map<String, dynamic>>> fetchInsightFlowPendingInvitations() async {
   final session = await InsightFlowSupabaseAuthService.ensureSession();
   if (session == null || session.accessToken.isEmpty) {
@@ -103,7 +106,7 @@ Future<List<Map<String, dynamic>>> fetchInsightFlowPendingInvitations() async {
         Uri.parse('$insightFlowBackendBaseUrl/v1/authz/invitations/pending'),
         headers: await supabaseAuthHeaders(),
       )
-      .timeout(const Duration(seconds: 8));
+      .timeout(insightFlowAuthorizationTimeout);
   if (response.statusCode == 401) {
     throw _AuthenticationRequiredFailure();
   }
@@ -177,7 +180,7 @@ Future<InsightFlowOnboardingResolution>
           Uri.parse('$insightFlowBackendBaseUrl/v1/authz/me'),
           headers: {'Authorization': 'Bearer ${session.accessToken}'},
         )
-        .timeout(const Duration(seconds: 8));
+        .timeout(insightFlowAuthorizationTimeout);
 
     if (response.statusCode == 401) {
       // A 401 means the bearer token itself is no longer accepted.
