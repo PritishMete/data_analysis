@@ -55,7 +55,9 @@ void main() {
 
   test('Branch Head registration has no email OTP step', () {
     final text = source('lib/features/auth/company_registration_screen.dart');
-    expect(text, contains("['COMPANY', 'BRANCH HEAD PROFILE', 'REVIEW']"));
+    expect(text, contains("['Workspace', 'Your profile', 'Review']"));
+    expect(text, contains('_profileValid()'));
+    expect(text, contains('_reviewStep()'));
     expect(text, contains('EMAIL CONFIRMED'));
     expect(text, isNot(contains('sendEmailOtp')));
     expect(text, isNot(contains('verifyEmailOtp')));

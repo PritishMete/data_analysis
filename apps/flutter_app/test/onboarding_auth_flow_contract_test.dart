@@ -150,7 +150,7 @@ void main() {
       expect(http, contains('/v1/authz/invitations/pending'));
       expect(
         http,
-        contains('fetchInsightFlowPendingInvitations({\n  String? accessToken,'),
+        matches(RegExp(r'fetchInsightFlowPendingInvitations\(\{\s*String\? accessToken,')),
       );
       expect(http, contains(r"headers: {'Authorization': 'Bearer $token'}"));
       expect(
