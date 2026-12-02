@@ -417,10 +417,13 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
       return const _SupabaseEmailVerificationScreen();
     }
     if (_workspaceLookupFailed) {
+      final failureCode = _workspaceLookupFailureCode;
       return _FigmaAuthStatusScaffold(
         title: 'AUTH / WORKSPACE LOOKUP',
         subtitle: 'AUTHENTICATED IDENTITY VERIFIED',
-        message: 'InsightFlow could not confirm your organization membership. Your account was not sent to the data workspace. Retry when the organization service is available.',
+        message: failureCode == null
+            ? 'InsightFlow could not confirm your organization membership. Your account was not sent to the data workspace. Retry when the organization service is available.'
+            : 'InsightFlow could not confirm your organization membership. Retry when the organization service is available. Diagnostic code: $failureCode',
         error: true,
         actionLabel: 'Retry',
         onAction: _refresh,

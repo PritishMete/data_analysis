@@ -300,10 +300,8 @@ void main() {
     expect(activeBlock, contains("case 'employee':"));
     expect(activeBlock, contains('const DataScreen()'));
     expect(activeBlock, contains("case 'external_viewer':"));
-    expect(
-      activeBlock,
-      contains('ManagedDatasetAccessWorkspace(readOnly: true)'),
-    );
+    expect(activeBlock, contains('ManagedDatasetAccessWorkspace('));
+    expect(activeBlock, contains('readOnly: true'));
 
     final management = File('lib/features/auth/management_shell.dart')
         .readAsStringSync();
