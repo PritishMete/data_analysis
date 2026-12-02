@@ -150,11 +150,11 @@ void main() {
       expect(http, contains('/v1/authz/invitations/pending'));
       expect(
         http,
-        contains('fetchInsightFlowPendingInvitations({\\n  String? accessToken,'),
+        contains('fetchInsightFlowPendingInvitations({\n  String? accessToken,'),
       );
-      expect(http, contains("headers: {'Authorization': 'Bearer \\$token'}"));
+      expect(http, contains(r"headers: {'Authorization': 'Bearer $token'}"));
       expect(
-        RegExp(r'fetchInsightFlowPendingInvitations\\(\\s*accessToken: session\\.accessToken,')
+        RegExp(r'fetchInsightFlowPendingInvitations\(\s*accessToken: session\.accessToken,')
             .allMatches(http)
             .length,
         2,
@@ -182,13 +182,14 @@ void main() {
     );
     expect(
       http,
-      contains("headers: {'Authorization': 'Bearer \\$token'}"),
+      contains(r"headers: {'Authorization': 'Bearer $token'}"),
     );
     expect(
       http,
       isNot(
         contains(
-          "Uri.parse('\\$insightFlowBackendBaseUrl/v1/authz/invitations/pending'),\\n        headers: await supabaseAuthHeaders(),",
+          r"Uri.parse('$insightFlowBackendBaseUrl/v1/authz/invitations/pending'),
+        headers: await supabaseAuthHeaders(),",
         ),
       ),
     );
