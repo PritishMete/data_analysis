@@ -99,32 +99,16 @@ class _SupabaseRedirectErrorScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AuthGlassScaffold(
+    return _FigmaAuthStatusScaffold(
       title: 'EMAIL / CONFIRMATION LINK',
       subtitle: 'SUPABASE AUTH',
-      children: [
-        AuthGlassMessage(text: message, error: true),
-        const SizedBox(height: 12),
-        const Text(
-          'Use Sign in to return to InsightFlow. Email confirmation is checked again before workspace access.',
-          style: TextStyle(
-            color: TechColors.textMuted,
-            fontSize: 10,
-            height: 1.35,
-          ),
-        ),
-        const SizedBox(height: 12),
-        GlassButton.custom(
-          onTap: () => Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const SignInScreen()),
-          ),
-          width: double.infinity,
-          height: 44,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 14),
-          label: 'CONTINUE TO SIGN IN',
-          child: const Text('CONTINUE TO SIGN IN'),
-        ),
-      ],
+      message:
+          '$message\n\nUse Sign in to return to InsightFlow. Email confirmation is checked again before workspace access.',
+      error: true,
+      actionLabel: 'CONTINUE TO SIGN IN',
+      onAction: () => Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const SignInScreen()),
+      ),
     );
   }
 }
@@ -436,8 +420,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         // Registration is never the default/fallback state. It is reachable
         // only after the authoritative backend lookup explicitly returns
         // noMembership.
-        authenticatedChild = const _AuthLoading();
-        break;
+        return const _AuthLoading();
       case InsightFlowOnboardingState.profileIncomplete:
         authenticatedChild = EmployeeProfileOnboardingScreen(
           workspaceId: _authoritativeWorkspaceId ?? '',
@@ -451,24 +434,14 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
           _authoritativeRoleIds,
         );
         if (landingRole == null) {
-          authenticatedChild = AuthGlassScaffold(
+          authenticatedChild = _FigmaAuthStatusScaffold(
             title: 'AUTH / ROLE VERIFICATION',
             subtitle: 'NO UNAMBIGUOUS ACTIVE ROLE',
-            children: [
-              const AuthGlassMessage(
-                text: 'InsightFlow could not verify one authorized role for this active membership. Access is blocked until the organization administrator resolves the assignment.',
-                error: true,
-              ),
-              const SizedBox(height: 12),
-              GlassButton.custom(
-                onTap: _refresh,
-                width: double.infinity,
-                height: 44,
-                shape: const LiquidRoundedSuperellipse(borderRadius: 14),
-                label: 'RETRY AUTHORIZATION',
-                child: const Text('RETRY AUTHORIZATION'),
-              ),
-            ],
+            message:
+                'InsightFlow could not verify one authorized role for this active membership. Access is blocked until the organization administrator resolves the assignment.',
+            error: true,
+            actionLabel: 'RETRY AUTHORIZATION',
+            onAction: _refresh,
           );
         } else {
           switch (landingRole) {
@@ -509,48 +482,26 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         break;
       case InsightFlowOnboardingState.transientFailure:
         final failureCode = _workspaceLookupFailureCode;
-        authenticatedChild = AuthGlassScaffold(
+        return _FigmaAuthStatusScaffold(
           title: 'AUTH / WORKSPACE LOOKUP',
           subtitle: 'ORGANIZATION AUTHORIZATION TEMPORARILY UNAVAILABLE',
-          children: [
-            AuthGlassMessage(
-              text: failureCode == null
-                  ? 'InsightFlow could not confirm your organization membership. Your account was not sent to company registration. Retry when the organization service is available.'
-                  : 'InsightFlow could not confirm your organization membership. Your account was not sent to company registration. Retry when the organization service is available. Diagnostic code: $failureCode',
-            ),
-            const SizedBox(height: 12),
-            GlassButton.custom(
-              onTap: _refresh,
-              width: double.infinity,
-              height: 44,
-              shape: const LiquidRoundedSuperellipse(borderRadius: 14),
-              label: 'Retry',
-              child: const Text('Retry'),
-            ),
-          ],
+          message: failureCode == null
+              ? 'InsightFlow could not confirm your organization membership. Your account was not sent to company registration. Retry when the organization service is available.'
+              : 'InsightFlow could not confirm your organization membership. Your account was not sent to company registration. Retry when the organization service is available. Diagnostic code: $failureCode',
+          error: true,
+          actionLabel: 'Retry',
+          onAction: _refresh,
         );
-        break;
       case InsightFlowOnboardingState.authoritativeDenial:
-        authenticatedChild = AuthGlassScaffold(
+        return _FigmaAuthStatusScaffold(
           title: 'AUTH / ACCESS DENIED',
           subtitle: 'ORGANIZATION AUTHORIZATION REJECTED',
-          children: [
-            const AuthGlassMessage(
-              text: 'Your InsightFlow identity is still signed in, but organization access was denied. Cached workspace data cannot restore access. Retry later or contact your organization administrator. You can sign out manually below.',
-              error: true,
-            ),
-            const SizedBox(height: 12),
-            GlassButton.custom(
-              onTap: InsightFlowSupabaseAuthService.signOut,
-              width: double.infinity,
-              height: 44,
-              shape: const LiquidRoundedSuperellipse(borderRadius: 14),
-              label: 'Sign out',
-              child: const Text('Sign out'),
-            ),
-          ],
+          message:
+              'Your InsightFlow identity is still signed in, but organization access was denied. Cached workspace data cannot restore access. Retry later or contact your organization administrator. You can sign out manually below.',
+          error: true,
+          actionLabel: 'Sign out',
+          onAction: InsightFlowSupabaseAuthService.signOut,
         );
-        break;
     }
     // ManagementShell provides its own InsightFlow header branding.
     // Keep the floating brand on the other authenticated app surfaces.
