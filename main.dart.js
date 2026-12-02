@@ -41014,8 +41014,13 @@ if(!B.bW0.l(0,q))n.n(0,q,A.bL(r.b,!0,o))}o=n.a
 s=a.gq2()
 if(o===s.gu(s))return!1
 p=a.va(0,n)
-o=p.f!=null?"?${cleaned.query}":""
-s=p.r!=null?"#${cleaned.fragment}":""
+o=p.f
+s=o==null
+if((s?"":o).length===0)o=""
+else o="?"+(s?"":o)
+s=p.r
+if(s!=null)s="#"+s
+else s=""
 b.$1(p.e+o+s)
 return!0},
 bjS(){return A.f1(u.L)},
