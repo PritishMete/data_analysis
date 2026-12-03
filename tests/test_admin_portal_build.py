@@ -72,3 +72,16 @@ def test_server_secret_variable_is_rejected():
 
 def teardown_module():
     shutil.rmtree(ROOT / "dist", ignore_errors=True)
+
+def test_admin_turnstile_and_theme_contract():
+    source = (ROOT / "src" / "app.js").read_text()
+    css = (ROOT / "src" / "styles.css").read_text()
+    headers = (ROOT / "_headers").read_text()
+    assert "if (busy || !token) return;" in source
+    assert "gotrue_meta_security: { captcha_token: captchaToken }" in source
+    assert "globalThis.turnstile.reset(widget)" in source
+    assert "'expired-callback'" in source
+    assert "frame-src https://challenges.cloudflare.com" in headers
+    assert "script-src 'self' https://challenges.cloudflare.com" in headers
+    assert "label{color:#fff" in css
+    assert "input::placeholder" in css
