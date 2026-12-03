@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:liquid_glass_widgets/core/auth/supabase_auth_service.dart';
 import 'package:liquid_glass_widgets/core/config/backend_origin.dart';
 
 void main() {
@@ -39,6 +40,9 @@ void main() {
       'http://staging.example.test',
       'https://staging.example.test/api',
       'https://user:secret@staging.example.test',
+      'https://data-analysis-oajs.onrender.com.',
+      'https://insightflow-api.jaiphotoshoot.workers.dev',
+      'https://zfdgwnipdyrpbardqoql.supabase.co',
       'https://localhost',
       'https://127.0.0.1',
     ]) {
@@ -55,6 +59,15 @@ void main() {
       ),
       'https://isolated.example.test',
     );
+  });
+
+  test('staging auth redirects stay on the approved HTTPS origin', () {
+    const origin = 'https://isolated.example.test';
+    final callback = Uri.parse('$origin/callback?dialog=1');
+    expect(InsightFlowSupabaseConfig.stagingRedirect(origin, callback), callback.toString());
+    for (final invalid in ['', 'http://isolated.example.test', 'https://insightflow-3e8.pages.dev']) {
+      expect(() => InsightFlowSupabaseConfig.stagingRedirect(origin, Uri.parse(invalid)), throwsStateError);
+    }
   });
 
   test('supports endpoint composition from the normalized origin', () {

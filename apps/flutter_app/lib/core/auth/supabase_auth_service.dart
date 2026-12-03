@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_captcha.dart';
 import 'excel_auth_diagnostics.dart';
+import '../config/backend_origin.dart';
 import '../interop/excel_auth_bridge.dart';
 import '../services/diagnostic_telemetry_service.dart';
 
@@ -20,6 +21,17 @@ class InsightFlowSupabaseConfig {
   static const publishableKey = String.fromEnvironment(
     'INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY',
   );
+  static const _stagingAppOrigin = String.fromEnvironment('INSIGHTFLOW_STAGING_APP_ORIGIN');
+
+  static String stagingRedirect(String approvedOrigin, Uri destination) {
+    final approved = normalizeInsightFlowBackendOrigin(approvedOrigin, stagingBuild: true);
+    if (destination.scheme != 'https' || destination.host.isEmpty ||
+        destination.userInfo.isNotEmpty || destination.origin != Uri.parse(approved).origin) {
+      throw StateError('Unexpected staging authentication destination.');
+    }
+    return destination.toString();
+  }
+
   static const _productionWebAuthRedirectUrl =
       'https://insightflow-3e8.pages.dev/';
 
@@ -33,6 +45,11 @@ class InsightFlowSupabaseConfig {
     required bool isWeb,
     required Uri currentUri,
   }) {
+    if (insightFlowStagingBuild) {
+      final origin = normalizeInsightFlowBackendOrigin(_stagingAppOrigin, stagingBuild: true);
+      if (isWeb) stagingRedirect(origin, currentUri);
+      return '$origin/';
+    }
     if (isWeb &&
         (currentUri.scheme == 'https' || currentUri.scheme == 'http') &&
         currentUri.origin.isNotEmpty) {
@@ -79,6 +96,14 @@ class InsightFlowSupabaseAuthService {
   static const SignOutScope globalSignOutScope = SignOutScope.global;
 
   static Future<bool> initialize() async {
+    if (insightFlowStagingBuild) {
+      normalizeInsightFlowBackendOrigin(InsightFlowSupabaseConfig.url, stagingBuild: true);
+      if (InsightFlowSupabaseConfig.publishableKey.trim().isEmpty) {
+        throw StateError('Staging Supabase publishable key is required.');
+      }
+      // Validate the initiating task pane or web origin before restoring a session.
+      InsightFlowSupabaseConfig.authRedirectUrl;
+    }
     if (!InsightFlowSupabaseConfig.isConfigured) return false;
     if (!isInitialized) {
       await Supabase.initialize(
@@ -328,6 +353,9 @@ class InsightFlowSupabaseAuthService {
   }
 
   static Future<void> resetPassword(String email, {String? redirectTo}) async {
+    if (insightFlowStagingBuild && redirectTo != null) {
+      InsightFlowSupabaseConfig.stagingRedirect(InsightFlowSupabaseConfig.authRedirectUrl, Uri.parse(redirectTo));
+    }
     final captchaToken = await InsightFlowAuthCaptcha.requestToken('password_reset');
     await client.auth.resetPasswordForEmail(
       email,
@@ -341,6 +369,10 @@ class InsightFlowSupabaseAuthService {
     String? redirectTo,
     Map<String, String>? queryParams,
   }) async {
+    if (insightFlowStagingBuild) {
+      redirectTo ??= InsightFlowSupabaseConfig.authRedirectUrl;
+      InsightFlowSupabaseConfig.stagingRedirect(InsightFlowSupabaseConfig.authRedirectUrl, Uri.parse(redirectTo));
+    }
     if (provider == OAuthProvider.google) {
       await InsightFlowAuthCaptcha.verifyGoogle();
     }

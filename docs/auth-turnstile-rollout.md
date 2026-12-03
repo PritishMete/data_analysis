@@ -75,3 +75,12 @@ Source review confirms normal Flutter sign-in/sign-up, company registration Goog
 The current source revision reserves `gh-pages` publication for `.github/workflows/flutter-web-pages.yml`, which runs production publication only from `main` and carries the CAPTCHA build flags and validation. The legacy `.github/workflows/excel-addin-deploy.yml` now keeps its existing Flutter and Excel validation steps but has read-only repository permissions, no production environment or secrets, and no build-publication steps. This prevents a manual run of that legacy workflow at the new revision from replacing the enabled frontend with a build that omits CAPTCHA configuration. A regression contract checks both the single publisher and the legacy credential boundary.
 
 Workflow definitions on historical branches are not rewritten by this source change. Before production activation, verify that the `github-pages` environment permits production jobs only from the approved `main` branch, or otherwise retire legacy publishing on any still-active historical branch through a reviewed change. Do not infer this provider setting from the repository tests. Real provider acceptance remains required.
+
+### Isolated staging build
+
+Set `INSIGHTFLOW_STAGING_BUILD=true`, `INSIGHTFLOW_STAGING_APP_ORIGIN`,
+`INSIGHTFLOW_BACKEND_URL`, `INSIGHTFLOW_SUPABASE_URL` and the isolated
+project's publishable key explicitly. Use the staging app origin for the
+Excel task pane and email redirects, and the isolated Auth callback for the
+Google test client. Verify backend database identity and key pairing in the
+isolated environment; a public hostname check alone cannot prove either.
