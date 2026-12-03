@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'auth_captcha.dart';
 import 'excel_auth_diagnostics.dart';
 import '../interop/excel_auth_bridge.dart';
 import '../services/diagnostic_telemetry_service.dart';
@@ -195,6 +196,8 @@ class InsightFlowSupabaseAuthService {
           return 'An account already exists for this email.';
         case 'weak_password':
           return 'Choose a stronger password and try again.';
+        case 'captcha_failed':
+          return 'CAPTCHA verification failed. Please try again.';
         case 'over_request_rate_limit':
         case 'too_many_requests':
           return 'Too many attempts. Please try again later.';
@@ -283,8 +286,11 @@ class InsightFlowSupabaseAuthService {
   static Future<AuthResponse> signInWithPassword({
     required String email,
     required String password,
-  }) {
-    return client.auth.signInWithPassword(email: email, password: password);
+  }) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('password_sign_in');
+    return client.auth.signInWithPassword(
+      email: email, password: password, captchaToken: captchaToken,
+    );
   }
 
   static Future<void> setPassword(
@@ -300,27 +306,33 @@ class InsightFlowSupabaseAuthService {
     required String email,
     required String password,
     String? displayName,
-  }) {
+  }) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('sign_up');
     return client.auth.signUp(
       email: email,
       password: password,
+      captchaToken: captchaToken,
       emailRedirectTo: InsightFlowSupabaseConfig.authRedirectUrl,
       data: displayName == null ? null : {'display_name': displayName},
     );
   }
 
-  static Future<void> resendSignupVerification(String email) {
-    return client.auth.resend(
+  static Future<void> resendSignupVerification(String email) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('resend_signup');
+    await client.auth.resend(
       type: OtpType.signup,
       email: email.trim(),
+      captchaToken: captchaToken,
       emailRedirectTo: InsightFlowSupabaseConfig.authRedirectUrl,
     );
   }
 
-  static Future<void> resetPassword(String email, {String? redirectTo}) {
-    return client.auth.resetPasswordForEmail(
+  static Future<void> resetPassword(String email, {String? redirectTo}) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('password_reset');
+    await client.auth.resetPasswordForEmail(
       email,
       redirectTo: redirectTo ?? InsightFlowSupabaseConfig.authRedirectUrl,
+      captchaToken: captchaToken,
     );
   }
 
@@ -329,6 +341,9 @@ class InsightFlowSupabaseAuthService {
     String? redirectTo,
     Map<String, String>? queryParams,
   }) async {
+    if (provider == OAuthProvider.google) {
+      await InsightFlowAuthCaptcha.verifyGoogle();
+    }
     return client.auth.signInWithOAuth(
       provider,
       redirectTo: redirectTo,
@@ -386,18 +401,22 @@ class InsightFlowSupabaseAuthService {
   static Future<AuthResponse> verifyPhoneChangeOtp({
     required String phone,
     required String token,
-  }) {
+  }) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('phone_verify');
     return client.auth.verifyOTP(
       type: OtpType.phoneChange,
       phone: phone.trim(),
       token: token.trim(),
+      captchaToken: captchaToken,
     );
   }
 
   static Future<void> resendPhoneChangeOtp(String phone) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('phone_resend');
     await client.auth.resend(
       type: OtpType.phoneChange,
       phone: phone.trim(),
+      captchaToken: captchaToken,
     );
   }
 

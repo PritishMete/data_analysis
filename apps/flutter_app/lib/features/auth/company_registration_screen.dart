@@ -401,6 +401,25 @@ class _CompanyRegistrationScreenState
     }
   }
 
+  Future<void> _startRegistrationGoogleSignIn() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+      _error = false;
+    });
+    try {
+      final started = await InsightFlowSupabaseAuthService.signInWithOAuth(
+        OAuthProvider.google,
+      );
+      if (!started && mounted) _fail('Google sign-in could not start. Please try again.');
+    } catch (error) {
+      if (mounted) _fail(InsightFlowSupabaseAuthService.userFacingAuthError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _cancelOnboarding() async {
     if (_busy) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -766,11 +785,7 @@ class _CompanyRegistrationScreenState
       children: [
         if (!authenticated)
           FigmaAuthButton(
-            onTap: _busy
-                ? () {}
-                : () => InsightFlowSupabaseAuthService.signInWithOAuth(
-                      OAuthProvider.google,
-                    ),
+            onTap: _busy ? () {} : _startRegistrationGoogleSignIn,
             enabled: !_busy,
             width: double.infinity,
             height: 44,

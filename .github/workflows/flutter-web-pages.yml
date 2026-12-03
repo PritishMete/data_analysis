@@ -57,7 +57,7 @@ jobs:
 
       - name: Run auth and onboarding regression tests
         working-directory: apps/flutter_app
-        run: flutter test test/onboarding_auth_flow_contract_test.dart test/auth_gate_management_landing_test.dart test/management_navigation_context_test.dart test/management_shell_contract_test.dart test/google_oauth_entrypoint_test.dart test/main_auth_gate_entrypoint_test.dart test/figma_sign_in_layout_contract_test.dart test/figma_auth_status_layout_contract_test.dart test/figma_management_workspace_home_contract_test.dart test/figma_dataset_upload_contract_test.dart
+        run: flutter test test/auth_captcha_test.dart test/onboarding_auth_flow_contract_test.dart test/auth_gate_management_landing_test.dart test/management_navigation_context_test.dart test/management_shell_contract_test.dart test/google_oauth_entrypoint_test.dart test/main_auth_gate_entrypoint_test.dart test/figma_sign_in_layout_contract_test.dart test/figma_auth_status_layout_contract_test.dart test/figma_management_workspace_home_contract_test.dart test/figma_dataset_upload_contract_test.dart
 
       - name: Analyze changed auth and onboarding files
         working-directory: apps/flutter_app
@@ -75,6 +75,8 @@ jobs:
           INSIGHTFLOW_SUPABASE_URL: ${{ secrets.INSIGHTFLOW_SUPABASE_URL }}
           INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY }}
           INSIGHTFLOW_BACKEND_URL: ${{ vars.INSIGHTFLOW_BACKEND_URL }}
+          INSIGHTFLOW_CAPTCHA_ENABLED: ${{ vars.INSIGHTFLOW_CAPTCHA_ENABLED || 'false' }}
+          INSIGHTFLOW_TURNSTILE_SITE_KEY: ${{ vars.INSIGHTFLOW_TURNSTILE_SITE_KEY }}
           INSIGHTFLOW_EXCEL_AUTH_DIAGNOSTICS: ${{ inputs.diagnostic_build || 'false' }}
         run: |
           set -euo pipefail
@@ -95,6 +97,11 @@ jobs:
               exit 1
             fi
           done
+          case "${INSIGHTFLOW_CAPTCHA_ENABLED}" in
+            true) test -n "${INSIGHTFLOW_TURNSTILE_SITE_KEY}" || { echo "::error::Missing public Turnstile site key"; exit 1; } ;;
+            false) ;;
+            *) echo "::error::Invalid CAPTCHA activation flag"; exit 1 ;;
+          esac
           test "${INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID}" = "insightflow-5a23d"
           api_origin="$(printf '%s' "$INSIGHTFLOW_BACKEND_URL" | tr -d '\r\n')"
           if [ "$api_origin" != 'https://data-analysis-oajs.onrender.com' ]; then
@@ -117,6 +124,8 @@ jobs:
           INSIGHTFLOW_SUPABASE_URL: ${{ secrets.INSIGHTFLOW_SUPABASE_URL }}
           INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY }}
           INSIGHTFLOW_BACKEND_URL: ${{ vars.INSIGHTFLOW_BACKEND_URL }}
+          INSIGHTFLOW_CAPTCHA_ENABLED: ${{ vars.INSIGHTFLOW_CAPTCHA_ENABLED || 'false' }}
+          INSIGHTFLOW_TURNSTILE_SITE_KEY: ${{ vars.INSIGHTFLOW_TURNSTILE_SITE_KEY }}
         run: |
           set -euo pipefail
           clean_env() { printf '%s' "${!1:-}" | tr -d '\r\n'; }
@@ -135,6 +144,8 @@ jobs:
             --dart-define "INSIGHTFLOW_SUPABASE_URL=$(clean_env INSIGHTFLOW_SUPABASE_URL)"
             --dart-define "INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY=$(clean_env INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY)"
             --dart-define "INSIGHTFLOW_BACKEND_URL=$(clean_env INSIGHTFLOW_BACKEND_URL)"
+            --dart-define "INSIGHTFLOW_CAPTCHA_ENABLED=$(clean_env INSIGHTFLOW_CAPTCHA_ENABLED)"
+            --dart-define "INSIGHTFLOW_TURNSTILE_SITE_KEY=$(clean_env INSIGHTFLOW_TURNSTILE_SITE_KEY)"
           )
           diagnostic_build="${INSIGHTFLOW_EXCEL_AUTH_DIAGNOSTICS:-false}"
           if [ "${diagnostic_build}" = "true" ]; then
