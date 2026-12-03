@@ -11,6 +11,10 @@ case "$MODE" in
     ;;
   acceptance)
     : "${API:?isolated backend required}" "${AUTH:?isolated Auth required}" "${PUBLIC_KEY:?staging public key required}" "${GOOGLE:?staging OAuth client required}"
+    if [[ "$PUBLIC_KEY" == sb_publishable_compile_only || "$GOOGLE" == compile-only.apps.googleusercontent.com ]]; then
+      echo 'Compile-only credentials cannot produce an acceptance artifact.' >&2
+      exit 2
+    fi
     ;;
   *) exit 2 ;;
 esac
@@ -70,4 +74,3 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
                 raise SystemExit("Invalid served asset: " + path)
     server.shutdown()
 PY
-
