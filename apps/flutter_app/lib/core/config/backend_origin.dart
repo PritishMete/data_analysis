@@ -32,7 +32,8 @@ String normalizeInsightFlowBackendOrigin(
     if (stagingBuild) throw StateError('Invalid staging backend origin.');
     return insightFlowDefaultBackendOrigin;
   }
-  final host = parsed.host.toLowerCase().replaceFirst(RegExp(r'\.
+  final host = parsed.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+  if (stagingBuild &&
       (parsed.scheme != 'https' ||
           const {
             'data-analysis-oajs.onrender.com',
@@ -44,21 +45,6 @@ String normalizeInsightFlowBackendOrigin(
             '::1',
           }.contains(host) ||
           host.startsWith('127.'))) {
-    throw StateError('Staging requires an isolated HTTPS backend origin.');
-  }
-  return Uri(
-    scheme: parsed.scheme,
-    host: parsed.host,
-    port: parsed.hasPort ? parsed.port : null,
-  ).toString().replaceFirst(RegExp(r'/$'), '');
-}
-), '');
-  if (stagingBuild &&
-      (parsed.scheme != 'https' ||
-          parsed.host.toLowerCase() == 'data-analysis-oajs.onrender.com' ||
-          parsed.host.toLowerCase() == 'insightflow-3e8.pages.dev' ||
-          parsed.host.toLowerCase() == 'localhost' ||
-          parsed.host == '127.0.0.1')) {
     throw StateError('Staging requires an isolated HTTPS backend origin.');
   }
   return Uri(
