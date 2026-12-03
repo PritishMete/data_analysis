@@ -84,3 +84,46 @@ project's publishable key explicitly. Use the staging app origin for the
 Excel task pane and email redirects, and the isolated Auth callback for the
 Google test client. Verify backend database identity and key pairing in the
 isolated environment; a public hostname check alone cannot prove either.
+
+### PR 183 staging artifact and manual acceptance
+
+The two former automatic Pages preview checks uploaded the source root after
+`exit 0`. Both reported success while their root URL returned 404. Production
+continues to consume compiled files on `gh-pages`. Keep source-branch previews
+disabled. The main ruleset does not require those preview contexts.
+
+The dedicated PR staging workflow builds the exact PR head and verifies the
+root, bootstrap, JavaScript bundle and SPA fallback over loopback HTTP. Its
+ordinary compile-only run uses reserved invalid origins and creates no release
+artifact. For an acceptance artifact, first verify the disposable database
+identity, Auth issuer and public key pairing using the isolated provider.
+Check the registered Google callback and real SMTP delivery configuration.
+Set the four PR183_STAGING variables named in the workflow, then apply the
+`build-isolated-staging` PR label. Reapply it for each new accepted SHA.
+Use only public client credentials here. Keep SMTP, OAuth, Turnstile and
+service-role secrets server-side. The job has no Pages deploy credentials.
+
+Publish only the resulting build/web contents to a nonproduction deployment
+for the approved staging app origin. Before testing, GET / and a deep link,
+check the source marker and bootstrap/JS bytes against the artifact, then
+confirm the actual network destinations and staging database identity.
+A separate Pages project needs its own approved origin and widget allowlist.
+Never point an unverified bundle at production.
+
+1. With CAPTCHA disabled in a disposable baseline, test navigation, layout,
+   dialog opening, and cancel-onboarding. Record these as UI evidence only.
+2. Enable managed Turnstile on the staging frontend, isolated Supabase Auth,
+   and staging FastAPI with the expected hostname/action. Confirm cancellation,
+   expiry, rejection and replay fail closed and a fresh retry succeeds.
+3. Use a disposable mailbox for signup, resend, delivered confirmation,
+   password login and recovery. Check every link returns to staging.
+4. Select a Google test account; confirm PKCE restores the session on the
+   staging origin and normal workspace authorization still runs.
+5. Sideload the staging Excel manifest in supported Office, verify the pane
+   and dialog origins, complete login and confirm handoff after dialog close.
+   Check any distributed native clients against the isolated Auth provider.
+6. Record UTC time, build SHA, status and final route only. Exclude email,
+   tokens, callback codes, secrets and workbook contents. Human-assisted
+   results count when the operator records actual outcomes on the verified
+   build. Require all applicable clients to pass before production enforcement.
+
