@@ -69,7 +69,14 @@ void main() {
     expect(source, contains('height: 48'));
     expect(source, contains("label: 'Continue with Google'"));
     expect(source, contains("label: 'Sign in →'"));
-    expect(source, contains("'☑ Keep me signed in'"));
-    expect(source, contains("'Forgot password?'"));
+    expect(source, contains('Checkbox('));
+    expect(source, contains('value: _rememberDevice'));
+    expect(source, contains('onChanged: disabled'));
+    expect(source, contains("'Keep me signed in'"));
+    expect(source, contains("'Forgot your password?'"));
+    expect(source, contains('fontSize: 15'));
+    expect(source, contains('WrapAlignment.spaceBetween'));
+    expect(source, contains('hintStyle: const TextStyle(\n                  color: Color(0xFFA6B0C3),'));
+    expect(source, isNot(contains("'☑ Keep me signed in'")));
   });
 }
