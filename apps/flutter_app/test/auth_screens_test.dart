@@ -95,6 +95,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('desktop sign-in and signup center in the true wider viewport half', (tester) async {
+    await pumpFigmaAuth(tester, const SignInScreen(), const Size(1920, 1080));
+    final form = find.byKey(const ValueKey('auth-centered-form'));
+    expect(tester.getSize(form).width, 440);
+    expect(tester.getCenter(form).dx, closeTo(1440, 0.5));
+    expect(tester.getCenter(form).dy, closeTo(540, 0.5));
+    await tester.tap(find.text('Create an account'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.getCenter(form).dx, closeTo(1440, 0.5));
+    expect(tester.getCenter(form).dy, closeTo(540, 0.5));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('compact signup scrolls and preserves password visibility control', (tester) async {
     await pumpFigmaAuth(tester, const SignUpScreen(), const Size(330, 556));
     expect(find.byKey(const ValueKey('auth-compact-scroll')), findsOneWidget);

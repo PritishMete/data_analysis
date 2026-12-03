@@ -332,6 +332,18 @@ class FigmaAuthScaffold extends StatelessWidget {
             );
           }
 
+          // Center the auth form in the actual viewport half, not in a
+          // letterboxed 1440×1040 canvas on a wider or shorter desktop.
+          if (signInLayout || centerContent) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _buildLeftPanel()),
+                Expanded(child: _buildRightPanel()),
+              ],
+            );
+          }
+
           return Center(
             child: FittedBox(
               fit: BoxFit.contain,
@@ -356,26 +368,26 @@ class FigmaAuthScaffold extends StatelessWidget {
   }
 
   Widget _buildLeftPanel() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFF2B3344)),
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  transform: GradientRotation(19.09349200048561 * math.pi / 180),
-                  colors: const [
-                    Color(0xFF21173B),
-                    Color(0xFF0A141A),
-                  ],
-                  stops: const [0.0, 0.83333],
-                ),
-              ),
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFF2B3344)),
+        gradient: LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          transform: GradientRotation(19.09349200048561 * math.pi / 180),
+          colors: const [Color(0xFF21173B), Color(0xFF0A141A)],
+          stops: const [0.0, 0.83333],
+        ),
+      ),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: SizedBox(
+            width: leftPanelWidth,
+            height: referenceHeight,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
             Positioned(
               left: 64,
               top: 56,
@@ -446,9 +458,11 @@ class FigmaAuthScaffold extends StatelessWidget {
                 ),
               ),
             ),
-          ],
-        );
-      },
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
