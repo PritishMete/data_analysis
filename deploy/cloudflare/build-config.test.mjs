@@ -24,3 +24,10 @@ test('documented build command copies the configured Wrangler entry point', asyn
   const localEntry = await readFile(new URL(entryPoint, import.meta.url), 'utf8');
   assert.match(localEntry, /export\s*\{\s*default\s*\}\s*from\s*['"]\.\/insightflow-api\.js['"]/);
 });
+
+test('repository-root entrypoint resolves the canonical gateway when a preview stages the alternate filename', async () => {
+  const entryPoint = wrangler.match(/^main\s*=\s*"([^"]+)"$/m)?.[1];
+  assert.ok(entryPoint);
+  const rootEntry = await readFile(new URL('../../' + entryPoint, import.meta.url), 'utf8');
+  assert.match(rootEntry, /export\s*\{\s*default\s*\}\s*from\s*['"]\.\/deploy\/cloudflare\/insightflow-api\.js['"]/);
+});
