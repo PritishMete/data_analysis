@@ -9,7 +9,10 @@ from .profile_domain import get_my_profile, upsert_my_profile
 from .supabase_admin import SupabaseAdminConfigurationError, SupabaseAdminOperationError
 from .supabase_auth import SupabaseAuthUnavailable
 
+from .captcha import router as captcha_router
+
 router=APIRouter(prefix="/v1/authz",tags=["authorization"])
+router.include_router(captcha_router)
 logger = logging.getLogger(__name__)
 
 class BootstrapRequest(BaseModel):

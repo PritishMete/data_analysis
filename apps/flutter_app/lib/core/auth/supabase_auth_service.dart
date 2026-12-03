@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'auth_captcha.dart';
 import 'excel_auth_diagnostics.dart';
+import '../config/backend_origin.dart';
 import '../interop/excel_auth_bridge.dart';
 import '../services/diagnostic_telemetry_service.dart';
 
@@ -19,6 +21,17 @@ class InsightFlowSupabaseConfig {
   static const publishableKey = String.fromEnvironment(
     'INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY',
   );
+  static const _stagingAppOrigin = String.fromEnvironment('INSIGHTFLOW_STAGING_APP_ORIGIN');
+
+  static String stagingRedirect(String approvedOrigin, Uri destination) {
+    final approved = normalizeInsightFlowBackendOrigin(approvedOrigin, stagingBuild: true);
+    if (destination.scheme != 'https' || destination.host.isEmpty ||
+        destination.userInfo.isNotEmpty || destination.origin != Uri.parse(approved).origin) {
+      throw StateError('Unexpected staging authentication destination.');
+    }
+    return destination.toString();
+  }
+
   static const _productionWebAuthRedirectUrl =
       'https://insightflow-3e8.pages.dev/';
 
@@ -32,6 +45,11 @@ class InsightFlowSupabaseConfig {
     required bool isWeb,
     required Uri currentUri,
   }) {
+    if (insightFlowStagingBuild) {
+      final origin = normalizeInsightFlowBackendOrigin(_stagingAppOrigin, stagingBuild: true);
+      if (isWeb) stagingRedirect(origin, currentUri);
+      return '$origin/';
+    }
     if (isWeb &&
         (currentUri.scheme == 'https' || currentUri.scheme == 'http') &&
         currentUri.origin.isNotEmpty) {
@@ -78,6 +96,14 @@ class InsightFlowSupabaseAuthService {
   static const SignOutScope globalSignOutScope = SignOutScope.global;
 
   static Future<bool> initialize() async {
+    if (insightFlowStagingBuild) {
+      normalizeInsightFlowBackendOrigin(InsightFlowSupabaseConfig.url, stagingBuild: true);
+      if (InsightFlowSupabaseConfig.publishableKey.trim().isEmpty) {
+        throw StateError('Staging Supabase publishable key is required.');
+      }
+      // Validate the initiating task pane or web origin before restoring a session.
+      InsightFlowSupabaseConfig.authRedirectUrl;
+    }
     if (!InsightFlowSupabaseConfig.isConfigured) return false;
     if (!isInitialized) {
       await Supabase.initialize(
@@ -195,6 +221,8 @@ class InsightFlowSupabaseAuthService {
           return 'An account already exists for this email.';
         case 'weak_password':
           return 'Choose a stronger password and try again.';
+        case 'captcha_failed':
+          return 'CAPTCHA verification failed. Please try again.';
         case 'over_request_rate_limit':
         case 'too_many_requests':
           return 'Too many attempts. Please try again later.';
@@ -283,8 +311,11 @@ class InsightFlowSupabaseAuthService {
   static Future<AuthResponse> signInWithPassword({
     required String email,
     required String password,
-  }) {
-    return client.auth.signInWithPassword(email: email, password: password);
+  }) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('password_sign_in');
+    return client.auth.signInWithPassword(
+      email: email, password: password, captchaToken: captchaToken,
+    );
   }
 
   static Future<void> setPassword(
@@ -300,27 +331,36 @@ class InsightFlowSupabaseAuthService {
     required String email,
     required String password,
     String? displayName,
-  }) {
+  }) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('sign_up');
     return client.auth.signUp(
       email: email,
       password: password,
+      captchaToken: captchaToken,
       emailRedirectTo: InsightFlowSupabaseConfig.authRedirectUrl,
       data: displayName == null ? null : {'display_name': displayName},
     );
   }
 
-  static Future<void> resendSignupVerification(String email) {
-    return client.auth.resend(
+  static Future<void> resendSignupVerification(String email) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('resend_signup');
+    await client.auth.resend(
       type: OtpType.signup,
       email: email.trim(),
+      captchaToken: captchaToken,
       emailRedirectTo: InsightFlowSupabaseConfig.authRedirectUrl,
     );
   }
 
-  static Future<void> resetPassword(String email, {String? redirectTo}) {
-    return client.auth.resetPasswordForEmail(
+  static Future<void> resetPassword(String email, {String? redirectTo}) async {
+    if (insightFlowStagingBuild && redirectTo != null) {
+      InsightFlowSupabaseConfig.stagingRedirect(InsightFlowSupabaseConfig.authRedirectUrl, Uri.parse(redirectTo));
+    }
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('password_reset');
+    await client.auth.resetPasswordForEmail(
       email,
       redirectTo: redirectTo ?? InsightFlowSupabaseConfig.authRedirectUrl,
+      captchaToken: captchaToken,
     );
   }
 
@@ -329,6 +369,13 @@ class InsightFlowSupabaseAuthService {
     String? redirectTo,
     Map<String, String>? queryParams,
   }) async {
+    if (insightFlowStagingBuild) {
+      redirectTo ??= InsightFlowSupabaseConfig.authRedirectUrl;
+      InsightFlowSupabaseConfig.stagingRedirect(InsightFlowSupabaseConfig.authRedirectUrl, Uri.parse(redirectTo));
+    }
+    if (provider == OAuthProvider.google) {
+      await InsightFlowAuthCaptcha.verifyGoogle();
+    }
     return client.auth.signInWithOAuth(
       provider,
       redirectTo: redirectTo,
@@ -386,18 +433,22 @@ class InsightFlowSupabaseAuthService {
   static Future<AuthResponse> verifyPhoneChangeOtp({
     required String phone,
     required String token,
-  }) {
+  }) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('phone_verify');
     return client.auth.verifyOTP(
       type: OtpType.phoneChange,
       phone: phone.trim(),
       token: token.trim(),
+      captchaToken: captchaToken,
     );
   }
 
   static Future<void> resendPhoneChangeOtp(String phone) async {
+    final captchaToken = await InsightFlowAuthCaptcha.requestToken('phone_resend');
     await client.auth.resend(
       type: OtpType.phoneChange,
       phone: phone.trim(),
+      captchaToken: captchaToken,
     );
   }
 

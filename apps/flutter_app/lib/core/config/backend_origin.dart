@@ -1,17 +1,26 @@
 const String insightFlowDefaultBackendOrigin =
     'https://data-analysis-oajs.onrender.com';
 
+const bool insightFlowStagingBuild = bool.fromEnvironment('INSIGHTFLOW_STAGING_BUILD');
+
 const String _configuredBackendOrigin = String.fromEnvironment(
   'INSIGHTFLOW_BACKEND_URL',
 );
 
-String get insightFlowBackendOrigin {
-  return normalizeInsightFlowBackendOrigin(_configuredBackendOrigin);
-}
+String get insightFlowBackendOrigin => normalizeInsightFlowBackendOrigin(
+      _configuredBackendOrigin,
+      stagingBuild: insightFlowStagingBuild,
+    );
 
-String normalizeInsightFlowBackendOrigin(String configured) {
+String normalizeInsightFlowBackendOrigin(
+  String configured, {
+  bool stagingBuild = false,
+}) {
   final raw = configured.trim();
-  if (raw.isEmpty) return insightFlowDefaultBackendOrigin;
+  if (raw.isEmpty) {
+    if (stagingBuild) throw StateError('Staging backend origin is required.');
+    return insightFlowDefaultBackendOrigin;
+  }
   final parsed = Uri.tryParse(raw);
   if (parsed == null ||
       (parsed.scheme != 'https' && parsed.scheme != 'http') ||
@@ -20,7 +29,23 @@ String normalizeInsightFlowBackendOrigin(String configured) {
       parsed.path.replaceAll('/', '').isNotEmpty ||
       parsed.query.isNotEmpty ||
       parsed.fragment.isNotEmpty) {
+    if (stagingBuild) throw StateError('Invalid staging backend origin.');
     return insightFlowDefaultBackendOrigin;
+  }
+  final host = parsed.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+  if (stagingBuild &&
+      (parsed.scheme != 'https' ||
+          const {
+            'data-analysis-oajs.onrender.com',
+            'insightflow-3e8.pages.dev',
+            'insightflowdashboard.pages.dev',
+            'insightflow-api.jaiphotoshoot.workers.dev',
+            'zfdgwnipdyrpbardqoql.supabase.co',
+            'localhost',
+            '::1',
+          }.contains(host) ||
+          host.startsWith('127.'))) {
+    throw StateError('Staging requires an isolated HTTPS backend origin.');
   }
   return Uri(
     scheme: parsed.scheme,

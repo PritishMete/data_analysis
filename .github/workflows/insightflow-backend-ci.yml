@@ -146,7 +146,7 @@ jobs:
         run: npm run test:rules
 
       - name: Run Firebase authorization unit tests
-        run: pytest -q tests/test_firebase_authz.py tests/test_firebase_authz_api.py tests/test_office_mutation_boundary.py
+        run: pytest -q tests/test_firebase_authz.py tests/test_firebase_authz_api.py tests/test_office_mutation_boundary.py tests/test_auth_captcha.py
 
       - name: Run Data Workspace focused tests
         run: pytest -q tests/test_data_workspace_foundation.py tests/test_data_workspace_semantics.py
@@ -380,6 +380,11 @@ jobs:
           test/ai_analytics_workspace_contract_test.dart
           test/analytics_reference_workspace_contract_test.dart
           test/main_auth_gate_entrypoint_test.dart
+
+      - name: Verify authentication CAPTCHA token and browser bridge contracts
+        run: |
+          flutter test test/auth_captcha_test.dart
+          node --test test/auth_captcha_bridge_test.cjs
 
       - name: Run responsive authentication form widget tests
         run: >-

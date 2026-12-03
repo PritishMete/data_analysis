@@ -110,3 +110,7 @@ the customer diagnostic event ingestion route remains included. Existing records
 preserved. No production database writes, migrations, Oracle VM changes, or main-site
 frontend changes are part of this fix. At implementation time, the PR and Render
 deployment are pending validation.
+
+### 2026-12-03 — Keep legacy Excel validation out of production publishing
+
+A source audit found that the legacy Excel workflow could publish to the shared `gh-pages` branch without the CAPTCHA build flags used by the canonical main publisher. Converted that workflow in the current candidate to validation-only while preserving its existing Flutter and Excel tests, removed its production environment and write permission, and added publication/credential regression contracts. The canonical main publisher remains unchanged. Historical branch definitions and the production environment branch policy still require verification before activation. No provider credentials, production settings, database, merge, or deployment are changed by this source correction; CI and genuine acceptance must be verified separately.
