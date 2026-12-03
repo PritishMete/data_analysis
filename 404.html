@@ -3,7 +3,7 @@
 <head>
   <base href="/">
   <meta charset="UTF-8">
-  <meta name="detail-analysis-build-id" content="59f7280fe56097d555497a26f48ba954b7897f62">
+  <meta name="detail-analysis-build-id" content="87299787f0e44028c6d2e20d5f3d5f78827a90d8">
   <meta name="google-signin-client_id" content="791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com">
   <title>InsightFlow</title>
 
@@ -42,6 +42,7 @@
       }
     })();
   </script>
+  <script src="auth_captcha.js"></script>
   <script src="excel_auth_bridge.js"></script>
 
   <!-- Local worksheet engines load before Flutter. Secure query execution is
@@ -67,7 +68,7 @@
 
     // Flutter reads buildConfig while evaluating the bootstrap script, so it
     // must be installed before the script is appended to the document.
-    var buildCommit = "59f7280fe56097d555497a26f48ba954b7897f62";
+    var buildCommit = "87299787f0e44028c6d2e20d5f3d5f78827a90d8";
     window._flutter = window._flutter || {};
     window._flutter.buildConfig = {
       builds: [{
