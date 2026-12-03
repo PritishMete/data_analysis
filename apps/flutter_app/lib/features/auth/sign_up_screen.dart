@@ -85,6 +85,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     return FigmaAuthFormScaffold(
       title: 'Create account',
       eyebrow: 'CREATE YOUR ACCOUNT',
+      centerContent: true,
       subtitle: 'Set up your InsightFlow workspace access.',
       children: [
         const FigmaAuthLabel('Full name'),
@@ -151,32 +152,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Text(
-              'Already have an account? ',
-              style: TextStyle(color: FigmaAuthColors.muted, fontSize: 10),
-            ),
-            TextButton(
-              onPressed: _loading ? null : () => Navigator.of(context).pop(),
-              style: TextButton.styleFrom(
-                foregroundColor: FigmaAuthColors.violet,
-                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-                minimumSize: const Size(0, 28),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text(
-                'Sign in',
-                style: TextStyle(
-                  color: FigmaAuthColors.violet,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
+        FigmaAuthModeSwitch(
+          prompt: 'Already have an account? ',
+          action: 'Sign in',
+          onPressed: _loading ? null : () => Navigator.of(context).pop(),
         ),
       ],
     );

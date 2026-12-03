@@ -17,22 +17,62 @@ abstract final class FigmaAuthColors {
   static const danger = Color(0xFFFF7A90);
 }
 
+/// Identical interactive links in both authentication modes.
+class FigmaAuthModeSwitch extends StatelessWidget {
+  const FigmaAuthModeSwitch({
+    super.key,
+    required this.prompt,
+    required this.action,
+    required this.onPressed,
+  });
+
+  final String prompt;
+  final String action;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(prompt, style: const TextStyle(
+        color: FigmaAuthColors.muted, fontSize: 13, height: 1.45,
+      )),
+      TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: FigmaAuthColors.violet,
+          enabledMouseCursor: SystemMouseCursors.click,
+          disabledMouseCursor: SystemMouseCursors.basic,
+          minimumSize: const Size(0, 32),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.45),
+        ),
+        child: Text(action),
+      ),
+    ],
+  );
+}
+
 /// Flat, card-free authentication form on the same shell as sign-in.
 class FigmaAuthFormScaffold extends StatelessWidget {
   const FigmaAuthFormScaffold({
     super.key, required this.title, required this.subtitle,
     required this.children, this.eyebrow = 'GET STARTED',
-    this.wideContent = false,
+    this.wideContent = false, this.centerContent = false,
   });
   final String title;
   final String subtitle;
   final String eyebrow;
   final List<Widget> children;
   final bool wideContent;
+  final bool centerContent;
 
   @override
   Widget build(BuildContext context) => FigmaAuthScaffold(
     eyebrow: eyebrow, title: title, subtitle: subtitle, wideContent: wideContent,
+    centerContent: centerContent,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
@@ -252,6 +292,7 @@ class FigmaAuthScaffold extends StatelessWidget {
     this.subtitle = 'Sign in to your InsightFlow workspace.',
     this.signInLayout = false,
     this.wideContent = false,
+    this.centerContent = false,
   });
 
   final String eyebrow;
@@ -259,6 +300,7 @@ class FigmaAuthScaffold extends StatelessWidget {
   final String subtitle;
   final bool signInLayout;
   final bool wideContent;
+  final bool centerContent;
 
   static const double referenceWidth = 1440;
   static const double referenceHeight = 1040;
@@ -290,6 +332,18 @@ class FigmaAuthScaffold extends StatelessWidget {
             );
           }
 
+          // Center the auth form in the actual viewport half, not in a
+          // letterboxed 1440×1040 canvas on a wider or shorter desktop.
+          if (signInLayout || centerContent) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _buildLeftPanel()),
+                Expanded(child: _buildRightPanel()),
+              ],
+            );
+          }
+
           return Center(
             child: FittedBox(
               fit: BoxFit.contain,
@@ -314,26 +368,26 @@ class FigmaAuthScaffold extends StatelessWidget {
   }
 
   Widget _buildLeftPanel() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFF2B3344)),
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  transform: GradientRotation(19.09349200048561 * math.pi / 180),
-                  colors: const [
-                    Color(0xFF21173B),
-                    Color(0xFF0A141A),
-                  ],
-                  stops: const [0.0, 0.83333],
-                ),
-              ),
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFF2B3344)),
+        gradient: LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          transform: GradientRotation(19.09349200048561 * math.pi / 180),
+          colors: const [Color(0xFF21173B), Color(0xFF0A141A)],
+          stops: const [0.0, 0.83333],
+        ),
+      ),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: SizedBox(
+            width: leftPanelWidth,
+            height: referenceHeight,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
             Positioned(
               left: 64,
               top: 56,
@@ -404,85 +458,57 @@ class FigmaAuthScaffold extends StatelessWidget {
                 ),
               ),
             ),
-          ],
-        );
-      },
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   Widget _buildRightPanel() {
-    if (!signInLayout) {
-      // Keep the left reference panel fixed; long forms scroll independently.
+    if (signInLayout || centerContent) {
       return ColoredBox(
         color: FigmaAuthColors.background,
-        child: SingleChildScrollView(
-          key: const ValueKey('auth-right-panel-scroll'),
-          padding: EdgeInsets.fromLTRB(
-            wideContent ? 80 : 144, 96, wideContent ? 80 : 136, 64,
-          ),
-          child: _formContents(),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const verticalPadding = 32.0;
+            return SingleChildScrollView(
+              key: const ValueKey('auth-right-panel-scroll'),
+              padding: const EdgeInsets.symmetric(vertical: verticalPadding),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: math.max(0.0, constraints.maxHeight - verticalPadding * 2),
+                ),
+                child: Center(
+                  child: SizedBox(
+                    key: const ValueKey('auth-centered-form'),
+                    width: formWidth,
+                    child: _formContents(),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       );
     }
-    return Container(
-      color: const Color(0xFF0B0D12),
-      child: Stack(
-        children: [
-          const Positioned(
-            left: 144,
-            top: 184,
-            width: 91,
-            child: Text(
-              'WELCOME BACK',
-              style: TextStyle(
-                color: Color(0xFFA995FF),
-                fontSize: 11,
-                height: 1.45,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          const Positioned(
-            left: 144,
-            top: 220,
-            width: 480,
-            child: Text(
-              'Your next insight starts here.',
-              style: TextStyle(
-                color: Color(0xFFF3F5FA),
-                fontSize: 30,
-                height: 1.45,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          const Positioned(
-            left: 144,
-            top: 280,
-            width: 273,
-            child: Text(
-              'Sign in to your InsightFlow workspace.',
-              style: TextStyle(
-                color: Color(0xFFA6B0C3),
-                fontSize: 15,
-                height: 1.45,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-          ),
-          Positioned(
-            left: 144,
-            top: 336,
-            width: 440,
-            child: child,
-          ),
-        ],
+    // Long onboarding forms retain their independent scroll layout.
+    return ColoredBox(
+      color: FigmaAuthColors.background,
+      child: SingleChildScrollView(
+        key: const ValueKey('auth-right-panel-scroll'),
+        padding: EdgeInsets.fromLTRB(
+          wideContent ? 80 : 140, 96, wideContent ? 80 : 140, 64,
+        ),
+        child: _formContents(),
       ),
     );
   }
 
   Widget _formContents() {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(eyebrow, style: const TextStyle(
@@ -492,7 +518,7 @@ class FigmaAuthScaffold extends StatelessWidget {
         const SizedBox(height: 24),
         Text(title, style: const TextStyle(
           color: FigmaAuthColors.text, fontSize: 30,
-          fontWeight: FontWeight.w600, height: 1.25,
+          fontWeight: FontWeight.w600, height: 1.45,
         )),
         const SizedBox(height: 12),
         Text(subtitle, style: const TextStyle(

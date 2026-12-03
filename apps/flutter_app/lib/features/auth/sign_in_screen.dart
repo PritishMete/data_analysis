@@ -52,9 +52,8 @@ class _SignInScreenState extends State<SignInScreen> {
     });
 
     // Respect the platform's reduced-motion preference while keeping the
-    // same single-card state change and form behavior.
+    // same in-place mode change and form behavior.
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    // Keep the transient blur and translucent wash only for the card morph.
     await Future<void>.delayed(
       reduceMotion ? Duration.zero : const Duration(milliseconds: 480),
     );
@@ -269,37 +268,11 @@ class _SignInScreenState extends State<SignInScreen> {
     required String prompt,
     required String action,
     required bool createAccount,
-  }) {
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(
-          prompt,
-          style: const TextStyle(color: FigmaAuthColors.muted, fontSize: 16, height: 1.5),
-        ),
-        TextButton(
-          onPressed: _loading || _transitioning
-              ? null
-              : () => _switchMode(createAccount),
-          style: TextButton.styleFrom(
-            foregroundColor: FigmaAuthColors.violet,
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-            minimumSize: const Size(0, 32),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Text(
-            action,
-            style: const TextStyle(
-              color: FigmaAuthColors.violet,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  }) => FigmaAuthModeSwitch(
+    prompt: prompt,
+    action: action,
+    onPressed: _loading || _transitioning ? null : () => _switchMode(createAccount),
+  );
 
   Widget _figmaAuthField({
     required TextEditingController controller,
@@ -473,145 +446,67 @@ class _SignInScreenState extends State<SignInScreen> {
     return SizedBox(
       key: const ValueKey<String>('sign-in-form'),
       width: 440,
-      height: 593,
-      child: Stack(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            width: 440,
-            child: _figmaActionButton(
-              label: 'Continue with Google',
-              busy: _loading,
-              onTap: _signInWithGoogle,
+          _figmaActionButton(
+            label: 'Continue with Google',
+            busy: _loading,
+            onTap: _signInWithGoogle,
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'or continue with email',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: FigmaAuthColors.muted, fontSize: 12,
+              height: 1.45, fontWeight: FontWeight.w400,
             ),
           ),
-          const Positioned(
-            left: 136,
-            top: 72,
-            width: 125,
-            child: Text(
-              'or continue with email',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xFFA6B0C3),
-                fontSize: 12,
-                height: 1.45,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
+          const SizedBox(height: 30.6),
+          _figmaAuthField(
+            controller: _emailController,
+            label: 'Work email', hint: 'alex@acme.com',
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            onSubmitted: () => FocusScope.of(context).nextFocus(),
           ),
-          Positioned(
-            left: 0,
-            top: 120,
-            width: 440,
-            child: _figmaAuthField(
-              controller: _emailController,
-              label: 'Work email',
-              hint: 'alex@acme.com',
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              onSubmitted: () => FocusScope.of(context).nextFocus(),
-            ),
+          const SizedBox(height: 24),
+          _figmaAuthField(
+            controller: _passwordController,
+            label: 'Password', hint: '••••••••••••',
+            obscureText: true, textInputAction: TextInputAction.done,
+            onSubmitted: _signIn,
           ),
-          Positioned(
-            left: 0,
-            top: 224,
-            width: 440,
-            child: _figmaAuthField(
-              controller: _passwordController,
-              label: 'Password',
-              hint: '••••••••••••',
-              obscureText: true,
-              textInputAction: TextInputAction.done,
-              onSubmitted: _signIn,
-            ),
-          ),
-          Positioned(
-            left: 0,
-            top: 328,
-            width: 440,
-            height: 19,
-            child: _figmaRememberControl(),
-          ),
-          if (_error != null)
-            Positioned(
-              left: 0,
-              top: 351,
-              width: 440,
-              child: FigmaAuthMessage(text: _error!, error: _messageIsError),
-            ),
+          const SizedBox(height: 24),
+          _figmaRememberControl(),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            FigmaAuthMessage(text: _error!, error: _messageIsError),
+          ],
           if (_emailVerificationRequired)
-            Positioned(
-              left: 0,
-              top: 351,
-              width: 440,
-              child: TextButton(
-                onPressed: _loading ? null : _resendVerificationEmail,
-                child: const Text('Send verification email again'),
-              ),
+            TextButton(
+              onPressed: _loading ? null : _resendVerificationEmail,
+              child: const Text('Send verification email again'),
             ),
-          Positioned(
-            left: 0,
-            top: 384,
-            width: 440,
-            child: _figmaActionButton(
-              label: 'Sign in →',
-              busy: _loading,
-              onTap: _signIn,
-              primary: true,
-            ),
+          const SizedBox(height: 37),
+          _figmaActionButton(
+            label: 'Sign in →', busy: _loading, onTap: _signIn, primary: true,
           ),
-          Positioned(
-            left: 72,
-            top: 464,
-            width: 245,
-            height: 19,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'New to InsightFlow?  ',
-                  style: TextStyle(
-                    color: Color(0xFFA6B0C3),
-                    fontSize: 13,
-                    height: 1.45,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-                GestureDetector(
-                  onTap: _loading || _transitioning
-                      ? null
-                      : () => _switchMode(true),
-                  child: const Text(
-                    'Create an account',
-                    style: TextStyle(
-                      color: Color(0xFFF3F5FA),
-                      fontSize: 13,
-                      height: 1.45,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                ),
-              ],
-              ),
-            ),
+          const SizedBox(height: 24),
+          _modeSwitch(
+            prompt: 'New to InsightFlow? ',
+            action: 'Create an account',
+            createAccount: true,
           ),
-          const Positioned(
-            left: 0,
-            top: 576,
-            width: 440,
-            child: Text(
-              'By continuing, you agree to our Terms and Privacy Policy.',
-              style: TextStyle(
-                color: Color(0xFFA6B0C3),
-                fontSize: 12,
-                height: 1.45,
-                fontWeight: FontWeight.w400,
-              ),
+          const SizedBox(height: 72),
+          const Text(
+            'By continuing, you agree to our Terms and Privacy Policy.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: FigmaAuthColors.muted, fontSize: 12,
+              height: 1.45, fontWeight: FontWeight.w400,
             ),
           ),
         ],
@@ -694,6 +589,7 @@ class _SignInScreenState extends State<SignInScreen> {
       title: 'Create account',
       subtitle: 'Set up your InsightFlow workspace access.',
       eyebrow: 'CREATE YOUR ACCOUNT',
+      centerContent: true,
       children: [_signUpForm()],
     );
   }
