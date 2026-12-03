@@ -1,8 +1,45 @@
 import 'dart:io';
 
+import '../lib/features/auth/company_registration_screen.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('cancel onboarding only completes after local session is cleared', () async {
+    var active = true;
+    expect(await cancelCompanyOnboardingSession(
+      signOut: () async { active = false; },
+      hasSession: () => active,
+    ), isTrue);
+    active = true;
+    expect(await cancelCompanyOnboardingSession(
+      signOut: () async {},
+      hasSession: () => active,
+    ), isFalse);
+    expect(await cancelCompanyOnboardingSession(
+      signOut: () async { throw StateError('network unavailable'); },
+      hasSession: () => active,
+    ), isFalse);
+    expect(await cancelCompanyOnboardingSession(
+      signOut: () async { active = false; throw StateError('remote sign-out failed'); },
+      hasSession: () => active,
+    ), isTrue);
+  });
+
+  test('company cancel refreshes the root auth gate without bypassing session checks', () {
+    final company = File('lib/features/auth/company_registration_screen.dart').readAsStringSync();
+    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+    expect(company, contains('onPressed: _busy ? null : _cancelOnboarding'));
+    expect(company, contains('await cancelCompanyOnboardingSession('));
+    expect(company, contains('InsightFlowSupabaseAuthService.signOut()'));
+    expect(company, contains('Your session is still active. Please retry.'));
+    expect(gate, contains('onCancelled: widget.onOnboardingCancelled'));
+    expect(gate, contains('if (!mounted || InsightFlowSupabaseAuthService.currentSession != null) return;'));
+    expect(gate, contains('_authStates = InsightFlowSupabaseAuthService.authStateChanges;'));
+    expect(gate, contains('Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst)'));
+    expect(gate, contains('const SignInScreen()'));
+  });
+
   // Pages deployment trigger: keep the startup authorization contract deployed. CI runs the existing Flutter Pages pipeline for this source contract. This comment is intentionally non-functional.
   test('auth status errors reuse the initialization design', () {
     final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();

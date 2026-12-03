@@ -540,9 +540,14 @@ void main() {
     expect(header, isNot(contains('Icons.terminal')));
 
     final authGate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
-    expect(authGate, contains('if (_onboardingState == InsightFlowOnboardingState.activeMember)'));
+    // Onboarding now owns its shared split-screen brand panel. Management
+    // retains its independent header and role-aware authenticated destination.
+    expect(authGate, contains('case InsightFlowOnboardingState.activeMember:'));
     expect(authGate, contains('return authenticatedChild;'));
-    expect(authGate, contains('return AuthenticatedBrandShell(child: authenticatedChild);'));
+    expect(authGate, isNot(contains('AuthenticatedBrandShell(child: authenticatedChild)')));
+    final onboarding = File('lib/features/auth/company_registration_screen.dart')
+        .readAsStringSync();
+    expect(onboarding, contains('FigmaAuthFormScaffold('));
 
     final brand = File('lib/widgets/insightflow_floating_brand.dart').readAsStringSync();
     expect(brand, contains('thickness: 14'));

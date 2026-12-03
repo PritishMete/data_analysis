@@ -4,14 +4,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/profile/profile_form_widgets.dart';
 import '../../core/profile/profile_geo_data.dart';
-import 'auth_glass_widgets.dart';
+import 'figma_auth_widgets.dart';
 
 class EmployeeProfileOnboardingScreen extends StatefulWidget {
   const EmployeeProfileOnboardingScreen({
@@ -338,7 +336,7 @@ class _EmployeeProfileOnboardingScreenState
   }
 
   Widget _phoneInputRow() {
-    final countryCode = ProfileSelectField(
+    final countryCode = FigmaAuthSelectField(
       label: 'COUNTRY CODE *',
       value: _phoneCountry == null
           ? null
@@ -349,10 +347,10 @@ class _EmployeeProfileOnboardingScreenState
     final nationalNumber = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AuthGlassFieldLabel('PHONE NUMBER *'),
+        const FigmaAuthLabel('PHONE NUMBER *'),
         SizedBox(
           height: kProfileFieldHeight,
-          child: GlassTextField(
+          child: FigmaAuthTextField(
             controller: _phone,
             placeholder: 'Phone number',
             enabled: !_busy,
@@ -366,34 +364,42 @@ class _EmployeeProfileOnboardingScreenState
         ),
       ],
     );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(flex: 1, child: countryCode),
-        const SizedBox(width: 10),
-        Expanded(flex: 2, child: nationalNumber),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 300) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [countryCode, const SizedBox(height: 10), nationalNumber],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 1, child: countryCode),
+            const SizedBox(width: 10),
+            Expanded(flex: 2, child: nationalNumber),
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const AuthGlassScaffold(
+      return const FigmaAuthFormScaffold(
         title: 'EMPLOYEE / PROFILE',
         subtitle: 'Loading your organization profile…',
         children: [Center(child: CupertinoActivityIndicator())],
       );
     }
 
-    return AuthGlassScaffold(
+    return FigmaAuthFormScaffold(
       wideContent: true,
-      brandedLayout: true,
-      fitViewport: true,
       title: 'INVITATION / PROFILE',
       subtitle: 'Complete your InsightFlow profile to finish joining your team.',
       children: [
-        AuthGlassMessage(
+        FigmaAuthMessage(
           text: _email.isEmpty
               ? 'Your authenticated email must already be confirmed.'
               : 'VERIFIED EMAIL  •  $_email',
@@ -408,7 +414,7 @@ class _EmployeeProfileOnboardingScreenState
                 [_readonly('Email', '$_email  •  CONFIRMED'), _phoneInputRow()],
                 [
                   _field('Address Line 1', _address1),
-                  ProfileSelectField(
+                  FigmaAuthSelectField(
                     label: 'Country *',
                     value: _country?.label,
                     placeholder: 'Select country',
@@ -416,7 +422,7 @@ class _EmployeeProfileOnboardingScreenState
                   ),
                 ],
                 [
-                  ProfileSelectField(
+                  FigmaAuthSelectField(
                     label: 'State / Province / Region *',
                     value: _state?.label,
                     placeholder: _country == null
@@ -431,7 +437,7 @@ class _EmployeeProfileOnboardingScreenState
                   _field('PIN / Postal Code', _postal, placeholder: 'Postal code'),
                 ],
                 [
-                  ProfileSelectField(
+                  FigmaAuthSelectField(
                     label: 'ID Proof Type *',
                     value: _proofType?.label,
                     placeholder: 'Select government document',
@@ -445,7 +451,7 @@ class _EmployeeProfileOnboardingScreenState
                 ],
               ];
 
-              if (constraints.maxWidth < 760) {
+              if (constraints.maxWidth < 520) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -479,13 +485,13 @@ class _EmployeeProfileOnboardingScreenState
               );
             },
           ),
-          const AuthGlassMessage(
+          const FigmaAuthMessage(
             text:
                 'ID PROOF • PROVIDED. InsightFlow does not perform ID-proof verification.',
             error: false,
           ),
         ] else ...[
-          const AuthGlassMessage(
+          const FigmaAuthMessage(
             text:
                 'Review the profile before saving it. Email is confirmed; phone is stored in E.164 format and is not phone-verified during onboarding.',
             error: false,
@@ -504,12 +510,11 @@ class _EmployeeProfileOnboardingScreenState
             '${_proofType?.label ?? ''}  ${_mask(_proofNumber.text)}',
           ),
           const SizedBox(height: 10),
-          GlassButton.custom(
+          FigmaAuthButton(
             onTap: _busy ? () {} : _complete,
             enabled: !_busy,
             width: double.infinity,
             height: kProfileFieldHeight,
-            shape: const LiquidRoundedSuperellipse(borderRadius: 14),
             label: 'COMPLETE PROFILE',
             child: Text(
               _busy ? 'Saving…' : 'COMPLETE PROFILE',
@@ -518,7 +523,7 @@ class _EmployeeProfileOnboardingScreenState
         ],
         if (_message != null) ...[
           const SizedBox(height: 10),
-          AuthGlassMessage(text: _message!, error: _error),
+          FigmaAuthMessage(text: _message!, error: _error),
         ],
         const SizedBox(height: 10),
         if (_step > 0)
@@ -527,12 +532,11 @@ class _EmployeeProfileOnboardingScreenState
             child: const Text('Back'),
           ),
         if (_step < 1)
-          GlassButton.custom(
+          FigmaAuthButton(
             onTap: _busy ? () {} : _next,
             enabled: !_busy,
             width: double.infinity,
             height: kProfileFieldHeight,
-            shape: const LiquidRoundedSuperellipse(borderRadius: 14),
             label: 'CONTINUE',
             child: const Text('CONTINUE'),
           ),
@@ -568,10 +572,10 @@ class _EmployeeProfileOnboardingScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AuthGlassFieldLabel(label + (required ? ' *' : '')),
+        FigmaAuthLabel(label + (required ? ' *' : '')),
         SizedBox(
           height: kProfileFieldHeight,
-          child: GlassTextField(
+          child: FigmaAuthTextField(
             controller: controller,
             placeholder: placeholder ?? label,
             enabled: !_busy,
@@ -589,14 +593,10 @@ class _EmployeeProfileOnboardingScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AuthGlassFieldLabel(label),
+        FigmaAuthLabel(label),
         SizedBox(
           height: kProfileFieldHeight,
-          child: GlassContainer(
-            useOwnLayer: true,
-            quality: GlassQuality.minimal,
-            settings: TechColors.fieldGlass,
-            shape: const LiquidRoundedSuperellipse(borderRadius: 10),
+          child: FigmaAuthSurface(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Align(
               alignment: Alignment.centerLeft,
@@ -605,7 +605,7 @@ class _EmployeeProfileOnboardingScreenState
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: TechColors.textPrimary,
+                  color: FigmaAuthColors.text,
                   fontSize: 11,
                 ),
               ),
@@ -618,11 +618,7 @@ class _EmployeeProfileOnboardingScreenState
 
   Widget _review(String label, String value) => Padding(
         padding: const EdgeInsets.only(bottom: 7),
-        child: GlassContainer(
-          useOwnLayer: true,
-          quality: GlassQuality.minimal,
-          settings: TechColors.fieldGlass,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 10),
+        child: FigmaAuthSurface(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -632,11 +628,10 @@ class _EmployeeProfileOnboardingScreenState
                 child: Text(
                   label,
                   style: const TextStyle(
-                    color: TechColors.textMuted,
-                    fontSize: 9,
+                    color: FigmaAuthColors.muted,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    fontFamily: 'monospace',
-                  ),
+                                      ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -646,10 +641,9 @@ class _EmployeeProfileOnboardingScreenState
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: TechColors.textPrimary,
-                    fontSize: 10,
-                    fontFamily: 'monospace',
-                  ),
+                    color: FigmaAuthColors.text,
+                    fontSize: 12,
+                                      ),
                 ),
               ),
             ],

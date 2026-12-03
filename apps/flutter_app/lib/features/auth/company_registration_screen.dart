@@ -4,18 +4,34 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/profile/profile_form_widgets.dart';
 import '../../core/profile/profile_geo_data.dart';
-import 'auth_glass_widgets.dart';
+import 'figma_auth_widgets.dart';
+
+/// Never claim that onboarding was cancelled while a local session remains.
+Future<bool> cancelCompanyOnboardingSession({
+  required Future<void> Function() signOut,
+  required bool Function() hasSession,
+}) async {
+  try {
+    await signOut();
+  } catch (_) {
+    // A transport failure can occur after the SDK has already cleared storage.
+    // The authoritative local session state decides whether it is safe to exit.
+  }
+  return !hasSession();
+}
 
 class CompanyRegistrationScreen extends StatefulWidget {
-  const CompanyRegistrationScreen({super.key, required this.onCompleted});
+  const CompanyRegistrationScreen({
+    super.key, required this.onCompleted, this.onCancelled,
+  });
+
+  final VoidCallback? onCancelled;
 
   /// Called after the backend confirms registration so AuthGate can resolve
   /// the new membership and role before granting workspace access.
@@ -49,6 +65,7 @@ class _CompanyRegistrationScreenState
   int _step = 0;
   bool _loading = true;
   bool _busy = false;
+  bool _cancelling = false;
   String? _message;
   bool _error = false;
   OrganizationServiceDiagnostic? _organizationDiagnostic;
@@ -384,6 +401,42 @@ class _CompanyRegistrationScreenState
     }
   }
 
+  Future<void> _cancelOnboarding() async {
+    if (_busy) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final onCancelled = widget.onCancelled;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    setState(() {
+      _busy = true;
+      _cancelling = true;
+      _message = null;
+      _error = false;
+      _organizationDiagnostic = null;
+    });
+    final cancelled = await cancelCompanyOnboardingSession(
+      signOut: () => InsightFlowSupabaseAuthService.signOut()
+          .timeout(const Duration(seconds: 15)),
+      hasSession: () => InsightFlowSupabaseAuthService.currentSession != null,
+    );
+    if (cancelled) {
+      // AuthGate may already have removed this screen in response to sign-out.
+      // Its root-owned callback must still refresh the auth-state subscription.
+      if (onCancelled != null) {
+        onCancelled();
+      } else if (navigator.mounted) {
+        navigator.popUntil((route) => route.isFirst);
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _cancelling = false;
+      _error = true;
+      _message = 'Could not cancel onboarding. Your session is still active. Please retry.';
+    });
+  }
+
   Widget _field(
     String label,
     TextEditingController controller, {
@@ -396,10 +449,10 @@ class _CompanyRegistrationScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AuthGlassFieldLabel(label + (required ? ' *' : '')),
+        FigmaAuthLabel(label + (required ? ' *' : '')),
         SizedBox(
           height: kProfileFieldHeight,
-          child: GlassTextField(
+          child: FigmaAuthTextField(
             controller: controller,
             placeholder: placeholder ?? label,
             enabled: !_busy,
@@ -414,8 +467,8 @@ class _CompanyRegistrationScreenState
           Text(
             helper,
             style: const TextStyle(
-              color: TechColors.textMuted,
-              fontSize: 9,
+              color: FigmaAuthColors.muted,
+              fontSize: 11,
               height: 1.3,
             ),
           ),
@@ -427,14 +480,10 @@ class _CompanyRegistrationScreenState
   Widget _emailField() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AuthGlassFieldLabel('EMAIL *'),
+          const FigmaAuthLabel('EMAIL *'),
           SizedBox(
             height: kProfileFieldHeight,
-            child: GlassContainer(
-              useOwnLayer: true,
-              quality: GlassQuality.minimal,
-              settings: TechColors.fieldGlass,
-              shape: const LiquidRoundedSuperellipse(borderRadius: 10),
+            child: FigmaAuthSurface(
               padding: const EdgeInsets.all(12),
               child: Align(
                 alignment: Alignment.centerLeft,
@@ -447,12 +496,11 @@ class _CompanyRegistrationScreenState
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: _emailConfirmed
-                        ? TechColors.statusGreen
-                        : TechColors.statusRed,
-                    fontSize: 10,
+                        ? FigmaAuthColors.primary
+                        : FigmaAuthColors.danger,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    fontFamily: 'monospace',
-                  ),
+                                      ),
                 ),
               ),
             ),
@@ -463,14 +511,10 @@ class _CompanyRegistrationScreenState
   Widget _employeeIdInfo() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AuthGlassFieldLabel('EMPLOYEE ID'),
+          const FigmaAuthLabel('EMPLOYEE ID'),
           SizedBox(
             height: kProfileFieldHeight,
-            child: GlassContainer(
-              useOwnLayer: true,
-              quality: GlassQuality.minimal,
-              settings: TechColors.fieldGlass,
-              shape: const LiquidRoundedSuperellipse(borderRadius: 10),
+            child: FigmaAuthSurface(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: const Align(
                 alignment: Alignment.centerLeft,
@@ -479,11 +523,10 @@ class _CompanyRegistrationScreenState
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: TechColors.textPrimary,
+                    color: FigmaAuthColors.text,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    fontFamily: 'monospace',
-                  ),
+                                      ),
                 ),
               ),
             ),
@@ -498,7 +541,7 @@ class _CompanyRegistrationScreenState
             [_emailField(), _phoneInputRow()],
             [
               _field('Address Line 1', _address1),
-              ProfileSelectField(
+              FigmaAuthSelectField(
                 label: 'Country *',
                 value: _country?.label,
                 placeholder: _countries.isEmpty
@@ -508,7 +551,7 @@ class _CompanyRegistrationScreenState
               ),
             ],
             [
-              ProfileSelectField(
+              FigmaAuthSelectField(
                 label: 'State / Province / Region *',
                 value: _state?.label,
                 placeholder: _country == null
@@ -523,7 +566,7 @@ class _CompanyRegistrationScreenState
               _field('PIN / Postal Code', _postal, placeholder: 'Postal code'),
             ],
             [
-              ProfileSelectField(
+              FigmaAuthSelectField(
                 label: 'ID Proof Type *',
                 value: _proofType?.label,
                 placeholder: 'Select government document',
@@ -537,7 +580,7 @@ class _CompanyRegistrationScreenState
             ],
           ];
 
-          if (constraints.maxWidth < 760) {
+          if (constraints.maxWidth < 520) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -573,7 +616,7 @@ class _CompanyRegistrationScreenState
       );
 
   Widget _phoneInputRow() {
-    final countryCode = ProfileSelectField(
+    final countryCode = FigmaAuthSelectField(
       label: 'COUNTRY CODE *',
       value: _phoneCountry == null
           ? null
@@ -584,10 +627,10 @@ class _CompanyRegistrationScreenState
     final nationalNumber = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AuthGlassFieldLabel('PHONE NUMBER *'),
+        const FigmaAuthLabel('PHONE NUMBER *'),
         SizedBox(
           height: kProfileFieldHeight,
-          child: GlassTextField(
+          child: FigmaAuthTextField(
             controller: _phone,
             placeholder: 'Phone number',
             enabled: !_busy,
@@ -601,20 +644,30 @@ class _CompanyRegistrationScreenState
         ),
       ],
     );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(flex: 1, child: countryCode),
-        const SizedBox(width: 10),
-        Expanded(flex: 2, child: nationalNumber),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 300) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [countryCode, const SizedBox(height: 10), nationalNumber],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 1, child: countryCode),
+            const SizedBox(width: 10),
+            Expanded(flex: 2, child: nationalNumber),
+          ],
+        );
+      },
     );
   }
 
   Widget _reviewStep() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AuthGlassMessage(
+          const FigmaAuthMessage(
             text:
                 'Review the Branch Head profile. The registering account becomes the initial Branch Head; Manager is assigned separately. Email is already confirmed; phone is stored in E.164 format and is not phone-verified during onboarding.',
             error: false,
@@ -639,21 +692,16 @@ class _CompanyRegistrationScreenState
           const Text(
             'ID PROOF • PROVIDED. InsightFlow does not perform ID-proof verification.',
             style: TextStyle(
-              color: TechColors.textMuted,
-              fontSize: 9,
-              fontFamily: 'monospace',
-            ),
+              color: FigmaAuthColors.muted,
+              fontSize: 11,
+                          ),
           ),
         ],
       );
 
   Widget _review(String label, String value) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: GlassContainer(
-          useOwnLayer: true,
-          quality: GlassQuality.minimal,
-          settings: TechColors.fieldGlass,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 10),
+        child: FigmaAuthSurface(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -665,11 +713,10 @@ class _CompanyRegistrationScreenState
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: TechColors.textMuted,
-                    fontSize: 9,
+                    color: FigmaAuthColors.muted,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    fontFamily: 'monospace',
-                  ),
+                                      ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -679,10 +726,9 @@ class _CompanyRegistrationScreenState
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: TechColors.textPrimary,
-                    fontSize: 10,
-                    fontFamily: 'monospace',
-                  ),
+                    color: FigmaAuthColors.text,
+                    fontSize: 12,
+                                      ),
                 ),
               ),
             ],
@@ -700,7 +746,7 @@ class _CompanyRegistrationScreenState
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const AuthGlassScaffold(
+      return const FigmaAuthFormScaffold(
         title: 'REGISTER / COMPANY',
         subtitle: 'Loading profile data…',
         children: [Center(child: CupertinoActivityIndicator())],
@@ -710,17 +756,16 @@ class _CompanyRegistrationScreenState
     final authenticated =
         InsightFlowSupabaseAuthService.currentSupabaseUser != null;
 
-    return AuthGlassScaffold(
+    return FigmaAuthFormScaffold(
       wideContent: true,
-      brandedLayout: true,
-      fitViewport: true,
-      title: 'BRANCH HEAD / WORKSPACE',
+      eyebrow: 'WORKSPACE ONBOARDING',
+      title: 'Register your company',
       subtitle: authenticated
           ? 'Create your InsightFlow workspace and register its first branch.'
           : 'Verify your account to securely set up the workspace.',
       children: [
         if (!authenticated)
-          GlassButton.custom(
+          FigmaAuthButton(
             onTap: _busy
                 ? () {}
                 : () => InsightFlowSupabaseAuthService.signInWithOAuth(
@@ -729,8 +774,8 @@ class _CompanyRegistrationScreenState
             enabled: !_busy,
             width: double.infinity,
             height: 44,
-            shape: const LiquidRoundedSuperellipse(borderRadius: 14),
             label: 'Continue with Google',
+            primary: false,
             child: const Text('Continue with Google'),
           )
         else ...[
@@ -745,11 +790,11 @@ class _CompanyRegistrationScreenState
             _reviewStep(),
           if (_message != null) ...[
             const SizedBox(height: 10),
-            AuthGlassMessage(text: _message!, error: _error),
+            FigmaAuthMessage(text: _message!, error: _error),
           ],
           if (_organizationDiagnostic != null) ...[
             const SizedBox(height: 10),
-            AuthGlassMessage(
+            FigmaAuthMessage(
               text: _organizationDiagnostic!.displayText,
               error: _organizationDiagnostic!.stage != 'HTTP_SUCCESS',
             ),
@@ -758,8 +803,8 @@ class _CompanyRegistrationScreenState
           _navigation(),
           const SizedBox(height: 8),
           TextButton(
-            onPressed: _busy ? null : InsightFlowSupabaseAuthService.signOut,
-            child: const Text('Cancel onboarding'),
+            onPressed: _busy ? null : _cancelOnboarding,
+            child: Text(_cancelling ? 'Cancelling onboarding…' : 'Cancel onboarding'),
           ),
         ],
       ],
@@ -769,17 +814,13 @@ class _CompanyRegistrationScreenState
   Widget _companyBody() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GlassContainer(
-            useOwnLayer: true,
-            quality: GlassQuality.minimal,
-            settings: TechColors.fieldGlass,
-            shape: const LiquidRoundedSuperellipse(borderRadius: 14),
+          FigmaAuthSurface(
             padding: const EdgeInsets.all(13),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Icon(CupertinoIcons.checkmark_seal_fill,
-                    color: kAuthAccent, size: 19),
+                    color: FigmaAuthColors.violet, size: 19),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -788,7 +829,7 @@ class _CompanyRegistrationScreenState
                       const Text(
                         'Email confirmed',
                         style: TextStyle(
-                          color: TechColors.textPrimary,
+                          color: FigmaAuthColors.text,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -797,16 +838,16 @@ class _CompanyRegistrationScreenState
                       Text(
                         _email ?? 'Your verified Supabase account',
                         style: const TextStyle(
-                          color: TechColors.textMuted,
-                          fontSize: 10,
+                          color: FigmaAuthColors.muted,
+                          fontSize: 12,
                         ),
                       ),
                       const SizedBox(height: 5),
                       const Text(
                         'Your account is verified. Next, tell us which organization and branch you will lead.',
                         style: TextStyle(
-                          color: TechColors.textMuted,
-                          fontSize: 10,
+                          color: FigmaAuthColors.muted,
+                          fontSize: 12,
                           height: 1.45,
                         ),
                       ),
@@ -837,23 +878,19 @@ class _CompanyRegistrationScreenState
             helper: 'A unique business identifier for this branch. Special characters are allowed.',
           ),
           const SizedBox(height: 13),
-          GlassContainer(
-            useOwnLayer: true,
-            quality: GlassQuality.minimal,
-            settings: TechColors.sectionGlass,
-            shape: const LiquidRoundedSuperellipse(borderRadius: 12),
+          FigmaAuthSurface(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             child: const Row(
               children: [
                 Icon(CupertinoIcons.info_circle,
-                    color: TechColors.borderActive, size: 16),
+                    color: FigmaAuthColors.violet, size: 16),
                 SizedBox(width: 9),
                 Expanded(
                   child: Text(
                     'You will become the first Branch Head for this branch. Team members and managers can be added later from the Management Cell.',
                     style: TextStyle(
-                      color: TechColors.textMuted,
-                      fontSize: 10,
+                      color: FigmaAuthColors.muted,
+                      fontSize: 12,
                       height: 1.45,
                     ),
                   ),
@@ -871,11 +908,7 @@ class _CompanyRegistrationScreenState
       'Branch Head details',
       'Confirm and create',
     ];
-    return GlassContainer(
-      useOwnLayer: true,
-      quality: GlassQuality.minimal,
-      settings: TechColors.sectionGlass,
-      shape: const LiquidRoundedSuperellipse(borderRadius: 18),
+    return FigmaAuthSurface(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -883,14 +916,14 @@ class _CompanyRegistrationScreenState
           Row(
             children: [
               const Icon(CupertinoIcons.square_stack_3d_up_fill,
-                  color: kAuthAccent, size: 17),
+                  color: FigmaAuthColors.violet, size: 17),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
                   'WORKSPACE SETUP',
                   style: TextStyle(
-                    color: TechColors.textPrimary,
-                    fontSize: 10,
+                    color: FigmaAuthColors.text,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.1,
                   ),
@@ -899,11 +932,10 @@ class _CompanyRegistrationScreenState
               Text(
                 'STEP ${_step + 1} OF 3',
                 style: const TextStyle(
-                  color: kAuthAccent,
-                  fontSize: 9,
+                  color: FigmaAuthColors.violet,
+                  fontSize: 11,
                   fontWeight: FontWeight.w800,
-                  fontFamily: 'monospace',
-                ),
+                                  ),
               ),
             ],
           ),
@@ -919,7 +951,7 @@ class _CompanyRegistrationScreenState
                     height: 3,
                     decoration: BoxDecoration(
                       color: complete || active
-                          ? kAuthAccent
+                          ? FigmaAuthColors.violet
                           : Colors.white.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -946,25 +978,25 @@ class _CompanyRegistrationScreenState
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: complete || active
-                              ? kAuthAccent.withValues(alpha: 0.16)
+                              ? FigmaAuthColors.violet.withValues(alpha: 0.16)
                               : Colors.white.withValues(alpha: 0.05),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: complete || active
-                                ? kAuthAccent.withValues(alpha: 0.65)
+                                ? FigmaAuthColors.violet.withValues(alpha: 0.65)
                                 : Colors.white.withValues(alpha: 0.12),
                           ),
                         ),
                         child: complete
                             ? const Icon(CupertinoIcons.check_mark,
-                                color: kAuthAccent, size: 12)
+                                color: FigmaAuthColors.violet, size: 12)
                             : Text(
                                 '${index + 1}',
                                 style: TextStyle(
                                   color: active
-                                      ? kAuthAccent
-                                      : TechColors.textMuted,
-                                  fontSize: 10,
+                                      ? FigmaAuthColors.violet
+                                      : FigmaAuthColors.muted,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -980,9 +1012,9 @@ class _CompanyRegistrationScreenState
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: active || complete
-                                    ? TechColors.textPrimary
-                                    : TechColors.textMuted,
-                                fontSize: 10,
+                                    ? FigmaAuthColors.text
+                                    : FigmaAuthColors.muted,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -992,8 +1024,8 @@ class _CompanyRegistrationScreenState
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: TechColors.textMuted,
-                                fontSize: 9,
+                                color: FigmaAuthColors.muted,
+                                fontSize: 11,
                                 height: 1.3,
                               ),
                             ),
@@ -1036,13 +1068,13 @@ class _CompanyRegistrationScreenState
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: kAuthAccent.withValues(alpha: 0.11),
+              color: FigmaAuthColors.violet.withValues(alpha: 0.11),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: kAuthAccent.withValues(alpha: 0.28),
+                color: FigmaAuthColors.violet.withValues(alpha: 0.28),
               ),
             ),
-            child: Icon(icons[_step], color: kAuthAccent, size: 22),
+            child: Icon(icons[_step], color: FigmaAuthColors.violet, size: 22),
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -1093,14 +1125,13 @@ class _CompanyRegistrationScreenState
           if (_step > 0) const SizedBox(width: 8),
           Expanded(
             flex: 2,
-            child: GlassButton.custom(
+            child: FigmaAuthButton(
               onTap: _busy
                   ? () {}
                   : (_step == 2 ? _register : _next),
               enabled: !_busy,
               width: double.infinity,
               height: kProfileFieldHeight,
-              shape: const LiquidRoundedSuperellipse(borderRadius: 14),
               label: _step == 2
                    ? (_busy ? 'Registering…' : 'Register Company')
                   : 'Continue',

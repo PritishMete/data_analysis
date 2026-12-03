@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/auth/authenticated_http.dart';
@@ -14,16 +13,34 @@ import '../../core/interop/excel_auth_bridge.dart';
 import 'management_shell.dart';
 import 'managed_dataset_access_workspace.dart';
 import '../dashboard/data_screen.dart';
-import 'auth_glass_widgets.dart';
+import 'figma_auth_widgets.dart';
 import 'company_registration_screen.dart';
 import 'organization_onboarding_screen.dart';
 import 'employee_profile_onboarding_screen.dart';
 import 'sign_in_screen.dart';
 import 'excel_auth_gate.dart';
-import '../../widgets/insightflow_floating_brand.dart';
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  late Stream<AuthState> _authStates =
+      InsightFlowSupabaseAuthService.authStateChanges;
+
+  void _onOnboardingCancelled() {
+    if (!mounted || InsightFlowSupabaseAuthService.currentSession != null) return;
+    cleanOAuthCallbackUrl();
+    Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+    // A fresh subscription re-reads the cleared session even if the previous
+    // provider stream had ended after an OAuth callback error.
+    setState(() {
+      _authStates = InsightFlowSupabaseAuthService.authStateChanges;
+    });
+  }
 
   static String? _redirectErrorMessage() {
     final fragment = Uri.base.fragment.trim();
@@ -66,7 +83,7 @@ class AuthGate extends StatelessWidget {
       return const ExcelAuthDialogGate();
     }
     return StreamBuilder<AuthState>(
-      stream: InsightFlowSupabaseAuthService.authStateChanges,
+      stream: _authStates,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const _AuthLoading();
@@ -85,7 +102,7 @@ class AuthGate extends StatelessWidget {
         if (!user.emailVerified) {
           return const _SupabaseEmailVerificationScreen();
         }
-        return _AuthenticatedGate(user: user);
+        return _AuthenticatedGate(user: user, onOnboardingCancelled: _onOnboardingCancelled);
       },
     );
   }
@@ -188,21 +205,20 @@ class _SupabaseEmailVerificationScreenState
   @override
   Widget build(BuildContext context) {
     final email = InsightFlowSupabaseAuthService.currentUser?.email ?? '';
-    return AuthGlassScaffold(
+    return FigmaAuthFormScaffold(
       title: 'EMAIL / VERIFICATION REQUIRED',
       subtitle: email,
       children: [
-        AuthGlassMessage(
+        FigmaAuthMessage(
           text: _message ?? 'Your account is created, but your email address is not verified yet. Verify your email before continuing.',
           error: _error,
         ),
         const SizedBox(height: 14),
-        GlassButton.custom(
+        FigmaAuthButton(
           onTap: _busy ? () {} : _checkVerification,
           enabled: !_busy,
           width: double.infinity,
           height: 44,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 14),
           label: 'Check verification',
           child: const Text(
             'Check verification',
@@ -210,13 +226,13 @@ class _SupabaseEmailVerificationScreenState
           ),
         ),
         const SizedBox(height: 8),
-        GlassButton.custom(
+        FigmaAuthButton(
           onTap: _busy ? () {} : _resend,
           enabled: !_busy,
           width: double.infinity,
           height: 44,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 14),
           label: 'Resend verification email',
+          primary: false,
           child: const Text(
             'Resend verification email',
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
@@ -233,9 +249,12 @@ class _SupabaseEmailVerificationScreenState
 }
 
 class _AuthenticatedGate extends StatefulWidget {
-  const _AuthenticatedGate({required this.user});
+  const _AuthenticatedGate({
+    required this.user, required this.onOnboardingCancelled,
+  });
 
   final SupabaseAuthUser user;
+  final VoidCallback onOnboardingCancelled;
 
   @override
   State<_AuthenticatedGate> createState() => _AuthenticatedGateState();
@@ -477,6 +496,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
       case InsightFlowOnboardingState.noMembership:
         authenticatedChild = CompanyRegistrationScreen(
           onCompleted: () => _refresh(showLoading: false),
+          onCancelled: widget.onOnboardingCancelled,
         );
         break;
       case InsightFlowOnboardingState.transientFailure:
@@ -503,11 +523,8 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         );
     }
     // ManagementShell provides its own InsightFlow header branding.
-    // Keep the floating brand on the other authenticated app surfaces.
-    if (_onboardingState == InsightFlowOnboardingState.activeMember) {
-      return authenticatedChild;
-    }
-    return AuthenticatedBrandShell(child: authenticatedChild);
+    // Onboarding forms now own the same brand panel as sign-in.
+    return authenticatedChild;
   }
 }
 

@@ -1,13 +1,18 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'package:liquid_glass_widgets/features/auth/sign_in_screen.dart';
 import 'package:liquid_glass_widgets/features/auth/sign_up_screen.dart';
 import 'package:liquid_glass_widgets/features/auth/account_management_screen.dart';
+import 'package:liquid_glass_widgets/features/auth/figma_auth_widgets.dart';
 
 void main() {
+  setUp(() { GoogleFonts.config.allowRuntimeFetching = false; });
+  tearDown(() { GoogleFonts.config.allowRuntimeFetching = true; });
+
   Future<void> pumpAuthApp(
     WidgetTester tester,
     Widget child, {
@@ -43,103 +48,73 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('sign in uses shared glass fields and remains narrow-pane safe', (
-    tester,
-  ) async {
-    await pumpAuthApp(tester, const SignInScreen());
 
-    expect(find.text('InsightFlow'), findsNothing);
-    expect(find.text('Sign in'), findsOneWidget);
-    expect(find.byType(GlassTextField), findsAtLeastNWidgets(2));
-    expect(find.byType(GlassPasswordField), findsOneWidget);
-    expect(find.text('EMAIL'), findsOneWidget);
-    expect(find.text('PASSWORD'), findsOneWidget);
-    expect(find.text('Sign In'), findsOneWidget);
-    expect(find.text('Forgot password?'), findsOneWidget);
-    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-    expect(scaffold.backgroundColor, Colors.transparent);
-    expect(find.text('Sign in'), findsOneWidget);
+  Future<void> pumpFigmaAuth(WidgetTester tester, Widget child, Size size) async {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(), home: child));
+    await tester.pump();
+  }
+
+  testWidgets('desktop sign-in and signup share the brand and right form panel', (tester) async {
+    await pumpFigmaAuth(tester, const SignInScreen(), const Size(1440, 1040));
+    final brand = find.text('Find the signal.\nMove forward.');
+    expect(brand, findsOneWidget);
+    expect(tester.getTopLeft(brand).dx, lessThan(720));
+    expect(tester.getTopLeft(find.text('Your next insight starts here.')).dx, greaterThan(720));
+    expect(find.byType(TextField), findsNWidgets(2));
+    await tester.tap(find.text('Create an account'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(brand, findsOneWidget);
+    expect(tester.getTopLeft(find.text('Create account')).dx, greaterThan(720));
+    expect(find.byType(TextField), findsNWidgets(4));
+    expect(find.byKey(const ValueKey('auth-right-panel-scroll')), findsOneWidget);
+    expect(find.byType(SignUpScreen), findsNothing);
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Sign in →'), findsOneWidget);
+    expect(brand, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('sign in has a visible mobile action and morphs into sign up in place', (
-    tester,
-  ) async {
-    await pumpAuthApp(tester, const SignInScreen());
-
-    expect(find.text('Sign In'), findsOneWidget);
-    expect(find.byType(SignUpScreen), findsNothing);
-
-    await tester.tap(find.text('Create account'));
-    await tester.pump();
-
-    final morphSize = find.byKey(
-      const ValueKey<String>('auth-card-morph-size'),
-    );
-    expect(morphSize, findsOneWidget);
-    final morphOpacity = find.descendant(
-      of: morphSize,
-      matching: find.byType(AnimatedOpacity),
-    );
-    final initialCardHeight = tester.getSize(morphSize).height;
-    expect(tester.widget<AnimatedOpacity>(morphOpacity).opacity, 0);
-    final washDuringExpansion = tester.widget<AnimatedContainer>(
-      find.byKey(const ValueKey<String>('auth-card-morph-wash')),
-    );
-    expect(
-      (washDuringExpansion.decoration! as BoxDecoration).color,
-      Colors.white.withValues(alpha: 0.055),
-    );
-
-    await tester.pump(const Duration(milliseconds: 220));
-    final expandingCardHeight = tester.getSize(morphSize).height;
-    expect(expandingCardHeight, greaterThan(initialCardHeight));
-
-    await tester.pump(const Duration(milliseconds: 280));
-    await tester.pump(const Duration(milliseconds: 40));
-
-    expect(tester.getSize(morphSize).height, greaterThan(initialCardHeight));
-    expect(tester.widget<AnimatedOpacity>(morphOpacity).opacity, 1);
-    expect(
-      (tester.widget<AnimatedContainer>(
-        find.byKey(const ValueKey<String>('auth-card-morph-wash')),
-      ).decoration! as BoxDecoration).color,
-      Colors.transparent,
-    );
+  testWidgets('compact signup scrolls and preserves password visibility control', (tester) async {
+    await pumpFigmaAuth(tester, const SignUpScreen(), const Size(330, 556));
+    expect(find.byKey(const ValueKey('auth-compact-scroll')), findsOneWidget);
     expect(find.text('Create account'), findsOneWidget);
-    expect(find.text('Create Account'), findsOneWidget);
-    expect(find.byType(GlassTextField), findsAtLeastNWidgets(2));
-    expect(find.byType(GlassPasswordField), findsNWidgets(2));
-    expect(find.byType(SignUpScreen), findsNothing);
-    expect(tester.takeException(), isNull);
-
-    final expandedCardHeight = tester.getSize(morphSize).height;
-    await tester.tap(find.text('Sign in'));
+    expect(find.byType(TextField), findsNWidgets(4));
+    final reveal = find.byTooltip('Show password').first;
+    await tester.ensureVisible(reveal);
+    await tester.tap(reveal);
     await tester.pump();
-    expect(tester.widget<AnimatedOpacity>(morphOpacity).opacity, 0);
-    expect(
-      (tester.widget<AnimatedContainer>(
-        find.byKey(const ValueKey<String>('auth-card-morph-wash')),
-      ).decoration! as BoxDecoration).color,
-      Colors.white.withValues(alpha: 0.055),
-    );
-    await tester.pump(const Duration(milliseconds: 220));
-    final collapsingCardHeight = tester.getSize(morphSize).height;
-    expect(collapsingCardHeight, lessThan(expandedCardHeight));
+    expect(find.byTooltip('Hide password'), findsOneWidget);
+    await tester.ensureVisible(find.text('Create Account'));
+    await tester.pump();
+    expect(find.text('Create Account').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
-    await tester.pump(const Duration(milliseconds: 280));
-    await tester.pump(const Duration(milliseconds: 40));
-
-    expect(tester.widget<AnimatedOpacity>(morphOpacity).opacity, 1);
-    expect(
-      (tester.widget<AnimatedContainer>(
-        find.byKey(const ValueKey<String>('auth-card-morph-wash')),
-      ).decoration! as BoxDecoration).color,
-      Colors.transparent,
+  testWidgets('long onboarding form scrolls in its own right panel', (tester) async {
+    await pumpFigmaAuth(
+      tester,
+      FigmaAuthFormScaffold(
+        title: 'Register your company', subtitle: 'Set up your workspace',
+        wideContent: true,
+        children: [
+          const SizedBox(height: 1400),
+          TextButton(onPressed: () {}, child: const Text('Cancel onboarding')),
+        ],
+      ),
+      const Size(1440, 1040),
     );
-    expect(find.text('Sign In'), findsOneWidget);
-    expect(find.byType(GlassPasswordField), findsOneWidget);
-    expect(find.byType(SignUpScreen), findsNothing);
+    final brand = find.text('Find the signal.\nMove forward.');
+    final before = tester.getTopLeft(brand);
+    await tester.ensureVisible(find.text('Cancel onboarding'));
+    await tester.pump();
+    expect(find.text('Cancel onboarding').hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(brand), before);
     expect(tester.takeException(), isNull);
   });
 
@@ -155,34 +130,4 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('shared password field keeps show/hide interaction', (
-    tester,
-  ) async {
-    await pumpAuthApp(tester, const SignInScreen());
-
-    expect(find.byIcon(CupertinoIcons.eye_slash_fill), findsOneWidget);
-    await tester.tap(find.byIcon(CupertinoIcons.eye_slash_fill));
-    await tester.pump();
-
-    expect(find.byIcon(CupertinoIcons.eye_fill), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('sign up uses shared glass fields and scrolls in narrow pane', (
-    tester,
-  ) async {
-    await pumpAuthApp(tester, const SignUpScreen());
-
-    expect(find.text('Create account'), findsOneWidget);
-    expect(find.byType(GlassPasswordField), findsNWidgets(2));
-    expect(find.byType(GlassTextField), findsNWidgets(4));
-    expect(find.text('FULL NAME'), findsOneWidget);
-    expect(find.text('EMAIL'), findsOneWidget);
-    expect(find.text('PASSWORD'), findsOneWidget);
-    expect(find.text('CONFIRM PASSWORD'), findsOneWidget);
-    expect(find.text('Create Account'), findsOneWidget);
-    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-    expect(scaffold.backgroundColor, Colors.transparent);
-    expect(tester.takeException(), isNull);
-  });
 }
