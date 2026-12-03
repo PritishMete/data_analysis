@@ -200,7 +200,12 @@ class FigmaAuthSelectField extends StatelessWidget {
               Expanded(child: Text(
                 value?.isNotEmpty == true ? value! : placeholder,
                 maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: value?.isNotEmpty == true
+                      ? FigmaAuthColors.text
+                      : FigmaAuthColors.muted,
+                ),
               )),
               const Icon(Icons.keyboard_arrow_down, size: 18),
             ],

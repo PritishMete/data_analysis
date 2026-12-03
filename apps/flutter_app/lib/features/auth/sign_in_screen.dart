@@ -331,7 +331,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 hintText: hint,
                 hintStyle: const TextStyle(
-                  color: Color(0xFFF3F5FA),
+                  color: Color(0xFFA6B0C3),
                   fontSize: 14,
                   height: 1.45,
                   fontWeight: FontWeight.w400,
@@ -395,50 +395,50 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Widget _figmaRememberControl() {
-    return SizedBox(
-      width: 440,
-      height: 19,
-      child: Stack(
-        children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            child: GestureDetector(
-              onTap: _loading || _transitioning
-                  ? null
-                  : () => setState(() => _rememberDevice = !_rememberDevice),
-              child: Text(
-                _rememberDevice
-                    ? '☑ Keep me signed in'
-                    : '☐ Keep me signed in',
-                style: const TextStyle(
-                  color: Color(0xFFA6B0C3),
-                  fontSize: 13,
-                  height: 1.45,
-                  fontWeight: FontWeight.w400,
-                ),
+    final disabled = _loading || _transitioning;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 4,
+      children: [
+        InkWell(
+          onTap: disabled
+              ? null
+              : () => setState(() => _rememberDevice = !_rememberDevice),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Checkbox(
+                value: _rememberDevice,
+                onChanged: disabled
+                    ? null
+                    : (value) => setState(() => _rememberDevice = value ?? false),
+                activeColor: const Color(0xFF78DEAF),
+                checkColor: const Color(0xFF0B0D12),
+                side: const BorderSide(color: Color(0xFFA6B0C3), width: 1.5),
               ),
-            ),
-          ),
-          Positioned(
-            left: 312,
-            top: 0,
-            width: 110,
-            child: GestureDetector(
-              onTap: _loading || _transitioning ? null : _resetPassword,
-              child: const Text(
-                'Forgot password?',
+              const Text(
+                'Keep me signed in',
                 style: TextStyle(
-                  color: Color(0xFFA995FF),
-                  fontSize: 13,
+                  color: Color(0xFFA6B0C3),
+                  fontSize: 15,
                   height: 1.45,
-                  fontWeight: FontWeight.w400,
                 ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+        TextButton(
+          onPressed: disabled ? null : _resetPassword,
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFFA995FF),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            textStyle: const TextStyle(fontSize: 13, height: 1.45),
+          ),
+          child: const Text('Forgot your password?'),
+        ),
+      ],
     );
   }
 
