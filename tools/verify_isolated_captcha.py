@@ -7,9 +7,11 @@ No raw responses, credentials, or tokens are logged.
 import json
 import secrets
 import sys
+import time
+from html.parser import HTMLParser
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.parse import urlsplit
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import (
     HTTPRedirectHandler, ProxyHandler, Request, build_opener,
 )
@@ -20,8 +22,77 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class ConfirmationLinks(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.links.extend(v for k, v in attrs if k == "href" and isinstance(v, str))
+
+
+def captured_confirmation(opener, email, excluded=()):
+    """Read only the disposable runner's Mailpit HTTP API; never send email."""
+    mailpit = "http://127.0.0.1:54324/api/v1"
+
+    def read_json(path):
+        with opener.open(mailpit + path, timeout=5) as response:
+            return json.load(response)
+
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        try:
+            messages = read_json("/messages").get("messages", [])
+            for message in messages:
+                if not any(addr.get("Address", "").lower() == email.lower()
+                           for addr in message.get("To", [])):
+                    continue
+                message_id = message.get("ID")
+                if not message_id or message_id in excluded:
+                    continue
+                detail = read_json("/message/" + quote(message_id, safe=""))
+                parser = ConfirmationLinks()
+                parser.feed(detail.get("HTML", "") or "")
+                for link in parser.links:
+                    parsed = urlsplit(link)
+                    if ((parsed.scheme, parsed.hostname, parsed.port) not in {
+                            ("http", "localhost", 54321), ("http", "127.0.0.1", 54321)
+                        } or parsed.username or parsed.password
+                            or parsed.path != "/auth/v1/verify" or parsed.fragment):
+                        continue
+                    query = parse_qs(parsed.query)
+                    if (query.get("type") in (["signup"], ["email"])
+                            and len(query.get("token", [])) == 1):
+                        return message_id, "http://127.0.0.1:54321/auth/v1/verify?" + parsed.query
+        except (OSError, URLError, ValueError, TypeError):
+            pass
+        time.sleep(1)
+    raise AssertionError("No disposable signup confirmation message received")
+
+
+def redeem_confirmation(opener, link):
+    # The only link accepted by captured_confirmation is the numeric loopback
+    # Auth endpoint. Do not follow the redirect or log a token-bearing URL.
+    try:
+        with opener.open(link, timeout=10) as response:
+            status, location = response.status, response.headers.get("Location", "")
+    except HTTPError as error:
+        status, location = error.code, error.headers.get("Location", "")
+    except (OSError, URLError):
+        raise AssertionError("Disposable confirmation request failed") from None
+    parsed = urlsplit(location)
+    result = {**parse_qs(parsed.query), **parse_qs(parsed.fragment)}
+    if (status not in {302, 303, 307, 308}
+            or (parsed.scheme, parsed.hostname, parsed.port) not in {
+                ("http", "127.0.0.1", 3000), ("http", "localhost", 3000)}
+            or any(key in result for key in ("error", "error_code", "error_description"))):
+        raise AssertionError("Email verification did not return the expected local success redirect")
+    print("PASS: captured email confirmation link redeemed; local redirect verified")
+
+
 def main():
-    if len(sys.argv) != 3 or sys.argv[2] not in {"pass", "reject", "spent"}:
+    if len(sys.argv) != 3 or sys.argv[2] not in {"pass", "reject", "spent", "confirm"}:
         raise SystemExit("Usage: verify_isolated_captcha.py <status-json> <case>")
     mode = sys.argv[2]
     config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
@@ -87,6 +158,26 @@ def main():
         accept("password login verified dummy token", "/token?grant_type=password", credentials, dummy, session=True)
         deny("recovery without token", "/recover", {"email": email})
         accept("recovery verified dummy token", "/recover", {"email": email}, dummy)
+    elif mode == "confirm":
+        status, result = call("/signup", credentials, dummy)
+        if not 200 <= status < 300 or result.get("access_token"):
+            raise AssertionError("Unconfirmed signup must not return a session")
+        print("PASS: CAPTCHA-verified signup requires email confirmation")
+        first_message, _ = captured_confirmation(opener, email)
+        status, result = call("/token?grant_type=password", credentials, dummy)
+        if status != 400 or (result.get("error_code") or result.get("code")) != "email_not_confirmed":
+            raise AssertionError("Unconfirmed email must not sign in")
+        print("PASS: password sign-in blocked before email confirmation")
+        resend = {"type": "signup", "email": email}
+        deny("resend without CAPTCHA", "/resend", resend)
+        # The local mailer deliberately retains the minimum send interval.
+        time.sleep(2)
+        accept("resend with verified dummy token", "/resend", resend, dummy)
+        _, link = captured_confirmation(opener, email, excluded={first_message})
+        redeem_confirmation(opener, link)
+        deny("confirmed login without CAPTCHA", "/token?grant_type=password", credentials)
+        accept("confirmed login with verified dummy token", "/token?grant_type=password",
+               credentials, dummy, session=True)
     else:
         # The pass test secret accepts any nonempty token. Exercise invalid
         # token rejection against the always-fail provider configuration.

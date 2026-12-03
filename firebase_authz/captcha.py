@@ -8,12 +8,35 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-router = APIRouter()
+class _CaptchaRoute(APIRoute):
+    """Never reflect invalid request bodies or CAPTCHA tokens in 422 errors."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def safe_handler(request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                return JSONResponse(
+                    status_code=422,
+                    content={"detail": "Invalid CAPTCHA request."},
+                    headers={"Cache-Control": "no-store"},
+                )
+
+        return safe_handler
+
+
+router = APIRouter(route_class=_CaptchaRoute)
 _PROVIDER_HOST = "challenges.cloudflare.com"
 _PROVIDER_PATH = "/turnstile/v0/siteverify"
 _ACTION = "google_sign_in"
@@ -57,7 +80,9 @@ def verify_google_captcha(req: CaptchaRequest) -> Response:
         if host.strip()
     }
     token = req.token.get_secret_value().strip()
-    if not secret or not allowed_hosts:
+    # Cloudflare dummy secrets are reserved for the isolated Supabase tests.
+    # This real-provider endpoint requires a real secret and hostname/action.
+    if not secret or not allowed_hosts or re.fullmatch(r"[123]x0+AA", secret):
         raise HTTPException(503, "CAPTCHA verification unavailable.")
     if not token:
         raise HTTPException(403, "CAPTCHA verification failed.")

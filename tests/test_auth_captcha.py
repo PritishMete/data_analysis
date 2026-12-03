@@ -56,5 +56,21 @@ def test_google_captcha_provider_error_fails_closed(client, monkeypatch):
 
 def test_invalid_token_does_not_call_provider(client, monkeypatch):
     monkeypatch.setattr(captcha, "_siteverify", lambda *args: pytest.fail("must not call provider"))
-    assert client.post("/v1/authz/captcha/google", json={"token": ""}).status_code == 422
-    assert client.post("/v1/authz/captcha/google", json={"token": "x" * 2049}).status_code == 422
+    for body in (
+        {"token": ""},
+        {"token": "sensitive-challenge-" * 200},
+        {"token": {"secret": "unexpected-private-value"}},
+        {"token": "short-token", "unexpected": "private-extra-field"},
+    ):
+        response = client.post("/v1/authz/captcha/google", json=body)
+        assert response.status_code == 422
+        assert response.json() == {"detail": "Invalid CAPTCHA request."}
+        assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("prefix", ["1", "2", "3"])
+def test_google_captcha_refuses_provider_dummy_secret(client, monkeypatch, prefix):
+    monkeypatch.setenv("INSIGHTFLOW_TURNSTILE_SECRET_KEY", prefix + "x" + "0" * 31 + "AA")
+    monkeypatch.setattr(captcha, "_siteverify", lambda *args: pytest.fail("must not call provider"))
+    response = client.post("/v1/authz/captcha/google", json={"token": "token"})
+    assert response.status_code == 503

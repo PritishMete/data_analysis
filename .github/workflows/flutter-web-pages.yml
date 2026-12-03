@@ -26,6 +26,9 @@ concurrency:
 
 jobs:
   build-and-publish:
+    # Manual dispatch on a draft or preview ref must not access the production
+    # build environment or publish the canonical gh-pages branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Retain the existing environment because it stores production build
     # variables and secrets; it is not a GitHub Pages deployment target.
@@ -98,7 +101,19 @@ jobs:
             fi
           done
           case "${INSIGHTFLOW_CAPTCHA_ENABLED}" in
-            true) test -n "${INSIGHTFLOW_TURNSTILE_SITE_KEY}" || { echo "::error::Missing public Turnstile site key"; exit 1; } ;;
+            true)
+              site_key="$(printf '%s' "${INSIGHTFLOW_TURNSTILE_SITE_KEY}" | tr -d '\r\n')"
+              if [[ -z "$site_key" || "$site_key" =~ [[:space:]] ]]; then
+                echo "::error::Missing or malformed public Turnstile site key"
+                exit 1
+              fi
+              # Official Cloudflare deterministic test sitekeys are never valid
+              # production activation credentials. Do not print the key.
+              if [[ "$site_key" =~ ^[123]x0+(AA|AB|BB|FF)$ ]]; then
+                echo "::error::Turnstile test sitekeys are prohibited in production"
+                exit 1
+              fi
+              ;;
             false) ;;
             *) echo "::error::Invalid CAPTCHA activation flag"; exit 1 ;;
           esac
