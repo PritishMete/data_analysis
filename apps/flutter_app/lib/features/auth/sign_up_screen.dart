@@ -84,6 +84,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   Widget build(BuildContext context) {
     return FigmaAuthFormScaffold(
       title: 'Create account',
+      eyebrow: 'CREATE YOUR ACCOUNT',
       subtitle: 'Set up your InsightFlow workspace access.',
       children: [
         const FigmaAuthLabel('Full name'),

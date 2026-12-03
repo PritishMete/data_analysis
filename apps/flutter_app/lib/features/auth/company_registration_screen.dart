@@ -65,6 +65,7 @@ class _CompanyRegistrationScreenState
   int _step = 0;
   bool _loading = true;
   bool _busy = false;
+  bool _cancelling = false;
   String? _message;
   bool _error = false;
   OrganizationServiceDiagnostic? _organizationDiagnostic;
@@ -407,6 +408,7 @@ class _CompanyRegistrationScreenState
     final navigator = Navigator.of(context, rootNavigator: true);
     setState(() {
       _busy = true;
+      _cancelling = true;
       _message = null;
       _error = false;
       _organizationDiagnostic = null;
@@ -429,6 +431,7 @@ class _CompanyRegistrationScreenState
     if (!mounted) return;
     setState(() {
       _busy = false;
+      _cancelling = false;
       _error = true;
       _message = 'Could not cancel onboarding. Your session is still active. Please retry.';
     });
@@ -801,7 +804,7 @@ class _CompanyRegistrationScreenState
           const SizedBox(height: 8),
           TextButton(
             onPressed: _busy ? null : _cancelOnboarding,
-            child: const Text('Cancel onboarding'),
+            child: Text(_cancelling ? 'Cancelling onboarding…' : 'Cancel onboarding'),
           ),
         ],
       ],

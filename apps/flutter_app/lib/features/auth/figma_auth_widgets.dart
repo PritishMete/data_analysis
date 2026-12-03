@@ -273,10 +273,12 @@ class FigmaAuthScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final baseTheme = Theme.of(context);
     return Theme(
-      data: baseTheme.copyWith(
-        textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
-        primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
-      ),
+      data: GoogleFonts.config.allowRuntimeFetching
+          ? baseTheme.copyWith(
+              textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
+              primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
+            )
+          : baseTheme,
       child: Scaffold(
         backgroundColor: const Color(0xFF0B0D12),
         body: LayoutBuilder(

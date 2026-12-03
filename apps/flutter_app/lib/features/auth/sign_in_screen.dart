@@ -22,6 +22,8 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _emailVerificationRequired = false;
   bool _messageIsError = true;
   bool _showCreateAccount = false;
+  bool _showNewPassword = false;
+  bool _showConfirmation = false;
   bool _transitioning = false;
   int _transitionSequence = 0;
   String? _error;
@@ -42,6 +44,8 @@ class _SignInScreenState extends State<SignInScreen> {
     setState(() {
       _transitioning = true;
       _showCreateAccount = createAccount;
+      _showNewPassword = false;
+      _showConfirmation = false;
       _emailVerificationRequired = false;
       _error = null;
       _messageIsError = true;
@@ -304,6 +308,7 @@ class _SignInScreenState extends State<SignInScreen> {
     required TextInputAction textInputAction,
     TextInputType? keyboardType,
     bool obscureText = false,
+    Widget? suffixIcon,
     required VoidCallback onSubmitted,
   }) {
     return Container(
@@ -349,6 +354,8 @@ class _SignInScreenState extends State<SignInScreen> {
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
+                suffixIcon: suffixIcon,
+                suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 hintText: hint,
                 hintStyle: const TextStyle(
                   color: Color(0xFFF3F5FA),
@@ -560,7 +567,10 @@ class _SignInScreenState extends State<SignInScreen> {
             top: 464,
             width: 245,
             height: 19,
-            child: Row(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
@@ -587,6 +597,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                 ),
               ],
+              ),
             ),
           ),
           const Positioned(
@@ -605,6 +616,17 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _passwordVisibility({required bool visible, required VoidCallback toggle}) {
+    return IconButton(
+      tooltip: visible ? 'Hide password' : 'Show password',
+      onPressed: _loading || _transitioning ? null : toggle,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      icon: Icon(visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          size: 18, color: FigmaAuthColors.muted),
     );
   }
 
@@ -628,13 +650,21 @@ class _SignInScreenState extends State<SignInScreen> {
         const SizedBox(height: 16),
         _figmaAuthField(
           controller: _passwordController, label: 'Password', hint: 'At least 8 characters',
-          obscureText: true, textInputAction: TextInputAction.next,
+          obscureText: !_showNewPassword, textInputAction: TextInputAction.next,
+          suffixIcon: _passwordVisibility(
+            visible: _showNewPassword,
+            toggle: () => setState(() => _showNewPassword = !_showNewPassword),
+          ),
           onSubmitted: () => FocusScope.of(context).nextFocus(),
         ),
         const SizedBox(height: 16),
         _figmaAuthField(
           controller: _confirmController, label: 'Confirm password', hint: 'Confirm password',
-          obscureText: true, textInputAction: TextInputAction.done,
+          obscureText: !_showConfirmation, textInputAction: TextInputAction.done,
+          suffixIcon: _passwordVisibility(
+            visible: _showConfirmation,
+            toggle: () => setState(() => _showConfirmation = !_showConfirmation),
+          ),
           onSubmitted: _signUp,
         ),
         if (_error != null) ...[

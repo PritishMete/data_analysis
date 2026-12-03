@@ -311,6 +311,9 @@ jobs:
           dart format
           --output=none
           lib/features/auth/auth_glass_widgets.dart
+          lib/features/auth/figma_auth_widgets.dart
+          lib/features/auth/company_registration_screen.dart
+          lib/features/auth/employee_profile_onboarding_screen.dart
           lib/features/auth/sign_in_screen.dart
           lib/features/auth/sign_up_screen.dart
           lib/features/auth/auth_gate.dart
@@ -340,6 +343,9 @@ jobs:
           flutter analyze
           --no-fatal-infos
           lib/features/auth/auth_glass_widgets.dart
+          lib/features/auth/figma_auth_widgets.dart
+          lib/features/auth/company_registration_screen.dart
+          lib/features/auth/employee_profile_onboarding_screen.dart
           lib/features/auth/sign_in_screen.dart
           lib/features/auth/sign_up_screen.dart
           lib/features/auth/auth_gate.dart
@@ -365,6 +371,8 @@ jobs:
         run: >-
           flutter test
           test/supabase_only_auth_contract_test.dart
+          test/figma_sign_in_layout_contract_test.dart
+          test/profile_onboarding_contract_test.dart
           test/management_shell_contract_test.dart
           test/managed_dataset_upload_contract_test.dart
           test/supabase_multi_device_session_test.dart
@@ -372,6 +380,11 @@ jobs:
           test/ai_analytics_workspace_contract_test.dart
           test/analytics_reference_workspace_contract_test.dart
           test/main_auth_gate_entrypoint_test.dart
+
+      - name: Run responsive authentication form widget tests
+        run: >-
+          flutter test test/auth_screens_test.dart
+          --name '(desktop sign-in|compact signup|long onboarding)'
 
       - name: Analyze analytics workspaces and reference guide
         run: >-
