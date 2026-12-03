@@ -1,0 +1,107 @@
+name: Isolated Supabase CAPTCHA integration
+
+# Standard public-repository runners. No hosted project, deployment, or
+# production environment/credentials are required.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/captcha-isolated-auth.yml'
+      - 'tools/verify_isolated_captcha.py'
+      - 'apps/flutter_app/lib/core/auth/**'
+      - 'firebase_authz/captcha.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolated-captcha-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auth-provider:
+    name: Disposable Supabase Auth (${{ matrix.case }})
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/codex/auth-turnstile-challenge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [pass, reject, spent]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: '3.5.0'
+      - name: Start isolated Auth stack with official provider test credentials
+        shell: bash
+        env:
+          CAPTCHA_CASE: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # Cloudflare's public dummy secret format, not production credentials.
+          # https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+          case "$CAPTCHA_CASE" in
+            pass) test_prefix=1 ;;
+            reject) test_prefix=2 ;;
+            spent) test_prefix=3 ;;
+            *) exit 2 ;;
+          esac
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF
+          secret="${test_prefix}x$(printf '%031d' 0)AA"
+          # Create a fresh, unlinked project outside the checkout. No app
+          # migrations, remote project config or production secrets are used.
+          dir="$RUNNER_TEMP/insightflow-captcha-ci"
+          mkdir -p "$dir/supabase"
+          cd "$dir"
+          cat > supabase/config.toml <<EOF
+          project_id = "insightflow-captcha-ci"
+          [api]
+          enabled = true
+          port = 54321
+          [db]
+          port = 54322
+          shadow_port = 54320
+          major_version = 17
+          [db.seed]
+          enabled = false
+          [auth]
+          enabled = true
+          site_url = "http://127.0.0.1:3000"
+          enable_signup = true
+          [auth.email]
+          enable_signup = true
+          enable_confirmations = false
+          [auth.captcha]
+          enabled = true
+          provider = "turnstile"
+          secret = "$secret"
+          EOF
+          # Never echo or upload status/start logs containing disposable keys.
+          if ! supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor > "$dir/start.log" 2>&1; then
+            echo "::error::Disposable Supabase stack failed to start."
+            docker ps -a --format '{{.Names}} {{.Status}}'
+            exit 1
+          fi
+          supabase status --output json > "$dir/status.json" 2> "$dir/status-error.log"
+      - name: Verify actual Supabase Auth CAPTCHA enforcement
+        env:
+          CAPTCHA_CASE: ${{ matrix.case }}
+        run: python3 tools/verify_isolated_captcha.py "$RUNNER_TEMP/insightflow-captcha-ci/status.json" "$CAPTCHA_CASE"
+      - name: Stop disposable stack
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/insightflow-captcha-ci"
+          if [ -d "$dir/supabase" ]; then
+            cd "$dir"
+            supabase stop --no-backup > "$dir/stop.log" 2>&1
+            cd "$RUNNER_TEMP"
+            rm -rf "$dir"
+          fi

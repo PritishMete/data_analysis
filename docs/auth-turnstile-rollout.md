@@ -53,3 +53,9 @@ References:
 - https://supabase.com/docs/guides/auth/auth-captcha
 - https://developers.cloudflare.com/turnstile/get-started/
 - https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+
+## Zero-budget automated provider-contract validation (2026-12-03)
+
+The separate GitHub Actions workflow `.github/workflows/captcha-isolated-auth.yml` starts fresh disposable Supabase stacks on standard public-repository hosted runners, using Cloudflare's official deterministic test credentials. It does not link a hosted project, load production secrets, or require a local checkout, paid upgrade, or another hosted Supabase project. The test script rejects non-loopback endpoints, disables redirects and proxies, and logs no credentials. Email confirmation is disabled only within these disposable test stacks. The three jobs cover provider success, rejection, and the provider's simulated already-spent response.
+
+These are not full live staging acceptance. Actual email confirmation delivery, Google account selection/PKCE, Excel and native flows, and production enforcement are separate gates. A dummy successful Siteverify response uses `example.com` and omits the action, so the Google hostname/action contract still requires a real managed widget. Keep PR #183 draft until real isolated-browser/provider acceptance passes; never deploy dummy keys or alter the existing `test` project.
