@@ -22,17 +22,17 @@ void main() {
     expect(source, contains('left: 64,\n              top: 592'));
     expect(source, contains('left: 64,\n              top: 952'));
 
-    expect(source, contains('left: 144,\n            top: 184'));
-    expect(source, contains('left: 144,\n            top: 220'));
-    expect(source, contains('left: 144,\n            top: 280'));
-    expect(source, contains('left: 144,\n            top: 336'));
-
-    expect(source, contains('top: 120,\n            width: 440'));
-    expect(source, contains('top: 224,\n            width: 440'));
-    expect(source, contains('top: 328,\n            width: 440'));
-    expect(source, contains('top: 384,\n            width: 440'));
-    expect(source, contains('top: 464,\n            width: 245'));
-    expect(source, contains('top: 576,\n            width: 440'));
+    // The forms intentionally center within the right half rather than use
+    // the old absolute origin. Existing reference dimensions and left brand
+    // coordinates remain pinned.
+    expect(source, contains("ValueKey('auth-centered-form')"));
+    expect(source, contains('width: formWidth'));
+    expect(source, contains('minHeight: math.max(0.0, constraints.maxHeight - verticalPadding * 2)'));
+    expect(source, contains('static const double formWidth = 440;'));
+    expect(source, contains('if (signInLayout || centerContent)'));
+    expect(source, contains('centerContent: true'));
+    expect(source, contains('FigmaAuthModeSwitch('));
+    expect(source, contains('enabledMouseCursor: SystemMouseCursors.click'));
   });
 
   test('sign-in uses the Figma dark tokens and no outer glass card', () {
