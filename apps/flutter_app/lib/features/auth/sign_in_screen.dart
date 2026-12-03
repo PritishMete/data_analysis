@@ -299,7 +299,7 @@ class _SignInScreenState extends State<SignInScreen> {
             child: Text(
               label,
               style: const TextStyle(
-                color: Color(0xFFA6B0C3),
+                color: FigmaAuthColors.fieldLabel,
                 fontSize: 12,
                 height: 1.45,
                 fontWeight: FontWeight.w400,

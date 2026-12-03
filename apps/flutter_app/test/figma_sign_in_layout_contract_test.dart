@@ -60,6 +60,15 @@ void main() {
     expect(source, contains('auth-compact-scroll'));
   });
 
+  test('auth field labels are pure white while hints remain muted', () {
+    final shared = File('lib/features/auth/figma_auth_widgets.dart').readAsStringSync();
+    final signIn = File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
+    expect(shared, contains('static const fieldLabel = Color(0xFFFFFFFF);'));
+    expect(shared, contains('child: Text(text.toUpperCase(), style: const TextStyle(\n      color: FigmaAuthColors.fieldLabel,'));
+    expect(signIn, contains('label,\n              style: const TextStyle(\n                color: FigmaAuthColors.fieldLabel,'));
+    expect(shared, contains('hintStyle: const TextStyle(color: FigmaAuthColors.muted, fontSize: 14)'));
+  });
+
   test('desktop sign-in controls keep the Figma component dimensions', () {
     final source =
         File('lib/features/auth/sign_in_screen.dart').readAsStringSync();

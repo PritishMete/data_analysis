@@ -11,6 +11,7 @@ abstract final class FigmaAuthColors {
   static const line = Color(0xFF2B3344);
   static const text = Color(0xFFF3F5FA);
   static const muted = Color(0xFFA6B0C3);
+  static const fieldLabel = Color(0xFFFFFFFF);
   static const violet = Color(0xFFA995FF);
   static const cyan = Color(0xFF66DFE8);
   static const primary = Color(0xFF78DEAF);
@@ -87,7 +88,7 @@ class FigmaAuthLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
     child: Text(text.toUpperCase(), style: const TextStyle(
-      color: FigmaAuthColors.muted, fontSize: 12,
+      color: FigmaAuthColors.fieldLabel, fontSize: 12,
       fontWeight: FontWeight.w500, height: 1.3,
     )),
   );
