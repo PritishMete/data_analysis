@@ -47,9 +47,22 @@ jobs:
         working-directory: apps/flutter_app
         run: node test/excel_auth_bridge_test.js
 
-      - name: Run backend-origin contract test
+      - name: Test Worker entrypoints, VPC forwarding and response handling
+        run: node --test deploy/cloudflare/*.test.mjs
+
+      - name: Test Oracle transport, privacy, OAuth and onboarding
         working-directory: apps/flutter_app
-        run: flutter test test/backend_origin_test.dart
+        run: >-
+          flutter test
+          test/backend_origin_test.dart
+          test/backend_source_audit_test.dart
+          test/authenticated_transport_privacy_boundary_test.dart
+          test/privacy_caller_migration_test.dart
+          test/company_registration_auth_entrypoint_test.dart
+          test/oauth_callback_cleanup_test.dart
+          test/google_oauth_entrypoint_test.dart
+          test/onboarding_auth_flow_contract_test.dart
+          test/auth_gate_management_landing_test.dart
 
       - name: Validate candidate build configuration
         shell: bash
