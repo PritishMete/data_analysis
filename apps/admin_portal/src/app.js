@@ -43,11 +43,59 @@ const app = document.querySelector('#app');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function login() {
-  app.innerHTML = `<main class="auth"><section class="panel"><p class="eyebrow">INSIGHTFLOW / ADMIN</p><h1>Administrator sign in</h1><p>Supabase authenticates you; the API independently verifies diagnostic authorization.</p><form id="login"><label>Email<input required type="email" autocomplete="username" name="email"></label><label>Password<input required type="password" autocomplete="current-password" name="password"></label><button>Sign in securely</button><p id="error" role="alert"></p></form></section></main>`;
-  document.querySelector('#login').onsubmit = async event => {
-    event.preventDefault(); const error = document.querySelector('#error');
+  document.onkeydown = null;
+  app.innerHTML = `<main class="auth"><section class="auth-brand"><p class="eyebrow">INSIGHTFLOW / ADMIN</p><h1>InsightFlow</h1><p class="muted">Secure operations and diagnostic intelligence.</p></section><section class="auth-form"><div class="auth-inner"><p class="eyebrow">SECURE OPERATIONS</p><h1>Administrator sign in</h1><p class="muted">Access authorized diagnostic and support tools.</p><form id="login"><label>Work email<input required type="email" autocomplete="username" name="email" placeholder="alex@acme.com"></label><label>Password<input required type="password" autocomplete="current-password" name="password" placeholder="Enter password"></label><div id="captcha"></div><p id="captcha-status" class="muted" role="status">Loading security verification…</p><button disabled>Sign in securely</button><p id="error" class="error" role="alert"></p></form></div></section></main>`;
+  const form = document.querySelector('#login');
+  const button = form.querySelector('button');
+  const status = document.querySelector('#captcha-status');
+  const error = document.querySelector('#error');
+  let token = '', busy = false, widget;
+  const update = () => { button.disabled = busy || !token; };
+  const invalidate = message => { token = ''; status.textContent = message; update(); };
+  const mount = () => {
+    if (!form.isConnected) return;
+    try {
+      widget = globalThis.turnstile.render('#captcha', {
+        sitekey: '0x4AAAAAAGeFPeo7u0vrD38f', theme: 'dark', size: 'flexible', action: 'admin_sign_in',
+        callback: value => { token = value; status.textContent = 'Security verification complete.'; update(); },
+        'expired-callback': () => invalidate('Security verification expired. Complete it again.'),
+        'error-callback': () => invalidate('Security verification unavailable. Reload to retry.'),
+        'timeout-callback': () => invalidate('Security verification timed out. Complete it again.')
+      });
+    } catch { invalidate('Security verification unavailable. Reload to retry.'); }
+  };
+  if (globalThis.turnstile) mount();
+  else {
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.onload = mount;
+    script.onerror = () => invalidate('Security verification unavailable. Reload to retry.');
+    document.head.append(script);
+  }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (busy || !token) return;
     if (!supabaseUrl || !supabaseAnonKey) { error.textContent = 'Supabase configuration is unavailable.'; return; }
-    try { const form = new FormData(event.target); const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: supabaseAnonKey, 'content-type': 'application/json' }, body: JSON.stringify({ email: form.get('email'), password: form.get('password') }) }); const body = await response.json(); if (!response.ok) throw Error(body.error_description || 'Sign in failed'); saveSession(body); dashboard(); } catch (err) { error.textContent = err.message; }
+    const captchaToken = token;
+    token = ''; busy = true; update(); error.textContent = '';
+    try {
+      const fields = new FormData(form);
+      const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+        method: 'POST', headers: { apikey: supabaseAnonKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ email: fields.get('email'), password: fields.get('password'), gotrue_meta_security: { captcha_token: captchaToken } })
+      });
+      if (!response.ok) throw Error('Sign in failed. Check your credentials and security verification.');
+      saveSession(await response.json());
+      if (widget !== undefined) globalThis.turnstile.remove(widget);
+      dashboard();
+    } catch { error.textContent = 'Sign in failed. Check your credentials and try again.'; }
+    finally {
+      busy = false;
+      if (form.isConnected) {
+        invalidate('Complete security verification again.');
+        if (widget !== undefined) globalThis.turnstile.reset(widget);
+      }
+    }
   };
 }
 async function load(path) {
@@ -65,6 +113,7 @@ async function download(path, filename, type) {
 }
 function table(headers, rows) { if (!rows.length) return '<p class="muted" role="status">No records in this authorized scope.</p>'; const cell = value => value && typeof value === 'object' && value.action ? `<td data-action-principal="${esc(value.action)}"></td>` : `<td>${esc(value)}</td>`; return `<div class="table-wrap"><table><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell).join('')}</tr>`).join('')}</tbody></table></div>`; }
 async function renderPanel(name) {
+  document.querySelectorAll('[data-view]').forEach(button => { if (button.dataset.view === name) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current'); });
   const panel = document.querySelector('#panel'); panel.innerHTML = '<p role="status">Loading authorized data…</p>';
   try {
     if (name === 'overview') { const data = await load('/v1/admin/overview'); panel.innerHTML = `<h2>Diagnostic overview</h2><div class="cards"><article><span>Events</span><strong>${data.total_events}</strong></article><article><span>Users with history</span><strong>${data.users}</strong></article><article><span>Scope</span><strong>Server-authorized</strong></article></div>`; }
