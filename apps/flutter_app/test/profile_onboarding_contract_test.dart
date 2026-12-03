@@ -5,29 +5,21 @@ import 'package:test/test.dart';
 String source(String path) => File(path).readAsStringSync();
 
 void main() {
-  test('onboarding and sign-up layouts fit the viewport', () {
-    final scaffold = source('lib/features/auth/auth_glass_widgets.dart');
-    expect(scaffold, contains('this.fitViewport = false'));
-    expect(
-      scaffold,
-      contains('constraints.maxHeight - vertical * 2'),
-    );
-    expect(
-      scaffold,
-      contains('inside the glass card instead of scrolling the whole page'),
-    );
-
+  test('onboarding and sign-up share the split-screen viewport layout', () {
+    final scaffold = source('lib/features/auth/figma_auth_widgets.dart');
+    expect(scaffold, contains('auth-right-panel-scroll'));
+    expect(scaffold, contains('auth-compact-scroll'));
+    expect(scaffold, contains('leftPanelWidth = 720'));
+    expect(scaffold, contains('rightPanelWidth = 720'));
     for (final path in [
       'lib/features/auth/company_registration_screen.dart',
       'lib/features/auth/employee_profile_onboarding_screen.dart',
       'lib/features/auth/organization_onboarding_screen.dart',
       'lib/features/auth/sign_up_screen.dart',
+      'lib/features/auth/employee_invitation_password_setup_screen.dart',
     ]) {
-      expect(
-        source(path),
-        contains('fitViewport: true'),
-        reason: '$path should use the viewport-fitted onboarding layout',
-      );
+      expect(source(path), contains('FigmaAuthFormScaffold('), reason: path);
+      expect(source(path), isNot(contains('AuthGlassScaffold(')), reason: path);
     }
   });
 
@@ -98,7 +90,7 @@ void main() {
     for (final screen in [company, employee]) {
       expect(screen, contains('Widget _phoneInputRow()'));
       expect(screen, contains("label: 'COUNTRY CODE *'"));
-      expect(screen, contains("const AuthGlassFieldLabel('PHONE NUMBER *')"));
+      expect(screen, contains("const FigmaAuthLabel('PHONE NUMBER *')"));
       expect(screen, contains("placeholder: 'Phone number'"));
       expect(screen, contains('Expanded(flex: 1, child: countryCode)'));
       expect(screen, contains('Expanded(flex: 2, child: nationalNumber)'));
@@ -111,11 +103,11 @@ void main() {
       expect(screen, isNot(contains("_field('Address Line 2'")));
       expect(screen, isNot(contains("label: 'PHONE *'")));
       expect(screen, contains('Row('));
-      expect(screen, contains('if (constraints.maxWidth < 760)'));
+      expect(screen, contains('if (constraints.maxWidth < 520)'));
       expect(screen, isNot(contains('ProfileFloatingLabelField(')));
 
       final layoutStart = screen.indexOf('final rows = <List<Widget>>[');
-      final layoutEnd = screen.indexOf('if (constraints.maxWidth < 760)');
+      final layoutEnd = screen.indexOf('if (constraints.maxWidth < 520)');
       expect(layoutStart, greaterThanOrEqualTo(0));
       expect(layoutEnd, greaterThan(layoutStart));
       final layout = screen.substring(layoutStart, layoutEnd);

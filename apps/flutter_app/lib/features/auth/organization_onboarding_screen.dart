@@ -4,11 +4,10 @@ import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
-import 'auth_glass_widgets.dart';
+import 'figma_auth_widgets.dart';
 import 'employee_invitation_password_setup_screen.dart';
 
 class OrganizationOnboardingScreen extends StatefulWidget {
@@ -182,19 +181,18 @@ class _OrganizationOnboardingScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AuthGlassMessage(
+        FigmaAuthMessage(
           text: 'Your invitation to $displayOrganization is ready. '
               'Your Branch Head assigned the role: ${role.replaceAll('_', ' ')}. '
               'This role cannot be changed during onboarding.'
               '${employeeId.isEmpty ? '' : ' · Employee ID: $employeeId'}',
         ),
         const SizedBox(height: 10),
-        GlassButton.custom(
+        FigmaAuthButton(
           onTap: _busy ? () {} : () => _handleInvitation(invitation),
           enabled: !_busy,
           width: double.infinity,
           height: 46,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 14),
           label: _busy
               ? 'Please wait…'
               : needsPassword
@@ -235,9 +233,7 @@ class _OrganizationOnboardingScreenState
             .toList()
         : <Map<String, dynamic>>[];
 
-    return AuthGlassScaffold(
-      brandedLayout: true,
-      fitViewport: true,
+    return FigmaAuthFormScaffold(
       title: 'INVITATION / YOUR WORKSPACE',
       subtitle: invitations.length > 1
           ? 'Choose the organization invitation you want to accept.'
@@ -249,13 +245,13 @@ class _OrganizationOnboardingScreenState
             _invitationCard(invitations[index]),
           ]
         else
-          const AuthGlassMessage(
+          const FigmaAuthMessage(
             text:
                 'Your account is awaiting organization approval. Employees do not enter workspace IDs or create organization relationships themselves.',
           ),
         if (_message != null) ...[
           const SizedBox(height: 10),
-          AuthGlassMessage(text: _message!, error: true),
+          FigmaAuthMessage(text: _message!, error: true),
         ],
         const SizedBox(height: 10),
         TextButton(

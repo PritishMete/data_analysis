@@ -5,11 +5,10 @@ import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
-import 'auth_glass_widgets.dart';
+import 'figma_auth_widgets.dart';
 
 class EmployeeInvitationPasswordSetupScreen extends StatefulWidget {
   const EmployeeInvitationPasswordSetupScreen({
@@ -178,28 +177,27 @@ class _EmployeeInvitationPasswordSetupScreenState
     final displayOrganization = organization.isEmpty ? 'your organization' : organization;
     final role = widget.invitation['role_id']?.toString() ?? 'data_analyst';
 
-    return AuthGlassScaffold(
-      brandedLayout: true,
+    return FigmaAuthFormScaffold(
       title: 'INVITATION / SECURE ACCOUNT',
       subtitle: 'Create your password to finish joining InsightFlow.',
       children: [
-        AuthGlassMessage(
+        FigmaAuthMessage(
           text: "You’re joining $displayOrganization. Your Branch Head assigned the role ${role.replaceAll('_', ' ')}; it cannot be changed on this screen. Your email is verified through Supabase Auth.",
           error: false,
         ),
         const SizedBox(height: 14),
-        const AuthGlassFieldLabel('NEW PASSWORD'),
+        const FigmaAuthLabel('NEW PASSWORD'),
         const SizedBox(height: 6),
-        GlassTextField(
+        FigmaAuthTextField(
           controller: _password,
           placeholder: 'Create password',
           enabled: !_busy,
           obscureText: _obscure,
         ),
         const SizedBox(height: 10),
-        const AuthGlassFieldLabel('CONFIRM PASSWORD'),
+        const FigmaAuthLabel('CONFIRM PASSWORD'),
         const SizedBox(height: 6),
-        GlassTextField(
+        FigmaAuthTextField(
           controller: _confirm,
           placeholder: 'Confirm password',
           enabled: !_busy,
@@ -214,15 +212,14 @@ class _EmployeeInvitationPasswordSetupScreenState
           ),
         ),
         if (_message != null) ...[
-          AuthGlassMessage(text: _message!, error: _error),
+          FigmaAuthMessage(text: _message!, error: _error),
           const SizedBox(height: 10),
         ],
-        GlassButton.custom(
+        FigmaAuthButton(
           onTap: _busy ? () {} : _complete,
           enabled: !_busy,
           width: double.infinity,
           height: 46,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 14),
           label: _busy ? 'Setting up…' : 'Set password',
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('sign-in desktop layout is pinned to Figma frame 2:3 geometry', () {
     final source =
+        File('lib/features/auth/figma_auth_widgets.dart').readAsStringSync() +
         File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
 
     expect(source, contains('static const double referenceWidth = 1440;'));
@@ -36,6 +37,7 @@ void main() {
 
   test('sign-in uses the Figma dark tokens and no outer glass card', () {
     final source =
+        File('lib/features/auth/figma_auth_widgets.dart').readAsStringSync() +
         File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
 
     expect(source, contains('Color(0xFF0B0D12)'));
@@ -49,12 +51,13 @@ void main() {
     expect(source, contains('Color(0xFF78DEAF)'));
     expect(source, contains('GoogleFonts.interTextTheme'));
 
-    final signedOutStart = source.indexOf('if (!_showCreateAccount)');
-    final signUpStart = source.indexOf("return AuthGlassScaffold(", signedOutStart);
-    final signedOutBlock = source.substring(signedOutStart, signUpStart);
-    expect(signedOutBlock, contains('_FigmaSignInScaffold'));
-    expect(signedOutBlock, isNot(contains('InsightFlowDialogSurface')));
-    expect(signedOutBlock, isNot(contains('AuthGlassScaffold')));
+    final signIn = File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
+    expect(signIn, contains('FigmaAuthScaffold(signInLayout: true'));
+    expect(signIn, contains('FigmaAuthFormScaffold('));
+    expect(signIn, isNot(contains('InsightFlowDialogSurface')));
+    expect(signIn, isNot(contains('AuthGlassScaffold')));
+    expect(source, contains('auth-right-panel-scroll'));
+    expect(source, contains('auth-compact-scroll'));
   });
 
   test('desktop sign-in controls keep the Figma component dimensions', () {
