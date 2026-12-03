@@ -3,19 +3,30 @@
 The `insightflow-api` Worker forwards the existing FastAPI backend through the
 Cloudflare Tunnel using the Workers VPC binding declared in `wrangler.toml`.
 
-Cloudflare build settings copy the Worker source to the exact entry-point name
-(`insightflow-api.js`) and copy `wrangler.toml` into the build root before
-running Wrangler. Build watch paths are restricted
-to `deploy/cloudflare/**`, so FastAPI-only changes do not trigger Worker
-previews. Preview builds use `wrangler preview` with the explicit `previews`
-configuration in `wrangler.toml`; this is separate from production deployment.
-The preview build command is:
+The checked-in gateway implementation is `deploy/cloudflare/insightflow-api.js`.
+The repository-root `wrangler.toml` resolves it directly. The directory-local
+configuration uses `worker.js`, a thin re-export of the same implementation.
+
+Cloudflare Workers Builds uses this staging command from the repository root:
 
 ```sh
-cp deploy/cloudflare/insightflow-api.js insightflow-api.js && cp deploy/cloudflare/wrangler.toml wrangler.toml
+cp deploy/cloudflare/insightflow-api.js worker.js && cp deploy/cloudflare/wrangler.toml wrangler.toml
 ```
 
-It must copy `wrangler.toml` before invoking Wrangler.
+The copied configuration declares `main = "worker.js"`, matching the staged
+filename. This prevents Wrangler from searching for a nonexistent root-level
+`insightflow-api.js`. The directory-local `worker.js` also allows a standalone
+build without staging or copying files. Both configurations keep the same
+production binding and Worker name.
+
+For a non-publishing build check, run `npx wrangler deploy --dry-run` from the
+repository root, or pass `--config deploy/cloudflare/wrangler.toml`. The actual
+Cloudflare Preview command remains `npx wrangler preview`.
+
+Build watch paths are restricted to `deploy/cloudflare/**`, so FastAPI-only
+changes do not trigger Worker previews. Preview builds are separate from
+production deployment; verify the external Workers Builds check for the
+exact commit. A local dry run does not certify a remote preview or VPC access.
 
 ## VPC destination verification
 

@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
-import '../../tech_background.dart';
 import '../../widgets/shared/dock_glass_material.dart';
 import 'management_navigation.dart';
 import '../dashboard/navigation_tabs.dart' show kInsightFlowNavigationGlassSettings;
@@ -118,6 +118,7 @@ class _ManagementShellState extends State<ManagementShell> {
   List<Map<String, dynamic>> assignments = [];
   List<Map<String, dynamic>> audit = [];
   List<Map<String, dynamic>> invitations = [];
+  List<Map<String, dynamic>> workspaceDatasets = [];
   String auditSearch = '';
   String? auditCategory;
   String invitationSearch = '';
@@ -217,6 +218,15 @@ class _ManagementShellState extends State<ManagementShell> {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> _loadWorkspaceDatasetPreview() async {
+    try {
+      return await request('/data-access/catalog');
+    } catch (error) {
+      debugPrint('[management] workspace dataset preview unavailable: $error');
+      return const <String, dynamic>{'datasets': <Map<String, dynamic>>[]};
+    }
+  }
+
   Future<void> loadAll() {
     final active = _refreshFuture;
     if (active != null) {
@@ -265,6 +275,7 @@ class _ManagementShellState extends State<ManagementShell> {
       final r = await Future.wait([
         request('/overview'), request('/locations'), request('/sections'),
         request('/people'), request('/assignments'), request(''),
+        _loadWorkspaceDatasetPreview(),
       ]);
       // The server's UI policy is the single source of truth for the
       // Management Cell navigation. Never infer permissions from a role when
@@ -289,6 +300,7 @@ class _ManagementShellState extends State<ManagementShell> {
         assignments = maps(r[4]['assignments']);
         audit = maps(r[5]['audit']);
         invitations = maps(r[5]['invitations']);
+        workspaceDatasets = maps(r[6]['datasets']);
         loading = false;
         _showLoadingSkeleton = false;
         if (!_sectionAllowed(section)) {
@@ -849,6 +861,7 @@ class _ManagementShellState extends State<ManagementShell> {
     style: const TextStyle(color: TechColors.textMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0),
   );
 
+  // ignore: unused_element
   Widget _title(String text, {String? detail, IconData? icon}) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -2744,6 +2757,7 @@ class _ManagementShellState extends State<ManagementShell> {
     ]);
   }
 
+  // ignore: unused_element
   Widget _sectionLoadingSkeleton() => switch (section) {
     ManagementSection.overview when _loadingManagementTier == 'team' ||
         _loadingManagementTier == 'section' ||
@@ -2964,6 +2978,7 @@ class _ManagementShellState extends State<ManagementShell> {
     ManagementSection.audit => 'Review recent organization activity and understand who performed important management actions.',
   };
 
+  // ignore: unused_element
   IconData _sectionIcon(ManagementSection value) => switch (value) {
     ManagementSection.overview => Icons.dashboard_outlined,
     ManagementSection.organization => Icons.account_tree_outlined,
@@ -2989,6 +3004,7 @@ class _ManagementShellState extends State<ManagementShell> {
         readOnly: _uiPolicy()['read_only'] == true,
         canRunAnalysis: _canUi('analysis.run'),
         capabilities: _uiCapabilities(),
+        figmaWorkspaceUpload: true,
       );
       case ManagementSection.audit: return auditView();
     }
@@ -3981,6 +3997,7 @@ class _ManagementShellState extends State<ManagementShell> {
     ),
   );
 
+  // ignore: unused_element
   Widget _buildManagementHeader() {
     final actor = overview['actor'];
     final actorName = actor is Map
@@ -4169,6 +4186,7 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
+  // ignore: unused_element
   Widget _buildManagementNavigation() {
     final tabs = <MapEntry<ManagementSection, String>>[
       const MapEntry(ManagementSection.overview, 'OVERVIEW'),
@@ -4267,6 +4285,7 @@ class _ManagementShellState extends State<ManagementShell> {
   String _branchIdentifier() =>
       _currentBranchSummary?['branch_identifier']?.toString().trim() ?? '';
 
+  // ignore: unused_element
   Widget _buildDashboardSidebar() {
     final nav = <(ManagementSection, String, IconData)>[
       (ManagementSection.overview, 'Dashboard', Icons.home_rounded),
@@ -4429,93 +4448,1588 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFF020D18),
-    body: LiquidGlassScope(
-      child: Stack(children: [
-        Positioned.fill(child: GlassBackgroundSource(child: const TechAnimatedBackground())),
-        Positioned.fill(child: SafeArea(child: LayoutBuilder(builder: (context, viewport) {
-          final desktop = viewport.maxWidth >= 1000;
-          final header = _buildManagementHeader();
-          final content = Column(children: [
-            if (!desktop) _buildManagementNavigation(),
-            Expanded(child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(desktop ? 24 : 15, desktop ? 16 : 12, desktop ? 24 : 15, 26),
-              child: Center(child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1500),
-                child: loading
-                  ? (_showLoadingSkeleton
-                      ? _sectionLoadingSkeleton()
-                      : const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(32),
-                            child: SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Color(0xFF35C8F2),
-                              ),
-                            ),
-                          ),
-                        ))
-                  : error != null
-                    ? Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: const Color(0xE8061727),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFF0C456B)),
-                        ),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.error_outline_rounded, color: Color(0xFFFFB65E), size: 24),
-                          const SizedBox(height: 9),
-                          const Text('Management service unavailable', style: TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w700,
-                          )),
-                          const SizedBox(height: 6),
-                          Text(error!, textAlign: TextAlign.center,
-                            style: const TextStyle(color: Color(0xFFB6D3EC), height: 1.4)),
-                          const SizedBox(height: 14),
-                          _actionChip('RETRY', Icons.refresh_rounded, loadAll, accent: true),
-                        ]),
+
+  static const double _figmaWorkspaceWidth = 1440;
+  static const double _figmaWorkspaceHeight = 1040;
+  static const double _figmaDesktopBreakpoint = 1280;
+  static const double _figmaTabletBreakpoint = 768;
+  static const Color _figmaBackground = Color(0xFF0B0D12);
+  static const Color _figmaPanel = Color(0xFF151922);
+  static const Color _figmaRaised = Color(0xFF1C2230);
+  static const Color _figmaLine = Color(0xFF2B3344);
+  static const Color _figmaText = Color(0xFFF3F5FA);
+  static const Color _figmaMuted = Color(0xFFA6B0C3);
+  static const Color _figmaViolet = Color(0xFFA995FF);
+  static const Color _figmaCyan = Color(0xFF66DFE8);
+  static const Color _figmaPrimary = Color(0xFF78DEAF);
+
+  String _figmaOrganizationName() {
+    final organization = overview['organization'];
+    if (organization is Map) {
+      for (final key in const ['name', 'organization_name']) {
+        final value = organization[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty) return value;
+      }
+    }
+    return 'ACME';
+  }
+
+  String _figmaActorFirstName() {
+    final actor = overview['actor'];
+    if (actor is Map) {
+      final raw = (actor['full_name'] ?? actor['name'] ?? '').toString().trim();
+      if (raw.isNotEmpty) return raw.split(RegExp(r'\s+')).first;
+    }
+    return 'Alex';
+  }
+
+  String _figmaDatasetName(Map<String, dynamic> dataset) {
+    for (final key in const ['display_name', 'dataset_name', 'original_filename']) {
+      final value = dataset[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) return value;
+    }
+    return 'Managed dataset';
+  }
+
+  List<Map<String, dynamic>> _figmaDatasetSlots() {
+    const fallbacks = <Map<String, dynamic>>[
+      {
+        'dataset_name': 'Revenue · Q3 2026',
+        'row_count': '24,860',
+        'column_count': '12',
+        'status': 'ready',
+      },
+      {
+        'dataset_name': 'Customer behavior',
+        'row_count': '18,204',
+        'column_count': '18',
+        'status': 'ready',
+      },
+      {
+        'dataset_name': 'Marketing performance',
+        'row_count': '9,612',
+        'column_count': '9',
+        'status': 'ready',
+      },
+    ];
+    return List<Map<String, dynamic>>.generate(
+      3,
+      (index) => index < workspaceDatasets.length
+          ? workspaceDatasets[index]
+          : Map<String, dynamic>.from(fallbacks[index]),
+    );
+  }
+
+  VoidCallback? _figmaSectionTap(ManagementSection target) {
+    if (!_sectionAllowed(target)) return null;
+    return () => setState(() => section = target);
+  }
+
+  Widget _figmaButton({
+    required String label,
+    required VoidCallback? onTap,
+    double width = 176,
+  }) {
+    return SizedBox(
+      width: width,
+      height: 48,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Ink(
+            decoration: BoxDecoration(
+              color: _figmaPrimary,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _figmaLine),
+            ),
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaText,
+                  fontSize: 14,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaSidebarNavItem({
+    required double top,
+    required String label,
+    required bool active,
+    required VoidCallback? onTap,
+  }) {
+    return Positioned(
+      left: 12,
+      top: top,
+      width: 192,
+      height: 48,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Ink(
+            decoration: BoxDecoration(
+              color: active ? _figmaRaised : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              border: active ? Border.all(color: _figmaLine) : null,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? _figmaViolet : _figmaMuted,
+                  fontSize: 14,
+                  height: 1.45,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFigmaDesktopSidebar() {
+    final organizationLabel = '${_figmaOrganizationName().toUpperCase()} WORKSPACE';
+    final datasetCount = workspaceDatasets.isEmpty ? 8 : workspaceDatasets.length;
+    final insightsActive = section == ManagementSection.people ||
+        section == ManagementSection.organization ||
+        section == ManagementSection.invitations;
+    final reportsActive = section == ManagementSection.audit;
+    return Positioned(
+      left: 0,
+      top: 0,
+      width: 216,
+      height: 1040,
+      child: Container(
+        decoration: BoxDecoration(
+          color: _figmaPanel,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _figmaLine),
+        ),
+        child: Stack(
+          children: [
+            const Positioned(
+              left: 23,
+              top: 23,
+              child: Text(
+                '◈ InsightFlow',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 22,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 23,
+              top: 95,
+              width: 170,
+              child: Text(
+                organizationLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 10,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            _figmaSidebarNavItem(
+              top: 128,
+              label: '⌂ Overview',
+              active: section == ManagementSection.overview,
+              onTap: _figmaSectionTap(ManagementSection.overview),
+            ),
+            _figmaSidebarNavItem(
+              top: 184,
+              label: '▤ Datasets',
+              active: section == ManagementSection.dataAccess,
+              onTap: _figmaSectionTap(ManagementSection.dataAccess),
+            ),
+            _figmaSidebarNavItem(
+              top: 240,
+              label: '✦ AI analyst',
+              active: false,
+              onTap: _canUi('analysis.run')
+                  ? () => openInsightFlowAnalysis(
+                        context,
+                        authorized: true,
+                        initialView: 'AI_ANALYTICS',
                       )
-                    : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        if (section != ManagementSection.overview && section != ManagementSection.dataAccess) ...[
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xB8051727),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFF0B4164)),
+                  : null,
+            ),
+            _figmaSidebarNavItem(
+              top: 296,
+              label: '▥ Insights',
+              active: insightsActive,
+              onTap: _sectionAllowed(ManagementSection.people)
+                  ? _figmaSectionTap(ManagementSection.people)
+                  : _figmaSectionTap(ManagementSection.organization),
+            ),
+            _figmaSidebarNavItem(
+              top: 352,
+              label: '↗ Reports',
+              active: reportsActive,
+              onTap: _figmaSectionTap(ManagementSection.audit),
+            ),
+            Positioned(
+              left: 15,
+              top: 815,
+              width: 184,
+              height: 112,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _figmaRaised,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _figmaLine),
+                ),
+              ),
+            ),
+            const Positioned(
+              left: 31,
+              top: 831,
+              child: Text(
+                'Pro workspace',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 31,
+              top: 863,
+              width: 150,
+              child: Text(
+                '$datasetCount of 20 datasets used',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 11,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 31,
+              top: 895,
+              child: GestureDetector(
+                onTap: _figmaSectionTap(ManagementSection.organization),
+                child: const Text(
+                  'Manage plan ↗',
+                  style: TextStyle(
+                    color: _figmaViolet,
+                    fontSize: 12,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 15,
+              top: 963,
+              width: 184,
+              height: 56,
+              child: PopupMenuButton<ManagementSection>(
+                color: _figmaRaised,
+                tooltip: 'Settings & help',
+                onSelected: (value) {
+                  if (_sectionAllowed(value)) {
+                    setState(() => section = value);
+                  }
+                },
+                itemBuilder: (context) => <PopupMenuEntry<ManagementSection>>[
+                  if (_sectionAllowed(ManagementSection.organization))
+                    const PopupMenuItem(
+                      value: ManagementSection.organization,
+                      child: Text('Organization', style: TextStyle(color: _figmaText)),
+                    ),
+                  if (_sectionAllowed(ManagementSection.people))
+                    const PopupMenuItem(
+                      value: ManagementSection.people,
+                      child: Text('People', style: TextStyle(color: _figmaText)),
+                    ),
+                  if (_sectionAllowed(ManagementSection.invitations))
+                    const PopupMenuItem(
+                      value: ManagementSection.invitations,
+                      child: Text('Invitations', style: TextStyle(color: _figmaText)),
+                    ),
+                  if (_sectionAllowed(ManagementSection.audit))
+                    const PopupMenuItem(
+                      value: ManagementSection.audit,
+                      child: Text('Audit activity', style: TextStyle(color: _figmaText)),
+                    ),
+                ],
+                child: const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(left: 8),
+                    child: Text(
+                      '⚙ Settings & help',
+                      style: TextStyle(
+                        color: _figmaMuted,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFigmaDesktopTopBar() {
+    final path = switch (section) {
+      ManagementSection.overview => 'Overview',
+      ManagementSection.organization => 'Organization',
+      ManagementSection.people => 'People',
+      ManagementSection.invitations => 'Invitations',
+      ManagementSection.dataAccess => 'Datasets / Upload',
+      ManagementSection.audit => 'Reports',
+    };
+    final organization = _figmaOrganizationName().toUpperCase();
+    return Positioned(
+      left: 216,
+      top: 0,
+      width: 1224,
+      height: 72,
+      child: Container(
+        decoration: BoxDecoration(
+          color: _figmaPanel,
+          border: Border.all(color: _figmaLine),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              left: 31,
+              top: 23,
+              child: Text(
+                'Workspace / $path',
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 663,
+              top: 0,
+              width: 260,
+              height: 72,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _sectionAllowed(ManagementSection.people)
+                      ? () => setState(() => section = ManagementSection.people)
+                      : null,
+                  child: const Padding(
+                    padding: EdgeInsets.only(top: 23),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Text(
+                        'Search anything…    ⌘ K',
+                        style: TextStyle(
+                          color: _figmaMuted,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 1039,
+              top: 23,
+              width: 160,
+              height: 20,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GestureDetector(
+                    onTap: _showCurrentUserProfile,
+                    child: const Text(
+                      'Help',
+                      style: TextStyle(
+                        color: _figmaText,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 13),
+                    child: Text(
+                      '•',
+                      style: TextStyle(
+                        color: _figmaMuted,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      organization,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _figmaText,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaDatasetCard(Map<String, dynamic> dataset) {
+    final rowCount = (dataset['row_count'] ?? '—').toString();
+    final columnCount = (dataset['column_count'] ?? '—').toString();
+    final locationName = dataset['location_name']?.toString().trim() ?? '';
+    final accessMode = dataset['access_mode']?.toString().trim() ?? '';
+    final hasCounts = rowCount != '—' || columnCount != '—';
+    final detail = hasCounts
+        ? '$rowCount rows · $columnCount columns'
+        : [
+            if (locationName.isNotEmpty) locationName,
+            if (accessMode.isNotEmpty)
+              accessMode == 'copy_only' ? 'Authorized copy' : 'Original access',
+          ].join(' · ');
+    return Container(
+      width: 376,
+      height: 168,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _figmaLine),
+        gradient: const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF1B1F28), _figmaPanel],
+        ),
+      ),
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 23,
+            top: 19,
+            child: Text(
+              '▤ CSV DATASET',
+              style: TextStyle(
+                color: _figmaCyan,
+                fontSize: 11,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 23,
+            top: 55,
+            width: 330,
+            child: Text(
+              _figmaDatasetName(dataset),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _figmaText,
+                fontSize: 19,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 23,
+            top: 91,
+            width: 330,
+            child: Text(
+              detail.isEmpty ? 'Authorized workspace dataset' : detail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _figmaMuted,
+                fontSize: 13,
+                height: 1.45,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 23,
+            top: 127,
+            child: Text(
+              '● Ready to analyze',
+              style: TextStyle(
+                color: _figmaPrimary,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _figmaRecentAnalyses() {
+    const rows = <(String, String, String)>[
+      ('Revenue growth drivers', 'Revenue · Q3 2026', '2 min ago'),
+      ('Regional performance', 'Revenue · Q3 2026', '1 hour ago'),
+      ('Customer retention', 'Revenue · Q3 2026', 'Yesterday'),
+    ];
+    return Container(
+      width: 1160,
+      height: 296,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _figmaLine),
+        gradient: const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF1B1F28), _figmaPanel],
+        ),
+      ),
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 23,
+            top: 19,
+            child: Text(
+              'Recent analyses',
+              style: TextStyle(
+                color: _figmaText,
+                fontSize: 18,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 23,
+            top: 63,
+            child: Text(
+              'ANALYSIS',
+              style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
+            ),
+          ),
+          const Positioned(
+            left: 359,
+            top: 63,
+            child: Text(
+              'DATASET',
+              style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
+            ),
+          ),
+          const Positioned(
+            left: 623,
+            top: 63,
+            child: Text(
+              'STATUS',
+              style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
+            ),
+          ),
+          const Positioned(
+            left: 799,
+            top: 63,
+            child: Text(
+              'UPDATED',
+              style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
+            ),
+          ),
+          for (final y in const [95.0, 155.0, 215.0])
+            Positioned(
+              left: 23,
+              top: y,
+              width: 944,
+              height: 1,
+              child: const ColoredBox(color: _figmaLine),
+            ),
+          for (var index = 0; index < rows.length; index++) ...[
+            Positioned(
+              left: 23,
+              top: 115 + 60.0 * index,
+              width: 300,
+              child: Text(
+                rows[index].$1,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaText,
+                  fontSize: 14,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 359,
+              top: 115 + 60.0 * index,
+              width: 220,
+              child: Text(
+                rows[index].$2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 623,
+              top: 115 + 60.0 * index,
+              width: 130,
+              child: const Text(
+                '● Complete',
+                style: TextStyle(
+                  color: _figmaPrimary,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 799,
+              top: 115 + 60.0 * index,
+              width: 130,
+              child: Text(
+                rows[index].$3,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFigmaWorkspaceOverview() {
+    final datasets = _figmaDatasetSlots();
+    final datasetCount = workspaceDatasets.isEmpty ? 8 : workspaceDatasets.length;
+    return Stack(
+      children: [
+        Positioned(
+          left: 248,
+          top: 112,
+          width: 520,
+          child: Text(
+            'Good morning, ${_figmaActorFirstName()}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _figmaText,
+              fontSize: 30,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const Positioned(
+          left: 248,
+          top: 160,
+          child: Text(
+            'Your next insight is already waiting.',
+            style: TextStyle(
+              color: _figmaMuted,
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+        ),
+        Positioned(
+          left: 1224,
+          top: 112,
+          child: _figmaButton(
+            label: '+ Upload dataset',
+            onTap: _figmaSectionTap(ManagementSection.dataAccess),
+          ),
+        ),
+        Positioned(
+          left: 248,
+          top: 216,
+          width: 1160,
+          height: 176,
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Color(0xFF2B1F4A), Color(0xFF141F29)],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _figmaLine),
+            ),
+            child: Stack(
+              children: [
+                const Positioned(
+                  left: 24,
+                  top: 24,
+                  child: Text(
+                    'TURN QUESTIONS INTO CONFIDENCE',
+                    style: TextStyle(
+                      color: _figmaCyan,
+                      fontSize: 10,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  left: 24,
+                  top: 52,
+                  child: Text(
+                    'Your data has a story. Find it.',
+                    style: TextStyle(
+                      color: _figmaText,
+                      fontSize: 28,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  left: 24,
+                  top: 104,
+                  child: Text(
+                    'Ask a question in plain language. Get answers grounded in your data.',
+                    style: TextStyle(
+                      color: _figmaMuted,
+                      fontSize: 14,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 920,
+                  top: 64,
+                  child: _figmaButton(
+                    label: 'Open AI analyst ↗',
+                    onTap: _canUi('analysis.run')
+                        ? () => openInsightFlowAnalysis(
+                              context,
+                              authorized: true,
+                              initialView: 'AI_ANALYTICS',
+                            )
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Positioned(
+          left: 248,
+          top: 432,
+          child: Text(
+            'Your datasets',
+            style: TextStyle(
+              color: _figmaText,
+              fontSize: 20,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Positioned(
+          left: 248,
+          top: 468,
+          child: Text(
+            '$datasetCount datasets  ·  Updated just now',
+            style: const TextStyle(
+              color: _figmaMuted,
+              fontSize: 12,
+              height: 1.45,
+            ),
+          ),
+        ),
+        Positioned(
+          left: 1272,
+          top: 432,
+          width: 112,
+          height: 36,
+          child: GestureDetector(
+            onTap: _figmaSectionTap(ManagementSection.dataAccess),
+            child: const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'View all datasets →',
+                style: TextStyle(
+                  color: _figmaViolet,
+                  fontSize: 12,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(left: 248, top: 504, child: _figmaDatasetCard(datasets[0])),
+        Positioned(left: 648, top: 504, child: _figmaDatasetCard(datasets[1])),
+        Positioned(left: 1048, top: 504, child: _figmaDatasetCard(datasets[2])),
+        Positioned(left: 248, top: 704, child: _figmaRecentAnalyses()),
+      ],
+    );
+  }
+
+  Widget _buildFigmaDesktopSection() {
+    Widget content;
+    if (loading) {
+      content = const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: _figmaPrimary,
+          ),
+        ),
+      );
+    } else if (error != null) {
+      content = Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: _figmaPanel,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _figmaLine),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Management service unavailable',
+              style: TextStyle(
+                color: _figmaText,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _figmaMuted, height: 1.45),
+            ),
+            const SizedBox(height: 16),
+            _figmaButton(label: 'Retry', onTap: loadAll),
+          ],
+        ),
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (section != ManagementSection.dataAccess) ...[
+            Text(
+              _sectionLabel(section),
+              style: const TextStyle(
+                color: _figmaText,
+                fontSize: 30,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _sectionDetail(section),
+              style: const TextStyle(
+                color: _figmaMuted,
+                fontSize: 14,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 28),
+          ],
+          body(),
+          if (section == ManagementSection.organization) ...[
+            const SizedBox(height: 16),
+            actions(),
+            const SizedBox(height: 16),
+            assignmentList(),
+          ],
+        ],
+      );
+    }
+    return Positioned(
+      left: 248,
+      top: 112,
+      width: 1160,
+      height: 888,
+      child: SingleChildScrollView(child: content),
+    );
+  }
+
+  Widget _buildFigmaDesktopFrame() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: ColoredBox(
+        color: _figmaBackground,
+        child: Stack(
+          children: [
+            _buildFigmaDesktopSidebar(),
+            _buildFigmaDesktopTopBar(),
+            if (!loading && error == null && section == ManagementSection.overview)
+              _buildFigmaWorkspaceOverview()
+            else
+              _buildFigmaDesktopSection(),
+            if (_selectedAssignmentProfile != null)
+              _buildAssignmentProfileOverlay(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaRailButton({
+    required double top,
+    required String glyph,
+    required String tooltip,
+    required bool active,
+    required VoidCallback? onTap,
+  }) {
+    return Positioned(
+      left: 12,
+      top: top,
+      width: 48,
+      height: 48,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            child: Ink(
+              decoration: BoxDecoration(
+                color: active ? _figmaRaised : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                border: active ? Border.all(color: _figmaLine) : null,
+              ),
+              child: Center(
+                child: Text(
+                  glyph,
+                  style: TextStyle(
+                    color: active ? _figmaViolet : _figmaMuted,
+                    fontSize: 20,
+                    height: 1,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFigmaTabletRail() {
+    final insightsActive = section == ManagementSection.people ||
+        section == ManagementSection.organization ||
+        section == ManagementSection.invitations;
+    return SizedBox(
+      width: 72,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: _figmaPanel,
+          border: Border(right: BorderSide(color: _figmaLine)),
+        ),
+        child: Stack(
+          children: [
+            const Positioned(
+              left: 23,
+              top: 23,
+              child: Text(
+                '◈',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 22,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            _figmaRailButton(
+              top: 128,
+              glyph: '⌂',
+              tooltip: 'Overview',
+              active: section == ManagementSection.overview,
+              onTap: _figmaSectionTap(ManagementSection.overview),
+            ),
+            _figmaRailButton(
+              top: 184,
+              glyph: '▤',
+              tooltip: 'Datasets',
+              active: section == ManagementSection.dataAccess,
+              onTap: _figmaSectionTap(ManagementSection.dataAccess),
+            ),
+            _figmaRailButton(
+              top: 240,
+              glyph: '✦',
+              tooltip: 'AI analyst',
+              active: false,
+              onTap: _canUi('analysis.run')
+                  ? () => openInsightFlowAnalysis(
+                        context,
+                        authorized: true,
+                        initialView: 'AI_ANALYTICS',
+                      )
+                  : null,
+            ),
+            _figmaRailButton(
+              top: 296,
+              glyph: '▥',
+              tooltip: 'Insights',
+              active: insightsActive,
+              onTap: _sectionAllowed(ManagementSection.people)
+                  ? _figmaSectionTap(ManagementSection.people)
+                  : _figmaSectionTap(ManagementSection.organization),
+            ),
+            _figmaRailButton(
+              top: 352,
+              glyph: '↗',
+              tooltip: 'Reports',
+              active: section == ManagementSection.audit,
+              onTap: _figmaSectionTap(ManagementSection.audit),
+            ),
+            Positioned(
+              left: 12,
+              bottom: 20,
+              width: 48,
+              height: 48,
+              child: IconButton(
+                tooltip: 'Profile',
+                onPressed: _showCurrentUserProfile,
+                icon: const Icon(
+                  Icons.account_circle_outlined,
+                  color: _figmaMuted,
+                  size: 22,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaMobileDrawerItem({
+    required String label,
+    required bool active,
+    required VoidCallback? onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap == null
+              ? null
+              : () {
+                  Navigator.of(context).maybePop();
+                  onTap();
+                },
+          borderRadius: BorderRadius.circular(10),
+          child: Ink(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: active ? _figmaRaised : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              border: active ? Border.all(color: _figmaLine) : null,
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: active ? _figmaViolet : _figmaMuted,
+                  fontSize: 14,
+                  height: 1.45,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFigmaMobileDrawer() {
+    final insightsActive = section == ManagementSection.people ||
+        section == ManagementSection.organization ||
+        section == ManagementSection.invitations;
+    return Drawer(
+      width: 216,
+      backgroundColor: _figmaPanel,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topRight: Radius.circular(16),
+          bottomRight: Radius.circular(16),
+        ),
+      ),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(23, 18, 16, 28),
+              child: Text(
+                '◈ InsightFlow',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 22,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            _figmaMobileDrawerItem(
+              label: '⌂ Overview',
+              active: section == ManagementSection.overview,
+              onTap: _figmaSectionTap(ManagementSection.overview),
+            ),
+            _figmaMobileDrawerItem(
+              label: '▤ Datasets',
+              active: section == ManagementSection.dataAccess,
+              onTap: _figmaSectionTap(ManagementSection.dataAccess),
+            ),
+            _figmaMobileDrawerItem(
+              label: '✦ AI analyst',
+              active: false,
+              onTap: _canUi('analysis.run')
+                  ? () => openInsightFlowAnalysis(
+                        context,
+                        authorized: true,
+                        initialView: 'AI_ANALYTICS',
+                      )
+                  : null,
+            ),
+            _figmaMobileDrawerItem(
+              label: '▥ Insights',
+              active: insightsActive,
+              onTap: _sectionAllowed(ManagementSection.people)
+                  ? _figmaSectionTap(ManagementSection.people)
+                  : _figmaSectionTap(ManagementSection.organization),
+            ),
+            _figmaMobileDrawerItem(
+              label: '↗ Reports',
+              active: section == ManagementSection.audit,
+              onTap: _figmaSectionTap(ManagementSection.audit),
+            ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(23, 0, 16, 24),
+              child: Text(
+                _figmaOrganizationName().toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 10,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaResponsiveOverview({required bool tablet}) {
+    final datasets = _figmaDatasetSlots();
+    final contentWidth = tablet ? 920.0 : 520.0;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: contentWidth),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Good morning, ${_figmaActorFirstName()}',
+            style: const TextStyle(
+              color: _figmaText,
+              fontSize: 30,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const Text(
+            'Your next insight is already waiting.',
+            style: TextStyle(
+              color: _figmaMuted,
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _figmaButton(
+              label: '+ Upload dataset',
+              onTap: _figmaSectionTap(ManagementSection.dataAccess),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Container(
+            constraints: const BoxConstraints(minHeight: 176),
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF2B1F4A), Color(0xFF141F29)],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _figmaLine),
+            ),
+            child: Wrap(
+              spacing: 24,
+              runSpacing: 20,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const SizedBox(
+                  width: 520,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'TURN QUESTIONS INTO CONFIDENCE',
+                        style: TextStyle(
+                          color: _figmaCyan,
+                          fontSize: 10,
+                          height: 1.45,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Your data has a story. Find it.',
+                        style: TextStyle(
+                          color: _figmaText,
+                          fontSize: 28,
+                          height: 1.45,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Ask a question in plain language. Get answers grounded in your data.',
+                        style: TextStyle(
+                          color: _figmaMuted,
+                          fontSize: 14,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _figmaButton(
+                  label: 'Open AI analyst ↗',
+                  onTap: _canUi('analysis.run')
+                      ? () => openInsightFlowAnalysis(
+                            context,
+                            authorized: true,
+                            initialView: 'AI_ANALYTICS',
+                          )
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 32),
+          const Text(
+            'Your datasets',
+            style: TextStyle(
+              color: _figmaText,
+              fontSize: 20,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var index = 0; index < datasets.length; index++) ...[
+                  _figmaDatasetCard(datasets[index]),
+                  if (index != datasets.length - 1) const SizedBox(width: 24),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 32),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: _figmaRecentAnalyses(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _figmaSectionContent({double maxWidth = 920}) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.all(40),
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: _figmaPrimary,
+        ),
+      );
+    }
+    if (error != null) {
+      return Text(
+        error!,
+        style: const TextStyle(color: _figmaMuted),
+      );
+    }
+    if (section == ManagementSection.overview) {
+      return _figmaResponsiveOverview(tablet: maxWidth > 520);
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (section != ManagementSection.dataAccess) ...[
+            Text(
+              _sectionLabel(section),
+              style: const TextStyle(
+                color: _figmaText,
+                fontSize: 30,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+          body(),
+          if (section == ManagementSection.organization) ...[
+            const SizedBox(height: 16),
+            actions(),
+            const SizedBox(height: 16),
+            assignmentList(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFigmaTabletViewport(BoxConstraints viewport) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildFigmaTabletRail(),
+        Expanded(
+          child: Column(
+            children: [
+              Container(
+                height: 72,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                decoration: const BoxDecoration(
+                  color: _figmaPanel,
+                  border: Border(bottom: BorderSide(color: _figmaLine)),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      'Workspace / ${_sectionLabel(section)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _figmaMuted,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: _showCurrentUserProfile,
+                      child: const Text(
+                        'Help',
+                        style: TextStyle(
+                          color: _figmaText,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: Text(
+                        _figmaOrganizationName().toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _figmaText,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(32, 32, 32, 40),
+                  child: Center(child: _figmaSectionContent(maxWidth: 920)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFigmaMobileViewport(BoxConstraints viewport) {
+    return Column(
+      children: [
+        Container(
+          height: 72,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: const BoxDecoration(
+            color: _figmaPanel,
+            border: Border(bottom: BorderSide(color: _figmaLine)),
+          ),
+          child: Row(
+            children: [
+              Builder(
+                builder: (context) => IconButton(
+                  tooltip: 'Open navigation',
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                  icon: const Icon(Icons.menu_rounded, color: _figmaText),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Text(
+                '◈ InsightFlow',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 20,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Profile',
+                onPressed: _showCurrentUserProfile,
+                icon: const Icon(
+                  Icons.account_circle_outlined,
+                  color: _figmaText,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
+            child: Center(child: _figmaSectionContent(maxWidth: 520)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baseTheme = Theme.of(context);
+    final mobile =
+        MediaQuery.sizeOf(context).width < _figmaTabletBreakpoint;
+    return Theme(
+      data: baseTheme.copyWith(
+        scaffoldBackgroundColor: _figmaBackground,
+        textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
+        primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
+      ),
+      child: Scaffold(
+        backgroundColor: _figmaBackground,
+        drawer: mobile ? _buildFigmaMobileDrawer() : null,
+        drawerScrimColor: Colors.black.withValues(alpha: 0.58),
+        body: LiquidGlassScope(
+          child: Stack(
+            children: [
+              const Positioned.fill(
+                child: GlassBackgroundSource(
+                  child: ColoredBox(color: _figmaBackground),
+                ),
+              ),
+              Positioned.fill(
+                child: SafeArea(
+                  child: LayoutBuilder(
+                    builder: (context, viewport) {
+                      if (viewport.maxWidth >= _figmaDesktopBreakpoint) {
+                        return SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: SingleChildScrollView(
+                            child: SizedBox(
+                              width: _figmaWorkspaceWidth,
+                              height: _figmaWorkspaceHeight,
+                              child: _buildFigmaDesktopFrame(),
                             ),
-                            child: _title(_sectionLabel(section), detail: _sectionDetail(section), icon: _sectionIcon(section)),
                           ),
-                          const SizedBox(height: 14),
-                        ],
-                        body(),
-                        if (section == ManagementSection.organization) ...[
-                          const SizedBox(height: 16), actions(), const SizedBox(height: 16), assignmentList(),
-                        ],
-                      ]),
-              )),
-            )),
-          ]);
-          if (!desktop) {
-            return Column(children: [header, Expanded(child: content)]);
-          }
-          return Column(children: [
-            header,
-            Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _buildDashboardSidebar(),
-              Expanded(child: content),
-            ])),
-          ]);
-        }))),
-        if (_selectedAssignmentProfile != null) _buildAssignmentProfileOverlay(),
-      ]),
-    ),
-  );
+                        );
+                      }
+                      if (viewport.maxWidth >= _figmaTabletBreakpoint) {
+                        return _buildFigmaTabletViewport(viewport);
+                      }
+                      return _buildFigmaMobileViewport(viewport);
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
 }
 

@@ -319,6 +319,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   List<String> availableSheets = [];
   String? selectedSourceSheet;
   bool useActiveSelection = true;
+  // Prevent asynchronous startup restoration from overwriting a source choice
+  // the user has already made in SourceRouter.
+  int sourceSelectionRevision = 0;
   bool showDetailAnalysis = false;
   String activeSheetName = "Active Sheet";
   final TextEditingController targetSheetNameController =
@@ -589,34 +592,43 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
   Future<void> syncOnStartup() async {
     if (!kIsWeb) return;
+    final revisionAtStart = sourceSelectionRevision;
     await refreshWorksheetNames();
+    if (revisionAtStart != sourceSelectionRevision) return;
+
     final persistedSource = await getInsightFlowSourceWorksheetName();
-    if (persistedSource != null && persistedSource.isNotEmpty) {
-      if (availableSheets.contains(persistedSource)) {
-        useActiveSelection = false;
-        selectedSourceSheet = persistedSource;
-        activeSheetName = persistedSource;
-      } else {
-        useActiveSelection = false;
-        selectedSourceSheet = null;
-        activeSheetName = "Source worksheet unavailable";
-      }
+    if (revisionAtStart != sourceSelectionRevision) return;
+
+    if (persistedSource != null && persistedSource.isNotEmpty &&
+        availableSheets.contains(persistedSource)) {
+      useActiveSelection = false;
+      selectedSourceSheet = persistedSource;
+      activeSheetName = persistedSource;
+    } else if (persistedSource != null && persistedSource.isNotEmpty) {
+      // A deleted source worksheet must not silently become the source. Leave
+      // the user in the explicit Active Selection mode so they can choose a
+      // valid worksheet in Excel or switch to Named Sheet.
+      useActiveSelection = true;
+      selectedSourceSheet = null;
+      activeSheetName = "Source worksheet unavailable";
     } else {
-      final candidate = await getInsightFlowSourceWorksheetName();
-      if (candidate != null && candidate.isNotEmpty) {
-        final saved = await setInsightFlowSourceWorksheetName(candidate);
-        if (saved) {
-          useActiveSelection = false;
-          selectedSourceSheet = candidate;
-          activeSheetName = candidate;
-        }
-      } else {
-        useActiveSelection = false;
-        selectedSourceSheet = null;
-        activeSheetName = "Select an original dataset worksheet";
-      }
+      // Active Selection is the default when this workbook has no saved source.
+      // Do not disable it while startup is still resolving workbook settings.
+      useActiveSelection = true;
+      selectedSourceSheet = null;
+      activeSheetName = "Active Selection";
     }
     await syncHeadersSilently();
+  }
+
+  /// Persist the selected worksheet as workbook-local analytical source
+  /// metadata. This does not authorize or perform any Excel mutation.
+  Future<bool> persistSelectedSourceWorksheet(String sheetName) async {
+    final name = sheetName.trim();
+    if (!kIsWeb || name.isEmpty || !availableSheets.contains(name)) {
+      return false;
+    }
+    return setInsightFlowSourceWorksheetName(name);
   }
 
   /// Establishes the workbook's analytical source once, then reuses it for
@@ -624,37 +636,81 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   Future<String?> _ensureAnalyticalSourceSheet() async {
     if (dataSourceMode == DataSourceMode.uploadedFile) return null;
     if (!kIsWeb) return null;
-    final persisted = await getInsightFlowSourceWorksheetName();
-    if (persisted != null && persisted.isNotEmpty) {
-      if (!availableSheets.contains(persisted)) {
-        throw "The established source worksheet '$persisted' is no longer available. Select an original dataset worksheet before running this query.";
-      }
-      if (useActiveSelection || selectedSourceSheet != persisted) {
-        if (mounted) {
-          setState(() {
-            useActiveSelection = false;
-            selectedSourceSheet = persisted;
-            activeSheetName = persisted;
-          });
+
+    // An explicit Active Selection tab always means the cell currently selected
+    // in Excel. Do not reuse a previously saved worksheet in this mode.
+    if (useActiveSelection) {
+      final established =
+          await establishInsightFlowSourceFromActiveWorksheet();
+      if (established == null || established.isEmpty) {
+        final rawDiagnostic = getInsightFlowSourceContextError();
+        var code = '';
+        var detail = '';
+        if (rawDiagnostic != null && rawDiagnostic.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(rawDiagnostic);
+            if (decoded is Map) {
+              code = decoded['code']?.toString() ?? '';
+              detail = decoded['message']?.toString() ?? '';
+            }
+          } catch (_) {}
         }
+        if (code == 'generated_worksheet_active') {
+          throw "The active worksheet is an InsightFlow-generated sheet. Activate an original dataset worksheet and select a cell in its data before scanning.";
+        }
+        final suffix = detail.isEmpty ? '' : ' Details: $detail';
+        throw "Could not establish the active Excel selection as the analytical source.$suffix";
+      }
+      if (mounted) {
+        setState(() {
+          useActiveSelection = false;
+          selectedSourceSheet = established;
+          activeSheetName = established;
+        });
+      }
+      await refreshWorksheetNames();
+      return established;
+    }
+
+    // A Named Sheet choice is held in Flutter state until it is persisted.
+    // Prefer that explicit choice over any previous workbook-level source.
+    final selected = (selectedSourceSheet ?? '').trim();
+    if (selected.isNotEmpty) {
+      if (!availableSheets.contains(selected)) {
+        await refreshWorksheetNames();
+      }
+      if (!availableSheets.contains(selected)) {
+        throw "The selected source worksheet '$selected' is no longer available. Choose another worksheet.";
+      }
+      if (!await persistSelectedSourceWorksheet(selected)) {
+        throw "Could not save '$selected' as the analytical source worksheet. Select it again and retry.";
+      }
+      if (mounted) {
+        setState(() {
+          useActiveSelection = false;
+          selectedSourceSheet = selected;
+          activeSheetName = selected;
+        });
+      }
+      return selected;
+    }
+
+    // Restore a valid persisted source for existing workbooks whose screen
+    // state has not yet been hydrated by syncOnStartup().
+    final persisted = await getInsightFlowSourceWorksheetName();
+    if (persisted != null && persisted.isNotEmpty &&
+        availableSheets.contains(persisted)) {
+      if (mounted) {
+        setState(() {
+          useActiveSelection = false;
+          selectedSourceSheet = persisted;
+          activeSheetName = persisted;
+        });
       }
       return persisted;
     }
-    final candidate = await getInsightFlowSourceWorksheetName();
-    if (candidate == null || candidate.isEmpty) {
-      throw "No analytical source worksheet is established. Select an original dataset worksheet first.";
-    }
-    if (!await setInsightFlowSourceWorksheetName(candidate)) {
-      throw "Could not establish '$candidate' as the analytical source worksheet.";
-    }
-    if (mounted) {
-      setState(() {
-        useActiveSelection = false;
-        selectedSourceSheet = candidate;
-        activeSheetName = candidate;
-      });
-    }
-    return candidate;
+
+    throw "No analytical source worksheet is established. Choose Active Selection or select a named worksheet first.";
   }
 
   Future<void> refreshWorksheetNames() async {
@@ -3014,6 +3070,23 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // backend again and does NOT recompute anything — see
   // web/excel_quality_report_generator.js for the worksheet builder, and
   // AiReport (ai_report_model.dart) for the fields being reused verbatim.
+  Future<Map<String, dynamic>> _writeAuthorizedQualityReportWorksheet(
+    Map<String, dynamic> payload,
+  ) async {
+    final authorized = await authorizeExcelWorksheetCreation(
+      backendBaseUrl: _backendBaseUrl,
+    );
+    if (!authorized) {
+      throw StateError('Worksheet creation authorization denied.');
+    }
+
+    try {
+      return await writeQualityReportWorksheet(json.encode(payload));
+    } finally {
+      clearExcelMutationAuthorization();
+    }
+  }
+
   Future<void> exportQualityReportToExcel() async {
     final report = aiReport;
     if (report == null || report.dataQuality.isEmpty) {
@@ -3035,7 +3108,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         report: report,
         activate: true,
       );
-      final result = await writeQualityReportWorksheet(json.encode(payloadMap));
+      final result = await _writeAuthorizedQualityReportWorksheet(payloadMap);
       if (result["success"] == true) {
         setState(() {
           qualityReportSheetName =
@@ -5848,28 +5921,10 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         });
         return;
       }
-      // Active Selection is an explicit source-selection action. Capture the
-      // worksheet identity before scanning can create/activate any generated
-      // report sheet. Once captured, all analytical queries use this persisted
-      // source context rather than Excel's presentation-active worksheet.
-      if (kIsWeb &&
-          dataSourceMode == DataSourceMode.excel &&
-          useActiveSelection) {
-        final established =
-            await establishInsightFlowSourceFromActiveWorksheet();
-        if (established == null || established.isEmpty) {
-          throw "Select an original dataset worksheet before scanning.";
-        }
-        if (mounted) {
-          setState(() {
-            useActiveSelection = false;
-            selectedSourceSheet = established;
-            activeSheetName = established;
-          });
-        }
-        await refreshWorksheetNames();
-      }
-
+      // _fetchSourceData() resolves and persists either the explicit live
+      // selection or the named worksheet through _ensureAnalyticalSourceSheet.
+      // Keeping this in one place prevents Scan and later queries from taking
+      // different source-selection paths.
       final String? jsonString = await _fetchSourceData();
       if (jsonString == null || jsonString.isEmpty)
         throw "No data found. Select a range or load a file first.";
@@ -6024,7 +6079,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         // were swallowed, making the feature appear to do nothing.
         activate: true,
       );
-      final result = await writeQualityReportWorksheet(json.encode(payloadMap));
+      final result = await _writeAuthorizedQualityReportWorksheet(payloadMap);
       if (result['success'] != true) {
         throw result['error'] ?? 'Quality_Report could not be created.';
       }

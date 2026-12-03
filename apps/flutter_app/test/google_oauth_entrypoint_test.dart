@@ -9,6 +9,8 @@ void main() {
 
     expect(source, contains('static Future<bool> signInWithGoogle'));
     expect(source, contains('OAuthProvider.google'));
+    expect(source, contains("queryParams: const {'prompt': 'select_account'}"));
+    expect(source, contains('queryParams: queryParams'));
     expect(source, contains('InsightFlowSupabaseConfig.authRedirectUrl'));
     expect(source, contains('AuthFlowType.pkce'));
     expect(source, isNot(contains('GoogleSignIn')));

@@ -1,10 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../../app_colors.dart';
 import '../../core/auth/supabase_auth_service.dart';
-import 'auth_glass_widgets.dart';
+import 'figma_auth_widgets.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -84,73 +82,55 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final passwordQuality =
-        GlassThemeData.of(context).qualityFor(context) ?? GlassQuality.standard;
-
-    return AuthGlassScaffold(
-      fitViewport: true,
+    return FigmaAuthFormScaffold(
       title: 'Create account',
+      eyebrow: 'CREATE YOUR ACCOUNT',
+      centerContent: true,
       subtitle: 'Set up your InsightFlow workspace access.',
-      brandedLayout: true,
       children: [
-        const AuthGlassFieldLabel('Full name'),
-        GlassTextField(
+        const FigmaAuthLabel('Full name'),
+        FigmaAuthTextField(
           controller: _nameController,
           placeholder: 'Full name',
           textInputAction: TextInputAction.next,
           enabled: !_loading,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
         ),
         const SizedBox(height: 12),
-        const AuthGlassFieldLabel('Email'),
-        GlassTextField(
+        const FigmaAuthLabel('Email'),
+        FigmaAuthTextField(
           controller: _emailController,
           placeholder: 'Email',
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           enabled: !_loading,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
         ),
         const SizedBox(height: 12),
-        const AuthGlassFieldLabel('Password'),
-        GlassPasswordField(
+        const FigmaAuthLabel('Password'),
+        FigmaAuthPasswordField(
           controller: _passwordController,
           placeholder: 'Password',
           textInputAction: TextInputAction.next,
           enabled: !_loading,
-          quality: passwordQuality,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
         ),
         const SizedBox(height: 12),
-        const AuthGlassFieldLabel('Confirm password'),
-        GlassPasswordField(
+        const FigmaAuthLabel('Confirm password'),
+        FigmaAuthPasswordField(
           controller: _confirmController,
           placeholder: 'Confirm password',
           textInputAction: TextInputAction.done,
           enabled: !_loading,
-          quality: passwordQuality,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
           onSubmitted: (_) => _signUp(),
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
-          AuthGlassMessage(text: _error!),
+          FigmaAuthMessage(text: _error!),
         ],
         const SizedBox(height: 14),
-        GlassButton.custom(
+        FigmaAuthButton(
           onTap: _loading ? () {} : _signUp,
           enabled: !_loading,
           width: double.infinity,
           height: 46,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 14),
           label: _loading ? 'Please wait…' : 'Create Account',
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -163,7 +143,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
               Text(
                 _loading ? 'Please wait…' : 'Create Account',
                 style: TextStyle(
-                  color: CupertinoColors.label.resolveFrom(context),
+                  color: FigmaAuthColors.background,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -172,32 +152,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Text(
-              'Already have an account? ',
-              style: TextStyle(color: TechColors.textMuted, fontSize: 10),
-            ),
-            TextButton(
-              onPressed: _loading ? null : () => Navigator.of(context).pop(),
-              style: TextButton.styleFrom(
-                foregroundColor: TechColors.borderActive,
-                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-                minimumSize: const Size(0, 28),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text(
-                'Sign in',
-                style: TextStyle(
-                  color: TechColors.borderActive,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
+        FigmaAuthModeSwitch(
+          prompt: 'Already have an account? ',
+          action: 'Sign in',
+          onPressed: _loading ? null : () => Navigator.of(context).pop(),
         ),
       ],
     );

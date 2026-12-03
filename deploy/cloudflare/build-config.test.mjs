@@ -11,7 +11,7 @@ function documentedBuildCommand() {
   return match[1];
 }
 
-test('documented build command copies the configured Wrangler entry point', () => {
+test('documented build command copies the configured Wrangler entry point', async () => {
   const entryPoint = wrangler.match(/^main\s*=\s*"([^"]+)"$/m)?.[1];
   assert.ok(entryPoint, 'wrangler.toml must define a main entry point');
 
@@ -21,5 +21,6 @@ test('documented build command copies the configured Wrangler entry point', () =
     new RegExp(`cp deploy/cloudflare/insightflow-api\\.js ${entryPoint}\\b`),
   );
   assert.match(command, /cp deploy\/cloudflare\/wrangler\.toml wrangler\.toml/);
-  assert.doesNotMatch(command, /worker\.js/);
+  const localEntry = await readFile(new URL(entryPoint, import.meta.url), 'utf8');
+  assert.match(localEntry, /export\s*\{\s*default\s*\}\s*from\s*['"]\.\/insightflow-api\.js['"]/);
 });

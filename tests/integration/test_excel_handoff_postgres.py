@@ -307,16 +307,40 @@ def test_fastapi_http_flow_uses_postgres(engine, monkeypatch):
         client = TestClient(app)
         transaction = str(uuid4())
         claim_secret, completion_secret = "q" * 43, "r" * 43
+        valid_key = os.environ["INSIGHTFLOW_EXCEL_HANDOFF_ENCRYPTION_KEY"]
+
+        # An unconfigured/invalid encryption key must fail before a handoff is
+        # created. A 201 here would strand the popup after it signs in.
+        monkeypatch.setenv("INSIGHTFLOW_EXCEL_HANDOFF_ENCRYPTION_KEY", "invalid")
+        not_configured = client.post("/v1/excel-auth/handoff/create", json={
+            "transaction_id": transaction,
+            "claim_capability": claim_secret,
+            "completion_capability": completion_secret,
+            "correlation_id": "excel-test-correlation",
+        })
+        assert not_configured.status_code == 503
+
+        monkeypatch.setenv("INSIGHTFLOW_EXCEL_HANDOFF_ENCRYPTION_KEY", valid_key)
         response = client.post("/v1/excel-auth/handoff/create", json={
             "transaction_id": transaction,
             "claim_capability": claim_secret,
             "completion_capability": completion_secret,
+            "correlation_id": "excel-test-correlation",
         })
         assert response.status_code == 201
 
-        # A missing encryption key must fail before Supabase rotates the
+        # A claim made before completion is a retryable pending state, not a
+        # terminal 404 that the client could misinterpret as a missing route.
+        pending = client.post("/v1/excel-auth/handoff/claim", json={
+            "transaction_id": transaction,
+            "claim_capability": claim_secret,
+            "correlation_id": "excel-test-correlation",
+        })
+        assert pending.status_code == 202
+        assert pending.json() == {"status": "pending"}
+
+        # A missing encryption key must also fail before Supabase rotates the
         # submitted refresh token, otherwise the replacement could be lost.
-        valid_key = os.environ["INSIGHTFLOW_EXCEL_HANDOFF_ENCRYPTION_KEY"]
         monkeypatch.setenv("INSIGHTFLOW_EXCEL_HANDOFF_ENCRYPTION_KEY", "invalid")
         unavailable = client.post("/v1/excel-auth/handoff/complete", json={
             "transaction_id": transaction,

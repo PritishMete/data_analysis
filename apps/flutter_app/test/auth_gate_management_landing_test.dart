@@ -24,7 +24,10 @@ void main() {
     expect(activeMemberBlock, contains("case 'manager':"));
     expect(activeMemberBlock, contains("case 'employee':"));
     expect(activeMemberBlock, contains("case 'external_viewer':"));
-    expect(activeMemberBlock, contains('ManagedDatasetAccessWorkspace(readOnly: true)'));
+    expect(
+      activeMemberBlock,
+      contains(RegExp(r'ManagedDatasetAccessWorkspace\s*\(\s*readOnly:\s*true\s*,?\s*\)')),
+    );
     expect(activeMemberBlock, contains('NO UNAMBIGUOUS ACTIVE ROLE'));
   });
 

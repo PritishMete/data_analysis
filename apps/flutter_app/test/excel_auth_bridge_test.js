@@ -121,7 +121,9 @@ function createHarness(options = {}) {
         return response(204, {});
       }
       if (route.endsWith('/claim')) {
-        if (!completed || claimed) return response(404, {});
+        if (options.claimUnavailable) return response(404, {});
+        if (!completed) return response(202, { status: 'pending' });
+        if (claimed) return response(404, {});
         claimed = true;
         return response(200, { refresh_token: 'rotated-refresh-token-from-server' });
       }
@@ -226,6 +228,11 @@ async function run() {
     const completeRequest = h.requests.find((item) => item.route.endsWith('/complete'));
     assert.equal(completeRequest.body.transaction_id, context.transaction_id);
     assert.equal(completeRequest.body.completion_capability, context.completion_capability);
+    assert.equal(completeRequest.body.correlation_id, 'excel-test-correlation');
+    const createRequest = h.requests.find((item) => item.route.endsWith('/create'));
+    assert.equal(createRequest.body.correlation_id, 'excel-test-correlation');
+    const claimRequest = h.requests.find((item) => item.route.endsWith('/claim'));
+    assert.equal(claimRequest.body.correlation_id, 'excel-test-correlation');
     const completedMessage = h.messages.map(JSON.parse).find((item) => item.action === 'completed');
     assert.equal(completedMessage.state, url.searchParams.get('excelAuthState'));
     assert.equal(completedMessage.transaction_id, context.transaction_id);
@@ -340,6 +347,24 @@ async function run() {
       h.requests.filter((item) => item.route.endsWith('/claim')).length,
       0,
       'an untrusted origin must not trigger a one-time claim'
+    );
+  }
+
+  {
+    const h = createHarness({ claimUnavailable: true });
+    const { pending, url } = await openDialog(h);
+    await prepareDialog(h, url);
+    h.simulateDialogClose();
+    await assert.rejects(pending, /excel_handoff_unavailable/);
+    assert.equal(
+      h.requests.filter((item) => item.route.endsWith('/claim')).length,
+      1,
+      'a terminal 404 must not be mistaken for a pending handoff and retried'
+    );
+    assert.equal(
+      h.requests.filter((item) => item.route.endsWith('/cancel')).length,
+      1,
+      'a terminally unavailable handoff should be cancelled'
     );
   }
 

@@ -2,13 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../app_colors.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/auth/excel_auth_diagnostics.dart';
-import 'auth_glass_widgets.dart';
+import 'figma_auth_widgets.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -28,6 +26,8 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _emailVerificationRequired = false;
   bool _messageIsError = true;
   bool _showCreateAccount = false;
+  bool _showNewPassword = false;
+  bool _showConfirmation = false;
   bool _transitioning = false;
   int _transitionSequence = 0;
   String? _error;
@@ -48,15 +48,16 @@ class _SignInScreenState extends State<SignInScreen> {
     setState(() {
       _transitioning = true;
       _showCreateAccount = createAccount;
+      _showNewPassword = false;
+      _showConfirmation = false;
       _emailVerificationRequired = false;
       _error = null;
       _messageIsError = true;
     });
 
     // Respect the platform's reduced-motion preference while keeping the
-    // same single-card state change and form behavior.
+    // same in-place mode change and form behavior.
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    // Keep the transient blur and translucent wash only for the card morph.
     await Future<void>.delayed(
       reduceMotion ? Duration.zero : const Duration(milliseconds: 480),
     );
@@ -279,251 +280,313 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
-  Widget _submitButton({
+  Widget _modeSwitch({
+    required String prompt,
+    required String action,
+    required bool createAccount,
+  }) => FigmaAuthModeSwitch(
+    prompt: prompt,
+    action: action,
+    onPressed: _loading || _transitioning ? null : () => _switchMode(createAccount),
+  );
+
+  Widget _figmaAuthField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required TextInputAction textInputAction,
+    TextInputType? keyboardType,
+    bool obscureText = false,
+    Widget? suffixIcon,
+    required VoidCallback onSubmitted,
+  }) {
+    return Container(
+      height: 80,
+      decoration: BoxDecoration(
+        color: const Color(0xFF151922),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2B3344)),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 15,
+            top: 7,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFFA6B0C3),
+                fontSize: 12,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 15,
+            top: 34,
+            right: 15,
+            height: 32,
+            child: TextField(
+              controller: controller,
+              enabled: !_loading && !_transitioning,
+              obscureText: obscureText,
+              keyboardType: keyboardType,
+              textInputAction: textInputAction,
+              cursorColor: const Color(0xFFA995FF),
+              style: const TextStyle(
+                color: Color(0xFFF3F5FA),
+                fontSize: 14,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                suffixIcon: suffixIcon,
+                suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                hintText: hint,
+                hintStyle: const TextStyle(
+                  color: Color(0xFFF3F5FA),
+                  fontSize: 14,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+              onSubmitted: (_) => onSubmitted(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _figmaActionButton({
     required String label,
     required bool busy,
     required VoidCallback onTap,
-    required IconData icon,
+    bool primary = false,
   }) {
-    return GlassButton.custom(
-      onTap: busy ? () {} : onTap,
-      enabled: !busy,
+    final background = primary
+        ? const Color(0xFF78DEAF)
+        : const Color(0xFF1C2230);
+    final border = primary
+        ? const Color(0xFF2B3344)
+        : const Color(0xFF2B3344);
+    return SizedBox(
+      height: 48,
       width: double.infinity,
-      height: 46,
-      shape: const LiquidRoundedSuperellipse(borderRadius: 14),
-      label: busy ? 'Please wait' : label,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (busy)
-              const CupertinoActivityIndicator()
-            else
-              Icon(icon, size: 17, color: TechColors.borderActive),
-            const SizedBox(width: 9),
-            Text(
-              busy ? 'Please wait…' : label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: busy ? null : onTap,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: border),
             ),
-          ],
+            child: Center(
+              child: busy
+                  ? CupertinoActivityIndicator(
+                      color: primary
+                          ? const Color(0xFF0B0D12)
+                          : const Color(0xFFF3F5FA),
+                    )
+                  : Text(
+                      label,
+                      style: TextStyle(
+                        color: const Color(0xFFF3F5FA),
+                        fontSize: 14,
+                        height: 1.45,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _modeSwitch({
-    required String prompt,
-    required String action,
-    required bool createAccount,
-  }) {
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(
-          prompt,
-          style: const TextStyle(color: TechColors.textMuted, fontSize: 10),
-        ),
-        TextButton(
-          onPressed: _loading || _transitioning
-              ? null
-              : () => _switchMode(createAccount),
-          style: TextButton.styleFrom(
-            foregroundColor: TechColors.borderActive,
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-            minimumSize: const Size(0, 32),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Text(
-            action,
-            style: const TextStyle(
-              color: TechColors.borderActive,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _signInForm(GlassQuality quality) {
-    return Column(
-      key: const ValueKey<String>('sign-in-form'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const AuthGlassFieldLabel('Email'),
-        GlassTextField(
-          controller: _emailController,
-          placeholder: 'Email',
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          enabled: !_loading && !_transitioning,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
-          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-        ),
-        const SizedBox(height: 12),
-        const AuthGlassFieldLabel('Password'),
-        GlassPasswordField(
-          controller: _passwordController,
-          placeholder: 'Password',
-          textInputAction: TextInputAction.done,
-          enabled: !_loading && !_transitioning,
-          quality: quality,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
-          onSubmitted: (_) => _signIn(),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            CupertinoCheckbox(
-              value: _rememberDevice,
-              onChanged: _loading || _transitioning
+  Widget _figmaRememberControl() {
+    return SizedBox(
+      width: 440,
+      height: 19,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            child: GestureDetector(
+              onTap: _loading || _transitioning
                   ? null
-                  : (value) => setState(() => _rememberDevice = value ?? true),
-              activeColor: TechColors.borderActive,
-              checkColor: CupertinoColors.black,
-            ),
-            const Text(
-              'Remember this device',
-              style: TextStyle(color: TechColors.textMuted, fontSize: 10),
-            ),
-          ],
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: _loading || _transitioning ? null : _resetPassword,
-            style: TextButton.styleFrom(
-              foregroundColor: TechColors.borderActive,
-              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: const Text(
-              'Forgot password?',
-              style: TextStyle(
-                color: TechColors.borderActive,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
+                  : () => setState(() => _rememberDevice = !_rememberDevice),
+              child: Text(
+                _rememberDevice
+                    ? '☑ Keep me signed in'
+                    : '☐ Keep me signed in',
+                style: const TextStyle(
+                  color: Color(0xFFA6B0C3),
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
             ),
           ),
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 8),
-          AuthGlassMessage(text: _error!, error: _messageIsError),
-        ],
-        if (_emailVerificationRequired) ...[
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _loading ? null : _resendVerificationEmail,
-            child: const Text('Send verification email again'),
+          Positioned(
+            left: 312,
+            top: 0,
+            width: 110,
+            child: GestureDetector(
+              onTap: _loading || _transitioning ? null : _resetPassword,
+              child: const Text(
+                'Forgot password?',
+                style: TextStyle(
+                  color: Color(0xFFA995FF),
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ),
           ),
         ],
-        const SizedBox(height: 14),
-        _submitButton(
-          label: 'Sign In',
-          busy: _loading,
-          onTap: _signIn,
-          icon: CupertinoIcons.arrow_right,
-        ),
-        const SizedBox(height: 10),
-        const Divider(height: 1),
-        const SizedBox(height: 10),
-        _submitButton(
-          label: 'Continue with Google',
-          busy: _loading,
-          onTap: _signInWithGoogle,
-          icon: CupertinoIcons.globe,
-        ),
-        const SizedBox(height: 8),
-        _modeSwitch(
-          prompt: 'New to InsightFlow? ',
-          action: 'Create account',
-          createAccount: true,
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _signUpForm(GlassQuality quality) {
+  Widget _signInForm() {
+    return SizedBox(
+      key: const ValueKey<String>('sign-in-form'),
+      width: 440,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _figmaActionButton(
+            label: 'Continue with Google',
+            busy: _loading,
+            onTap: _signInWithGoogle,
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'or continue with email',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: FigmaAuthColors.muted, fontSize: 12,
+              height: 1.45, fontWeight: FontWeight.w400,
+            ),
+          ),
+          const SizedBox(height: 30.6),
+          _figmaAuthField(
+            controller: _emailController,
+            label: 'Work email', hint: 'alex@acme.com',
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            onSubmitted: () => FocusScope.of(context).nextFocus(),
+          ),
+          const SizedBox(height: 24),
+          _figmaAuthField(
+            controller: _passwordController,
+            label: 'Password', hint: '••••••••••••',
+            obscureText: true, textInputAction: TextInputAction.done,
+            onSubmitted: _signIn,
+          ),
+          const SizedBox(height: 24),
+          _figmaRememberControl(),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            FigmaAuthMessage(text: _error!, error: _messageIsError),
+          ],
+          if (_emailVerificationRequired)
+            TextButton(
+              onPressed: _loading ? null : _resendVerificationEmail,
+              child: const Text('Send verification email again'),
+            ),
+          const SizedBox(height: 37),
+          _figmaActionButton(
+            label: 'Sign in →', busy: _loading, onTap: _signIn, primary: true,
+          ),
+          const SizedBox(height: 24),
+          _modeSwitch(
+            prompt: 'New to InsightFlow? ',
+            action: 'Create an account',
+            createAccount: true,
+          ),
+          const SizedBox(height: 72),
+          const Text(
+            'By continuing, you agree to our Terms and Privacy Policy.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: FigmaAuthColors.muted, fontSize: 12,
+              height: 1.45, fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _passwordVisibility({required bool visible, required VoidCallback toggle}) {
+    return IconButton(
+      tooltip: visible ? 'Hide password' : 'Show password',
+      onPressed: _loading || _transitioning ? null : toggle,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      icon: Icon(visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          size: 18, color: FigmaAuthColors.muted),
+    );
+  }
+
+  Widget _signUpForm() {
     return Column(
       key: const ValueKey<String>('sign-up-form'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AuthGlassFieldLabel('Full name'),
-        GlassTextField(
-          controller: _nameController,
-          placeholder: 'Full name',
+        _figmaAuthField(
+          controller: _nameController, label: 'Full name', hint: 'Full name',
           textInputAction: TextInputAction.next,
-          enabled: !_loading && !_transitioning,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
-          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+          onSubmitted: () => FocusScope.of(context).nextFocus(),
         ),
-        const SizedBox(height: 12),
-        const AuthGlassFieldLabel('Email'),
-        GlassTextField(
-          controller: _emailController,
-          placeholder: 'Email',
+        const SizedBox(height: 16),
+        _figmaAuthField(
+          controller: _emailController, label: 'Work email', hint: 'alex@acme.com',
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
-          enabled: !_loading && !_transitioning,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
-          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+          onSubmitted: () => FocusScope.of(context).nextFocus(),
         ),
-        const SizedBox(height: 12),
-        const AuthGlassFieldLabel('Password'),
-        GlassPasswordField(
-          controller: _passwordController,
-          placeholder: 'Password',
-          textInputAction: TextInputAction.next,
-          enabled: !_loading && !_transitioning,
-          quality: quality,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
-          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+        const SizedBox(height: 16),
+        _figmaAuthField(
+          controller: _passwordController, label: 'Password', hint: 'At least 8 characters',
+          obscureText: !_showNewPassword, textInputAction: TextInputAction.next,
+          suffixIcon: _passwordVisibility(
+            visible: _showNewPassword,
+            toggle: () => setState(() => _showNewPassword = !_showNewPassword),
+          ),
+          onSubmitted: () => FocusScope.of(context).nextFocus(),
         ),
-        const SizedBox(height: 12),
-        const AuthGlassFieldLabel('Confirm password'),
-        GlassPasswordField(
-          controller: _confirmController,
-          placeholder: 'Confirm password',
-          textInputAction: TextInputAction.done,
-          enabled: !_loading && !_transitioning,
-          quality: quality,
-          settings: kAuthFieldGlass,
-          useOwnLayer: true,
-          shape: kAuthFieldShape,
-          onSubmitted: (_) => _signUp(),
+        const SizedBox(height: 16),
+        _figmaAuthField(
+          controller: _confirmController, label: 'Confirm password', hint: 'Confirm password',
+          obscureText: !_showConfirmation, textInputAction: TextInputAction.done,
+          suffixIcon: _passwordVisibility(
+            visible: _showConfirmation,
+            toggle: () => setState(() => _showConfirmation = !_showConfirmation),
+          ),
+          onSubmitted: _signUp,
         ),
         if (_error != null) ...[
-          const SizedBox(height: 10),
-          AuthGlassMessage(text: _error!, error: _messageIsError),
+          const SizedBox(height: 12),
+          FigmaAuthMessage(text: _error!, error: _messageIsError),
         ],
-        const SizedBox(height: 14),
-        _submitButton(
-          label: 'Create Account',
-          busy: _loading,
-          onTap: _signUp,
-          icon: CupertinoIcons.person_add,
+        const SizedBox(height: 24),
+        _figmaActionButton(
+          label: 'Create Account', busy: _loading, onTap: _signUp, primary: true,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 16),
         _modeSwitch(
           prompt: 'Already have an account? ',
           action: 'Sign in',
@@ -535,57 +598,15 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final quality =
-        GlassThemeData.of(context).qualityFor(context) ?? GlassQuality.standard;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return AuthGlassScaffold(
-      title: _showCreateAccount ? 'Create account' : 'Sign in',
-      subtitle: _showCreateAccount
-          ? 'Set up your InsightFlow workspace access.'
-          : 'Access your InsightFlow workspace securely.',
-      brandedLayout: true,
-      animateCardMorph: !reduceMotion,
-      cardTransitioning: _transitioning && !reduceMotion,
-      children: [
-        AnimatedSwitcher(
-          duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          // Outgoing forms do not hold the layout at their old height. The
-          // incoming form determines the card's target size immediately, so
-          // the whole outer card can expand/collapse during the glass phase.
-          layoutBuilder: (currentChild, previousChildren) => Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              ...previousChildren.map(
-                (child) => Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: child,
-                ),
-              ),
-              ?currentChild,
-            ],
-          ),
-          transitionBuilder: (child, animation) {
-            final offset = Tween<Offset>(
-              begin: const Offset(0, 0.025),
-              end: Offset.zero,
-            ).animate(animation);
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: offset,
-                child: child,
-              ),
-            );
-          },
-          child: _showCreateAccount
-              ? _signUpForm(quality)
-              : _signInForm(quality),
-        ),
-      ],
+    if (!_showCreateAccount) {
+      return FigmaAuthScaffold(signInLayout: true, child: _signInForm());
+    }
+    return FigmaAuthFormScaffold(
+      title: 'Create account',
+      subtitle: 'Set up your InsightFlow workspace access.',
+      eyebrow: 'CREATE YOUR ACCOUNT',
+      centerContent: true,
+      children: [_signUpForm()],
     );
   }
 }

@@ -67,12 +67,14 @@ class InsightFlowOnboardingResolution {
     this.pendingInvitations = const <Map<String, dynamic>>[],
     this.roleIds = const <String>[],
     this.workspaceId,
+    this.failureCode,
   });
 
   final InsightFlowOnboardingState state;
   final List<Map<String, dynamic>> pendingInvitations;
   final List<String> roleIds;
   final String? workspaceId;
+  final String? failureCode;
 }
 
 Future<InsightFlowOnboardingResolution?>
@@ -81,11 +83,13 @@ reconcileInsightFlowOnboardingWithRetry({
   int maxAttempts = 4,
   Duration initialDelay = const Duration(seconds: 1),
 }) async {
+  InsightFlowOnboardingResolution? lastTransient;
   for (var attempt = 0; attempt < maxAttempts; attempt++) {
     final result = await resolve();
     if (result.state != InsightFlowOnboardingState.transientFailure) {
       return result;
     }
+    lastTransient = result;
     if (attempt + 1 < maxAttempts) {
       final seconds = 1 << attempt;
       await Future<void>.delayed(
@@ -93,20 +97,29 @@ reconcileInsightFlowOnboardingWithRetry({
       );
     }
   }
-  return null;
+  return lastTransient;
 }
 
-Future<List<Map<String, dynamic>>> fetchInsightFlowPendingInvitations() async {
-  final session = await InsightFlowSupabaseAuthService.ensureSession();
-  if (session == null || session.accessToken.isEmpty) {
+// Render cold starts can exceed the previous eight-second startup deadline.
+const insightFlowAuthorizationTimeout = Duration(seconds: 45);
+
+Future<List<Map<String, dynamic>>> fetchInsightFlowPendingInvitations({
+  String? accessToken,
+}) async {
+  var token = accessToken?.trim() ?? '';
+  if (token.isEmpty) {
+    final session = await InsightFlowSupabaseAuthService.ensureSession();
+    token = session?.accessToken ?? '';
+  }
+  if (token.isEmpty) {
     throw StateError('Supabase authentication required.');
   }
   final response = await http
       .get(
         Uri.parse('$insightFlowBackendBaseUrl/v1/authz/invitations/pending'),
-        headers: await supabaseAuthHeaders(),
+        headers: {'Authorization': 'Bearer $token'},
       )
-      .timeout(const Duration(seconds: 8));
+      .timeout(insightFlowAuthorizationTimeout);
   if (response.statusCode == 401) {
     throw _AuthenticationRequiredFailure();
   }
@@ -175,6 +188,7 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
   if (session == null || session.accessToken.isEmpty) {
     return const InsightFlowOnboardingResolution(
       InsightFlowOnboardingState.transientFailure,
+      failureCode: 'session_unavailable',
     );
   }
 
@@ -184,7 +198,7 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
           Uri.parse('$insightFlowBackendBaseUrl/v1/authz/me'),
           headers: {'Authorization': 'Bearer ${session.accessToken}'},
         )
-        .timeout(const Duration(seconds: 8));
+        .timeout(insightFlowAuthorizationTimeout);
 
     if (response.statusCode == 401) {
       // A 401 means the bearer token itself is no longer accepted.
@@ -210,6 +224,7 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
     if (response.statusCode != 200) {
       return const InsightFlowOnboardingResolution(
         InsightFlowOnboardingState.transientFailure,
+        failureCode: 'authorization_request_failed',
       );
     }
 
@@ -217,6 +232,7 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
     if (decodedJson is! Map) {
       return const InsightFlowOnboardingResolution(
         InsightFlowOnboardingState.transientFailure,
+        failureCode: 'authorization_response_malformed',
       );
     }
     final decoded = Map<String, dynamic>.from(decodedJson);
@@ -238,6 +254,7 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
         workspaces is! List) {
       return const InsightFlowOnboardingResolution(
         InsightFlowOnboardingState.transientFailure,
+        failureCode: 'authorization_response_malformed',
       );
     }
 
@@ -247,7 +264,9 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
       // removed, inactive, ambiguous, and unknown states fail closed.
       if (membershipStatus == 'approved' || membershipStatus == 'invited') {
         try {
-          final invitations = await fetchInsightFlowPendingInvitations();
+          final invitations = await fetchInsightFlowPendingInvitations(
+            accessToken: session.accessToken,
+          );
           return InsightFlowOnboardingResolution(
             InsightFlowOnboardingState.pendingInvitation,
             pendingInvitations: invitations,
@@ -267,10 +286,12 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
         } on _TransientAuthorizationFailure {
           return const InsightFlowOnboardingResolution(
             InsightFlowOnboardingState.transientFailure,
+            failureCode: 'invitation_lookup_failed',
           );
         } catch (_) {
           return const InsightFlowOnboardingResolution(
             InsightFlowOnboardingState.transientFailure,
+            failureCode: 'invitation_lookup_failed',
           );
         }
       }
@@ -286,6 +307,7 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
       if (authoritativeWorkspaceId.isEmpty) {
         return const InsightFlowOnboardingResolution(
           InsightFlowOnboardingState.transientFailure,
+          failureCode: 'workspace_id_missing',
         );
       }
 
@@ -299,6 +321,7 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
       if (!activeWorkspaceMatches) {
         return const InsightFlowOnboardingResolution(
           InsightFlowOnboardingState.transientFailure,
+          failureCode: 'workspace_membership_inconsistent',
         );
       }
 
@@ -326,7 +349,9 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
     insightFlowWorkspaceId = '';
 
     try {
-      final invitations = await fetchInsightFlowPendingInvitations();
+      final invitations = await fetchInsightFlowPendingInvitations(
+            accessToken: session.accessToken,
+          );
       if (invitations.isNotEmpty) {
         return InsightFlowOnboardingResolution(
           InsightFlowOnboardingState.pendingInvitation,
@@ -355,11 +380,13 @@ resolveInsightFlowOnboardingStateFromBackend(String uid) async {
     } on _TransientAuthorizationFailure {
       return const InsightFlowOnboardingResolution(
         InsightFlowOnboardingState.transientFailure,
+        failureCode: 'invitation_lookup_failed',
       );
     }
   } catch (_) {
     return const InsightFlowOnboardingResolution(
       InsightFlowOnboardingState.transientFailure,
+      failureCode: 'authorization_unexpected_failure',
     );
   }
 }
@@ -1123,6 +1150,49 @@ Future<Map<String, dynamic>?> requestWorkingCopy({
   if (response.statusCode != 200) return null;
   final decoded = jsonDecode(response.body);
   return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+}
+
+Future<bool> authorizeExcelWorksheetCreation({
+  required String backendBaseUrl,
+}) async {
+  if (insightFlowWorkspaceId.isEmpty) {
+    clearExcelMutationAuthorization();
+    return false;
+  }
+
+  try {
+    // A Quality_Report is a new output worksheet. It does not edit the
+    // selected source worksheet, so authorize it with the workspace-level
+    // worksheet.create permission rather than excel.mutate.original.
+    final headers = await authHeaders();
+    final response = await http.post(
+      Uri.parse(
+        '${backendBaseUrl.replaceAll(RegExp(r'/+$'), '')}/v1/authz/check',
+      ),
+      headers: {...headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'workspace_id': insightFlowWorkspaceId,
+        'action': 'worksheet.create',
+      }),
+    );
+    if (response.statusCode != 200) {
+      clearExcelMutationAuthorization();
+      return false;
+    }
+
+    final token = await _requireSupabaseAccessToken();
+    await setExcelMutationAuthorization(
+      idToken: token,
+      workspaceId: insightFlowWorkspaceId,
+      resourceId: '',
+      action: 'worksheet.create',
+      backendBaseUrl: backendBaseUrl,
+    );
+    return true;
+  } catch (_) {
+    clearExcelMutationAuthorization();
+    return false;
+  }
 }
 
 Future<bool> authorizeExcelOperation({
