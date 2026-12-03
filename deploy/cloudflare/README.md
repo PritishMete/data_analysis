@@ -3,16 +3,25 @@
 The `insightflow-api` Worker forwards the existing FastAPI backend through the
 Cloudflare Tunnel using the Workers VPC binding declared in `wrangler.toml`.
 
-The repository-root `wrangler.toml` points directly to the checked-in
-`deploy/cloudflare/insightflow-api.js` entrypoint, so Wrangler can resolve the
-source without a generated `worker.js`. The directory-local configuration
-also resolves the same source relative to `deploy/cloudflare/`.
+The checked-in gateway implementation is `deploy/cloudflare/insightflow-api.js`.
+The repository-root `wrangler.toml` resolves it directly. The directory-local
+configuration uses `worker.js`, a thin re-export of the same implementation.
 
-For a non-publishing build check, use `npx wrangler deploy --dry-run` from the
-repository root, or pass `--config deploy/cloudflare/wrangler.toml`. Existing
-Cloudflare build commands that copy the directory-local configuration and
-`insightflow-api.js` together into the build root remain compatible. Do not
-copy only the configuration: its entrypoint must resolve in that directory.
+Cloudflare Workers Builds uses this staging command from the repository root:
+
+```sh
+cp deploy/cloudflare/insightflow-api.js worker.js && cp deploy/cloudflare/wrangler.toml wrangler.toml
+```
+
+The copied configuration declares `main = "worker.js"`, matching the staged
+filename. This prevents Wrangler from searching for a nonexistent root-level
+`insightflow-api.js`. The directory-local `worker.js` also allows a standalone
+build without staging or copying files. Both configurations keep the same
+production binding and Worker name.
+
+For a non-publishing build check, run `npx wrangler deploy --dry-run` from the
+repository root, or pass `--config deploy/cloudflare/wrangler.toml`. The actual
+Cloudflare Preview command remains `npx wrangler preview`.
 
 Build watch paths are restricted to `deploy/cloudflare/**`, so FastAPI-only
 changes do not trigger Worker previews. Preview builds are separate from
