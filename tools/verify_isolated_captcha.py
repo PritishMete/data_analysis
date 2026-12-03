@@ -82,14 +82,17 @@ def main():
 
     deny("signup without token", "/signup", credentials)
     if mode == "pass":
-        deny("signup invalid token", "/signup", credentials, invalid)
         accept("signup verified dummy token", "/signup", credentials, dummy, session=True)
         deny("password login without token", "/token?grant_type=password", credentials)
-        deny("password login invalid token", "/token?grant_type=password", credentials, invalid)
         accept("password login verified dummy token", "/token?grant_type=password", credentials, dummy, session=True)
         deny("recovery without token", "/recover", {"email": email})
         accept("recovery verified dummy token", "/recover", {"email": email}, dummy)
     else:
+        # The pass test secret accepts any nonempty token. Exercise invalid
+        # token rejection against the always-fail provider configuration.
+        if mode == "reject":
+            deny("signup invalid token", "/signup", credentials, invalid)
+            deny("password login invalid token", "/token?grant_type=password", credentials, invalid)
         # Simulated provider errors are not proof of genuine token replay.
         deny(f"signup provider {mode}", "/signup", credentials, dummy)
         deny(f"password login provider {mode}", "/token?grant_type=password", credentials, dummy)
