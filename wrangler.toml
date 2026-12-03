@@ -1,9 +1,8 @@
 # Cloudflare build adapter for the repository-managed insightflow-api Worker.
-# The build integration copies deploy/cloudflare/insightflow-api.js to worker.js
-# before invoking Wrangler. The source-of-truth VPC configuration is retained
-# under deploy/cloudflare/wrangler.toml as well.
+# Resolve the checked-in gateway directly; a generated worker.js is not required.
+# The equivalent directory-local configuration is deploy/cloudflare/wrangler.toml.
 name = "insightflow-api"
-main = "worker.js"
+main = "deploy/cloudflare/insightflow-api.js"
 compatibility_date = "2026-11-28"
 workers_dev = true
 
