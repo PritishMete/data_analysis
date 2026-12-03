@@ -4,10 +4,7 @@ on:
   push:
     branches:
       - codex/v12-integration
-    paths:
-      - 'apps/flutter_app/**'
-      - 'docs/EXCEL_AUTHENTICATION.md'
-      - '.github/workflows/flutter-web-artifact.yml'
+    # Every candidate commit needs its own artifact, including docs-only changes.
   workflow_dispatch:
 
 permissions:
@@ -20,6 +17,7 @@ concurrency:
 jobs:
   build-artifact:
     name: Build and audit non-publishing Flutter artifact
+    if: github.ref == 'refs/heads/codex/v12-integration'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -28,6 +26,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
