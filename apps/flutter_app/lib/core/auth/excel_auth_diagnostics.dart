@@ -24,6 +24,14 @@ class ExcelAuthDiagnostics {
   static bool _sessionActive = false;
   static String? _correlationId;
   static final Set<String> _uploadedBridgeEvents = <String>{};
+  static const Set<String> _safeErrorCodes = <String>{
+    'timeout',
+    'network_error',
+    'invalid_credentials',
+    'session_expired',
+    'user_cancelled',
+    'auth_state_stream_error',
+  };
 
   static String? get correlationId => _correlationId;
   static bool get isEnabled => (enabled && _sessionActive) || _testEnabled;
@@ -58,6 +66,9 @@ class ExcelAuthDiagnostics {
     bool? handoffStarted,
   }) {
     try {
+      final safeErrorCode = errorCode == null
+          ? null
+          : (_safeErrorCodes.contains(errorCode) ? errorCode : 'unknown_auth_error');
       final fields = <String, Object?>{
         'timestamp': DateTime.now().toUtc().toIso8601String(),
         'correlation_id': _correlationId,
@@ -65,7 +76,7 @@ class ExcelAuthDiagnostics {
         if (operation != null) 'operation': operation,
         if (result != null) 'result': result,
         if (authEvent != null) 'auth_event': authEvent,
-        if (errorCode != null) 'error_code': errorCode,
+        if (safeErrorCode != null) 'error_code': safeErrorCode,
         if (sessionAvailable != null) 'session_available': sessionAvailable,
         if (completed != null) 'completed': completed,
         if (handoffStarted != null) 'handoff_started': handoffStarted,
@@ -73,13 +84,13 @@ class ExcelAuthDiagnostics {
       _flushBridgeEvents();
       InsightFlowDiagnosticTelemetry.record(
         category: 'excel_google_auth',
-        status: errorCode != null
+        status: safeErrorCode != null
             ? 'failed'
             : (completed == true || result == 'validated' ? 'success' : 'info'),
         stage: event,
         component: 'excel_auth',
         operation: operation,
-        code: errorCode,
+        code: safeErrorCode,
         correlation: _correlationId,
         metadata: <String, Object?>{
           if (authEvent != null) 'auth_event': authEvent,
@@ -173,6 +184,8 @@ class ExcelAuthDiagnostics {
   }
 
   static void enableForTest() => _testEnabled = true;
+
+  static void disableForTest() => _testEnabled = false;
 }
 
 class ExcelDiagnosticsOverlay extends StatefulWidget {

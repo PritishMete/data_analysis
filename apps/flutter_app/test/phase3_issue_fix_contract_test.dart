@@ -10,13 +10,8 @@ void main() {
       'lib/features/auth/company_registration_screen.dart',
     ).readAsStringSync();
 
-    expect(source, contains("import 'management_shell.dart';"));
-    expect(
-      source,
-      contains(
-        "MaterialPageRoute(builder: (_) => const ManagementShell())",
-      ),
-    );
+    expect(source, contains('onCompleted'));
+    expect(source, contains('AuthGate'));
     expect(source, isNot(contains('AuthorizationManagementScreen()')));
   });
 

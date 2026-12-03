@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import logging
 from typing import Callable
 
 from fastapi import Request
@@ -8,12 +9,15 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .service import (
+    AuthzError,
     AuthenticationRequired,
     PermissionDenied,
     authorization,  # noqa: F401 - retained for middleware compatibility tests.
 )
 from .schema import validate_id
 from .supabase_auth import SupabaseAuthUnavailable, verify_supabase_access_token
+
+logger = logging.getLogger(__name__)
 
 
 PUBLIC_PATHS = {
@@ -94,6 +98,7 @@ def managed_dataset_route_policy(method: str, path: str) -> tuple[str, bool] | N
         if (
             (suffix in {"proposals", "upload-grants"} and method in {"GET", "POST"})
             or (suffix == "duplicate-check" and method == "POST")
+            or (suffix == "upload-intents" and method == "POST")
             or (suffix in {"upload-grants/me", "upload-scope"} and method == "GET")
             or (
                 len(parts) == 3
@@ -103,6 +108,12 @@ def managed_dataset_route_policy(method: str, path: str) -> tuple[str, bool] | N
             )
             or (len(parts) == 2 and parts[0] == "upload-grants" and method == "DELETE")
             or (len(parts) == 2 and parts[1] == "proposals" and method == "POST")
+            or (
+                len(parts) == 3
+                and parts[0] == "upload-intents"
+                and parts[2] == "cancel"
+                and method == "POST"
+            )
             or (len(parts) == 2 and parts[1] == "versions" and method == "POST")
             or (
                 len(parts) == 3
@@ -195,7 +206,9 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
             # The production identity provider is Supabase. Firebase token
             # verification here would reject valid Supabase JWTs before the
             # provider-specific authorization path could run.
-            claims = verify_supabase_access_token(token, require_email_verified=True)
+            # Keep authentication and email verification as separate HTTP
+            # boundaries: a valid session with an unverified email is 403.
+            claims = verify_supabase_access_token(token, require_email_verified=False)
             uid = str(claims.get("uid", "")).strip()
             if not uid:
                 raise AuthenticationRequired("Supabase authentication failed.")
@@ -254,8 +267,17 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
                 status_code=503,
                 content={"detail": "Authentication service temporarily unavailable."},
             )
-        except (AuthenticationRequired, PermissionDenied, ValueError):
+        except AuthenticationRequired:
+            return JSONResponse(status_code=401, content={"detail": "Supabase authentication required."})
+        except PermissionDenied:
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Permission denied."},
             )
+        except AuthzError:
+            return JSONResponse(status_code=403, content={"detail": "Permission denied."})
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid authorization identifier."})
+        except Exception:
+            logger.exception("Authorization middleware failed", extra={"method": request.method, "path": request.url.path})
+            return JSONResponse(status_code=500, content={"detail": "Authorization service failed."})

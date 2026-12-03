@@ -95,6 +95,31 @@ def _confirmed_supabase_user(token: str, subject: str) -> bool:
     return bool(_fetch_supabase_user(token, subject).get("email_confirmed_at"))
 
 
+def _claims_from_supabase_user(token: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    try:
+        user = _fetch_supabase_user(token)
+        subject = str(user.get("id") or "").strip()
+        if not subject:
+            raise AuthenticationRequired("Supabase authentication failed.")
+        return (
+            {
+                "sub": subject,
+                "email": user.get("email"),
+                "email_confirmed_at": user.get("email_confirmed_at"),
+                "phone": user.get("phone"),
+                "phone_confirmed_at": user.get("phone_confirmed_at"),
+                "aud": "authenticated",
+            },
+            user,
+        )
+    except (AuthenticationRequired, SupabaseAuthUnavailable):
+        raise
+    except Exception as exc:
+        raise SupabaseAuthUnavailable(
+            "Supabase Auth is temporarily unavailable."
+        ) from exc
+
+
 def verify_supabase_access_token(token: str, require_email_verified: bool = True) -> dict[str, Any]:
     """Verify a Supabase Auth access token without using a signing secret."""
     if not token:
@@ -102,66 +127,58 @@ def verify_supabase_access_token(token: str, require_email_verified: bool = True
     issuer = _issuer()
     if not issuer or not _project_url():
         raise SupabaseAuthUnavailable("Supabase authentication is not configured.")
+
+    authoritative_user: dict[str, Any] | None = None
     try:
-        signing_key = _jwks_client(
-            f"{_project_url()}/auth/v1/.well-known/jwks.json"
-        ).get_signing_key_from_jwt(token)
-    except Exception as exc:
-        # Supabase's legacy HS256 projects intentionally expose no asymmetric
-        # key in JWKS. Per Supabase guidance, validate those tokens through the
-        # Auth /user endpoint instead of storing the JWT secret in this backend.
-        # The fallback is only for key-discovery failures; once a signing key
-        # has been obtained, JWT validation errors must remain authoritative.
+        algorithm = str(jwt.get_unverified_header(token).get("alg") or "").upper()
+    except jwt.InvalidTokenError as exc:
+        raise AuthenticationRequired("Supabase authentication failed.") from exc
+
+    if algorithm == "HS256":
+        # Legacy Supabase projects do not expose an asymmetric key in JWKS.
+        # Let Supabase Auth validate those tokens without storing its signing
+        # secret in this backend.
+        claims, authoritative_user = _claims_from_supabase_user(token)
+        registration_diagnostics.stage("SUPABASE_AUTH_SERVER_FALLBACK_COMPLETE")
+    elif algorithm in {"ES256", "RS256"}:
         try:
-            user = _fetch_supabase_user(token)
-            subject = str(user.get("id") or "").strip()
-            if not subject:
-                raise AuthenticationRequired("Supabase authentication failed.")
-            claims = {
-                "sub": subject,
-                "email": user.get("email"),
-                "email_confirmed_at": user.get("email_confirmed_at"),
-                "phone": user.get("phone"),
-                "phone_confirmed_at": user.get("phone_confirmed_at"),
-                "aud": "authenticated",
-            }
+            signing_key = _jwks_client(
+                f"{_project_url()}/auth/v1/.well-known/jwks.json"
+            ).get_signing_key_from_jwt(token)
+        except Exception:
+            # JWKS discovery can be temporarily unavailable or miss a rotated
+            # key; Supabase Auth remains the authoritative fallback.
+            claims, authoritative_user = _claims_from_supabase_user(token)
             registration_diagnostics.stage("SUPABASE_AUTH_SERVER_FALLBACK_COMPLETE")
-        except (AuthenticationRequired, SupabaseAuthUnavailable):
-            raise
-        except Exception as fallback_exc:
-            raise SupabaseAuthUnavailable(
-                "Supabase Auth is temporarily unavailable."
-            ) from fallback_exc
+        else:
+            try:
+                claims = jwt.decode(
+                    token,
+                    signing_key.key,
+                    algorithms=["ES256", "RS256"],
+                    audience=_setting("SUPABASE_AUTH_AUDIENCE", "authenticated"),
+                    issuer=issuer,
+                    leeway=JWT_CLOCK_SKEW_LEEWAY_SECONDS,
+                    options={"require": ["sub", "exp", "iat"]},
+                )
+                registration_diagnostics.stage("JWKS_OR_TOKEN_VERIFICATION_COMPLETE")
+            except jwt.InvalidTokenError as exc:
+                raise AuthenticationRequired("Supabase authentication failed.") from exc
     else:
-        try:
-            claims = jwt.decode(
-                token,
-                signing_key.key,
-                algorithms=["ES256", "RS256"],
-                audience=_setting("SUPABASE_AUTH_AUDIENCE", "authenticated"),
-                issuer=issuer,
-                leeway=JWT_CLOCK_SKEW_LEEWAY_SECONDS,
-                options={"require": ["sub", "exp", "iat"]},
-            )
-            registration_diagnostics.stage("JWKS_OR_TOKEN_VERIFICATION_COMPLETE")
-        except jwt.InvalidTokenError as exc:
-            raise AuthenticationRequired("Supabase authentication failed.") from exc
+        raise AuthenticationRequired("Unsupported Supabase token signing algorithm.")
     subject = str(claims.get("sub") or "").strip()
     if not subject:
         raise AuthenticationRequired("Supabase authentication failed.")
     claims["uid"] = subject
     claims["provider"] = "supabase"
-    if require_email_verified:
+    # Always consult Auth for current session and contact state. This prevents
+    # stale client claims from bypassing revocation or email verification.
+    if authoritative_user is None:
         authoritative_user = _fetch_supabase_user(token, subject)
-        claims["email_verified"] = bool(authoritative_user.get("email_confirmed_at"))
-        claims["email_confirmed_at"] = authoritative_user.get("email_confirmed_at")
-        claims["phone"] = authoritative_user.get("phone")
-        claims["phone_confirmed_at"] = authoritative_user.get("phone_confirmed_at")
-        if not claims["email_verified"]:
-            raise AuthenticationRequired("Email verification required.")
-    else:
-        # Registration only requires a valid Supabase Auth session. It does not
-        # perform email/KYC/company verification; organization membership is
-        # created by the onboarding transaction.
-        claims["email_verified"] = bool(claims.get("email_verified"))
+    claims["email_verified"] = bool(authoritative_user.get("email_confirmed_at"))
+    claims["email_confirmed_at"] = authoritative_user.get("email_confirmed_at")
+    claims["phone"] = authoritative_user.get("phone")
+    claims["phone_confirmed_at"] = authoritative_user.get("phone_confirmed_at")
+    if require_email_verified and not claims["email_verified"]:
+        raise AuthenticationRequired("Email verification required.")
     return claims

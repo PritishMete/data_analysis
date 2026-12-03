@@ -75,7 +75,10 @@ class RequestSizeLimitMiddleware:
         async def replay():
             if buffered:
                 return buffered.pop(0)
-            return {"type": "http.request", "body": b"", "more_body": False}
+            # Once the buffered request has been replayed, continue consuming
+            # the original receive channel so streaming responses can observe
+            # disconnects instead of receiving synthetic messages forever.
+            return await receive()
 
         await self.app(scope, replay, send)
 

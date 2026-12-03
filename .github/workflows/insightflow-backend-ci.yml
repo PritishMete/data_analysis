@@ -1,9 +1,8 @@
 name: InsightFlow Backend CI
 
 on:
-  # `main` is the currently configured Render source.
-  # `main` remains the repository default branch but is not silently treated as
-  # the production implementation until a reviewed release synchronization occurs.
+  # `main` remains the repository default branch. Production backend deployment
+  # is controlled by the reviewed Oracle release process, not this CI workflow.
   push:
     branches: [main]
   pull_request:

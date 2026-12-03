@@ -50,6 +50,9 @@ void main() {
     expect(text, contains("['Workspace', 'Your profile', 'Review']"));
     expect(text, contains('_profileValid()'));
     expect(text, contains('_reviewStep()'));
+    expect(text, contains("'Create your workspace'"));
+    expect(text, contains("'Set up your Branch Head profile'"));
+    expect(text, contains("'Review before you launch'"));
     expect(text, contains('EMAIL CONFIRMED'));
     expect(text, isNot(contains('sendEmailOtp')));
     expect(text, isNot(contains('verifyEmailOtp')));

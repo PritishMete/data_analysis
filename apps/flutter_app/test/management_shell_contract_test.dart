@@ -561,7 +561,7 @@ void main() {
     expect(brand, contains('TechColors.borderActive.withValues(alpha: 0.16)'));
 
     final managementNavStart = source.indexOf('Widget _buildManagementNavigation()');
-    final managementNavEnd = source.indexOf('@override\n  Widget build', managementNavStart);
+    final managementNavEnd = source.indexOf('@override', managementNavStart);
     expect(managementNavStart, greaterThanOrEqualTo(0));
     expect(managementNavEnd, greaterThan(managementNavStart));
     final navigationAfter = source.substring(managementNavStart, managementNavEnd);

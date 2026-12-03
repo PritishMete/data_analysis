@@ -94,7 +94,13 @@ void main() {
     ).readAsStringSync();
 
     expect(source, contains('Future<String?> _promptDatasetName'));
-    expect(source, contains("request.fields['dataset_name'] = datasetName"));
+    expect(source, contains('CanonicalResource.fromUploadIntentResponse'));
+    expect(source, contains('AuthenticatedHttpTransport'));
+    expect(source, contains('sendProtectedStream'));
+    expect(source, contains('upload-intents'));
+    expect(source, contains('upload_intent_id'));
+    expect(source, contains('ALLOW ON THIS DEVICE'));
+    expect(source, isNot(contains('Managed upload is blocked')));
     expect(source, contains('String _name(Map<String,dynamic> d)'));
     expect(source, contains("const ['display_name', 'dataset_name', 'original_filename']"));
     final uploadStart = source.indexOf('Future<void> _upload({String? datasetId})');
@@ -107,10 +113,7 @@ void main() {
     expect(source, contains("import 'package:crypto/crypto.dart';"));
     expect(source, contains('String _managedDatasetSha256(Uint8List bytes)'));
     expect(source, contains('compute(_managedDatasetSha256, file.bytes!)'));
-    expect(source, contains('progressClock.elapsedMilliseconds >= 100'));
-    expect(source, contains('addStream(body.transform('));
-    expect(source, contains("Duration(minutes: 5)"));
-    expect(source, contains("Duration(seconds: 45)"));
+    expect(source, isNot(contains('addStream(body.transform(')));
     expect(source, contains('file.size > 100 * 1024 * 1024'));
     expect(source, contains("'/v1/managed-datasets/duplicate-check'"));
     final preflightIndex = source.indexOf("'/v1/managed-datasets/duplicate-check'");
@@ -118,8 +121,7 @@ void main() {
     expect(preflightIndex, greaterThanOrEqualTo(0));
     expect(uploadIndex, greaterThan(preflightIndex));
     expect(source, contains('Future<String?> _confirmDatasetReplacement(List conflicts)'));
-    expect(source, contains("request.fields['replace_dataset_id'] = replaceId"));
-    expect(source, contains("request.fields['confirm_duplicate'] = 'true'"));
+    expect(source, isNot(contains('http.MultipartRequest')));
     expect(source, contains('if (response.statusCode == 409)'));
     expect(source, contains('sendUpload(confirmDuplicate: true)'));
     expect(source, contains('Identical CSV content found'));

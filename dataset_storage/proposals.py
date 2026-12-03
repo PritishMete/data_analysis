@@ -164,7 +164,7 @@ def _pending_new_proposal_name_exists(
           AND p.dataset_kind = 'new'
           AND p.status = 'pending'
           AND lower(trim(d.dataset_name)) = :dataset_name
-          AND (:exclude_proposal IS NULL OR p.proposal_id <> :exclude_proposal)
+          AND (CAST(:exclude_proposal AS TEXT) IS NULL OR p.proposal_id <> CAST(:exclude_proposal AS TEXT))
         LIMIT 1
     """), {
         "org": organization_id,

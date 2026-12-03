@@ -19,6 +19,8 @@ from .service import (
     list_authorized_datasets,
     upload_managed_dataset_stream,
     check_managed_dataset_duplicates,
+    create_managed_dataset_upload_intent,
+    cancel_managed_dataset_upload_intent,
     DatasetUploadConflict,
 )
 from .proposals import submit_dataset_proposal, list_dataset_proposals, decide_dataset_proposal
@@ -29,6 +31,7 @@ from .manager_grants import (
     list_uploadable_locations,
     revoke_manager_upload_grant,
 )
+from datasets.resource import InvalidResourceId, canonical_resource_id
 
 router = APIRouter(prefix="/v1/managed-datasets", tags=["managed-datasets"])
 logger = logging.getLogger(__name__)
@@ -119,6 +122,14 @@ def _map_error(exc: Exception) -> HTTPException:
     return HTTPException(500, "Managed dataset operation failed.")
 
 
+def _dataset_resource_id(value: str) -> str:
+    """Normalize every client path ID before it reaches a lifecycle service."""
+    try:
+        return canonical_resource_id(value)
+    except InvalidResourceId as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @router.get("")
 def managed_dataset_list(
     authorization: str = Header(default=None),
@@ -194,8 +205,61 @@ def managed_dataset_duplicate_check(
             token=_token(authorization),
             file_sha256=file_sha256,
             dataset_name=dataset_name,
-            dataset_id=dataset_id,
+            dataset_id=(
+                _dataset_resource_id(dataset_id) if dataset_id is not None else None
+            ),
             location_id=location_id,
+        )
+    except Exception as exc:
+        raise _map_error(exc)
+
+
+@router.post("/upload-intents")
+def managed_dataset_upload_intent(
+    body: dict = Body(...),
+    authorization: str = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+    location_id: str | None = Header(default=None, alias="X-InsightFlow-Location-ID"),
+):
+    try:
+        if not isinstance(body, dict):
+            raise ValueError("A JSON object is required.")
+        filename = body.get("filename")
+        dataset_name = body.get("dataset_name")
+        file_sha256 = body.get("file_sha256")
+        file_size = body.get("file_size", 0)
+        content_type = body.get("content_type")
+        if not all(isinstance(value, str) for value in (filename, dataset_name, file_sha256)):
+            raise ValueError("filename, dataset_name, and file_sha256 are required.")
+        if content_type is not None and not isinstance(content_type, str):
+            raise ValueError("content_type must be text.")
+        if isinstance(file_size, bool) or not isinstance(file_size, int):
+            raise ValueError("file_size must be an integer.")
+        return create_managed_dataset_upload_intent(
+            workspace_id=_workspace(workspace_id, authorization),
+            token=_token(authorization),
+            filename=filename,
+            dataset_name=dataset_name,
+            file_sha256=file_sha256,
+            content_type=content_type,
+            file_size=file_size,
+            location_id=location_id,
+        )
+    except Exception as exc:
+        raise _map_error(exc)
+
+
+@router.post("/upload-intents/{upload_intent_id}/cancel")
+def managed_dataset_upload_intent_cancel(
+    upload_intent_id: str,
+    authorization: str = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+):
+    try:
+        return cancel_managed_dataset_upload_intent(
+            workspace_id=_workspace(workspace_id, authorization),
+            token=_token(authorization),
+            upload_intent_id=_dataset_resource_id(upload_intent_id),
         )
     except Exception as exc:
         raise _map_error(exc)
@@ -295,7 +359,7 @@ def managed_dataset_proposal_submit(
     try:
         return {"success": True, "proposal": submit_dataset_proposal(
             workspace_id=_workspace(workspace_id, authorization), token=_token(authorization),
-            dataset_id=dataset_id, filename=file.filename or "", stream=file.file,
+            dataset_id=_dataset_resource_id(dataset_id), filename=file.filename or "", stream=file.file,
             content_type=file.content_type,
         )}
     except Exception as exc:
@@ -367,7 +431,7 @@ def managed_dataset_detail(
 ):
     try:
         return get_managed_dataset(
-            workspace_id=_workspace(workspace_id, authorization), token=_token(authorization), dataset_id=dataset_id
+            workspace_id=_workspace(workspace_id, authorization), token=_token(authorization), dataset_id=_dataset_resource_id(dataset_id)
         )
     except Exception as exc:
         raise _map_error(exc)
@@ -385,7 +449,7 @@ def managed_dataset_profile(
         return get_managed_dataset_profile(
             workspace_id=_workspace(workspace_id, authorization),
             token=_token(authorization),
-            dataset_id=dataset_id,
+            dataset_id=_dataset_resource_id(dataset_id),
             version_id=version_id,
             preview_limit=preview_limit,
         )
@@ -405,7 +469,7 @@ def managed_dataset_rows(
     try:
         return get_managed_dataset_rows(
             workspace_id=_workspace(workspace_id, authorization), token=_token(authorization),
-            dataset_id=dataset_id, version_id=version_id, limit=limit, offset=offset,
+            dataset_id=_dataset_resource_id(dataset_id), version_id=version_id, limit=limit, offset=offset,
         )
     except Exception as exc:
         raise _map_error(exc)
@@ -416,6 +480,8 @@ def managed_dataset_upload(
     file: UploadFile = File(...),
     dataset_name: str | None = Form(default=None, max_length=255),
     replace_dataset_id: str | None = Form(default=None),
+    upload_intent_id: str | None = Form(default=None),
+    expected_version_id: str | None = Form(default=None),
     authorization: str = Header(default=None),
     workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
     location_id: str | None = Header(default=None, alias="X-InsightFlow-Location-ID"),
@@ -428,7 +494,15 @@ def managed_dataset_upload(
             stream=file.file,
             content_type=file.content_type,
             dataset_name=dataset_name,
-            replace_dataset_id=replace_dataset_id,
+            replace_dataset_id=(
+                _dataset_resource_id(replace_dataset_id)
+                if replace_dataset_id else None
+            ),
+            upload_intent_id=(
+                _dataset_resource_id(upload_intent_id)
+                if upload_intent_id else None
+            ),
+            expected_version_id=expected_version_id,
             location_id=location_id,
         )
         return {"success": True, "dataset": result}
@@ -451,7 +525,7 @@ def managed_dataset_version(
             filename=file.filename or "",
             stream=file.file,
             content_type=file.content_type,
-            dataset_id=dataset_id,
+            dataset_id=_dataset_resource_id(dataset_id),
             confirm_duplicate=confirm_duplicate,
         )
         return {"success": True, "dataset": result}
@@ -467,9 +541,10 @@ def managed_dataset_download(
     workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
 ):
     try:
+        canonical_id = _dataset_resource_id(dataset_id)
         iterator, metadata = stream_managed_dataset_csv(
             workspace_id=_workspace(workspace_id, authorization), token=_token(authorization),
-            dataset_id=dataset_id, version_id=version_id,
+            dataset_id=canonical_id, version_id=version_id,
         )
         filename = metadata.get("original_filename") or "dataset.csv"
         if not str(filename).lower().endswith(".csv"):
@@ -479,7 +554,7 @@ def managed_dataset_download(
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"',
-                "X-InsightFlow-Dataset-ID": dataset_id,
+                "X-InsightFlow-Dataset-ID": str(metadata.get("dataset_id") or canonical_id),
                 "X-InsightFlow-Version": str(metadata.get("version_id", version_id or "")),
             },
         )
@@ -495,7 +570,7 @@ def managed_working_copy(
 ):
     try:
         return {"success": True, "working_copy": create_managed_working_copy(
-            workspace_id=_workspace(workspace_id, authorization), token=_token(authorization), dataset_id=dataset_id,
+            workspace_id=_workspace(workspace_id, authorization), token=_token(authorization), dataset_id=_dataset_resource_id(dataset_id),
         )}
     except Exception as exc:
         raise _map_error(exc)
@@ -509,7 +584,7 @@ def managed_dataset_delete(
 ):
     try:
         return delete_managed_dataset(
-            workspace_id=_workspace(workspace_id, authorization), token=_token(authorization), dataset_id=dataset_id,
+            workspace_id=_workspace(workspace_id, authorization), token=_token(authorization), dataset_id=_dataset_resource_id(dataset_id),
         )
     except Exception as exc:
         raise _map_error(exc)

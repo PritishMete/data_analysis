@@ -1,0 +1,134 @@
+name: Build Flutter web artifact for candidate verification
+
+on:
+  push:
+    branches:
+      - codex/v12-integration
+    # Every candidate commit needs its own artifact, including docs-only changes.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: insightflow-flutter-web-artifact-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-artifact:
+    name: Build and audit non-publishing Flutter artifact
+    if: github.ref == 'refs/heads/codex/v12-integration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        working-directory: apps/flutter_app
+        run: flutter pub get
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Test Excel authentication bridge
+        working-directory: apps/flutter_app
+        run: node test/excel_auth_bridge_test.js
+
+      - name: Test Worker entrypoints, VPC forwarding and response handling
+        run: node --test deploy/cloudflare/*.test.mjs
+
+      - name: Test Oracle transport, privacy, OAuth and onboarding
+        working-directory: apps/flutter_app
+        run: >-
+          flutter test
+          test/backend_origin_test.dart
+          test/backend_source_audit_test.dart
+          test/authenticated_transport_privacy_boundary_test.dart
+          test/privacy_caller_migration_test.dart
+          test/company_registration_auth_entrypoint_test.dart
+          test/oauth_callback_cleanup_test.dart
+          test/google_oauth_entrypoint_test.dart
+          test/onboarding_auth_flow_contract_test.dart
+          test/auth_gate_management_landing_test.dart
+
+      - name: Validate candidate build configuration
+        shell: bash
+        env:
+          INSIGHTFLOW_BACKEND_URL: https://insightflow-api.jaiphotoshoot.workers.dev
+        run: |
+          set -euo pipefail
+          test "${INSIGHTFLOW_BACKEND_URL}" = "https://insightflow-api.jaiphotoshoot.workers.dev"
+
+      - name: Build production-equivalent Flutter web artifact
+        working-directory: apps/flutter_app
+        shell: bash
+        env:
+          INSIGHTFLOW_FIREBASE_WEB_API_KEY: candidate-artifact-placeholder
+          INSIGHTFLOW_FIREBASE_WEB_APP_ID: 1:000000000000:web:candidateartifact
+          INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID: "000000000000"
+          INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID: insightflow-5a23d
+          INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN: insightflow-5a23d.firebaseapp.com
+          INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID: candidate-artifact.apps.googleusercontent.com
+          INSIGHTFLOW_WORKSPACE_ID: candidate-artifact-workspace
+          INSIGHTFLOW_SUPABASE_URL: https://example.invalid
+          INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY: candidate-publishable-placeholder
+          INSIGHTFLOW_BACKEND_URL: https://insightflow-api.jaiphotoshoot.workers.dev
+        run: |
+          set -euo pipefail
+          flutter build web --release --no-wasm-dry-run --base-href "/" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_API_KEY=${INSIGHTFLOW_FIREBASE_WEB_API_KEY}" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_APP_ID=${INSIGHTFLOW_FIREBASE_WEB_APP_ID}" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID=${INSIGHTFLOW_FIREBASE_WEB_MESSAGING_SENDER_ID}" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID=${INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID}" \
+            --dart-define "INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN=${INSIGHTFLOW_FIREBASE_WEB_AUTH_DOMAIN}" \
+            --dart-define "INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID=${INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID}" \
+            --dart-define "INSIGHTFLOW_WORKSPACE_ID=${INSIGHTFLOW_WORKSPACE_ID}" \
+            --dart-define "INSIGHTFLOW_SUPABASE_URL=${INSIGHTFLOW_SUPABASE_URL}" \
+            --dart-define "INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY=${INSIGHTFLOW_SUPABASE_PUBLISHABLE_KEY}" \
+            --dart-define "INSIGHTFLOW_BACKEND_URL=${INSIGHTFLOW_BACKEND_URL}"
+
+      - name: Stamp candidate commit identity
+        working-directory: apps/flutter_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i "s/__INSIGHTFLOW_BUILD_COMMIT__/${GITHUB_SHA}/g" build/web/index.html
+          cp build/web/index.html build/web/404.html
+          cmp -s build/web/index.html build/web/404.html
+
+      - name: Audit artifact contract and sensitive markers
+        working-directory: apps/flutter_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f build/web/index.html
+          test -f build/web/404.html
+          test -f build/web/flutter_bootstrap.js
+          test -f build/web/main.dart.js
+          grep -Fq '<base href="/">' build/web/index.html
+          grep -Fq "${GITHUB_SHA}" build/web/index.html
+          grep -Fq "https://insightflow-api.jaiphotoshoot.workers.dev" build/web/main.dart.js
+          ! grep -Fq "https://data-analysis-oajs.onrender.com" build/web/main.dart.js
+          ! grep -R -E -q 'postgres(ql)?://[^:@[:space:]]+:[^@[:space:]]+@' build/web
+          ! grep -R -E -q -- '-----BEGIN ([A-Z ]+ )?PRIVATE KEY-----' build/web
+
+      - name: Upload candidate artifact for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: insightflow-flutter-web-${{ github.sha }}
+          path: apps/flutter_app/build/web
+          if-no-files-found: error
+          retention-days: 7

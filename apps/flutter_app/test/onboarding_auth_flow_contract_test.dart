@@ -506,13 +506,8 @@ void main() {
     final http = File('lib/core/auth/authenticated_http.dart')
         .readAsStringSync();
 
-    expect(
-      http,
-      contains(
-        'final session = await InsightFlowSupabaseAuthService.ensureSession();',
-      ),
-    );
-    expect(http, contains('final token = session?.accessToken;'));
+    expect(http, contains('InsightFlowSupabaseAuthService.ensureSession('));
+    expect(http, contains('final token = await _requireSupabaseAccessToken();'));
     expect(
       http,
       contains("throw StateError('Supabase authentication required.')"),
