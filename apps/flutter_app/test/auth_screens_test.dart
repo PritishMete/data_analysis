@@ -63,12 +63,27 @@ void main() {
     expect(tester.getTopLeft(brand).dx, lessThan(720));
     expect(tester.getTopLeft(find.text('Your next insight starts here.')).dx, greaterThan(720));
     expect(find.byType(TextField), findsNWidgets(2));
+    final form = find.byKey(const ValueKey('auth-centered-form'));
+    expect(tester.getSize(form).width, 440);
+    expect(tester.getCenter(form).dx, closeTo(1080, 0.5));
+    expect(tester.getCenter(form).dy, closeTo(520, 0.5));
+    final create = tester.widget<TextButton>(
+      find.ancestor(of: find.text('Create an account'), matching: find.byType(TextButton)),
+    );
+    expect(create.style!.mouseCursor!.resolve({WidgetState.hovered}), SystemMouseCursors.click);
     await tester.tap(find.text('Create an account'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(brand, findsOneWidget);
     expect(tester.getTopLeft(find.text('Create account')).dx, greaterThan(720));
     expect(find.byType(TextField), findsNWidgets(4));
+    expect(tester.getSize(form).width, 440);
+    expect(tester.getCenter(form).dx, closeTo(1080, 0.5));
+    expect(tester.getCenter(form).dy, closeTo(520, 0.5));
+    final back = tester.widget<TextButton>(
+      find.ancestor(of: find.text('Sign in'), matching: find.byType(TextButton)),
+    );
+    expect(back.style!.mouseCursor!.resolve({WidgetState.hovered}), SystemMouseCursors.click);
     expect(find.byKey(const ValueKey('auth-right-panel-scroll')), findsOneWidget);
     expect(find.byType(SignUpScreen), findsNothing);
     await tester.ensureVisible(find.text('Sign in'));
