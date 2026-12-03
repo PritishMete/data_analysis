@@ -9,34 +9,48 @@
       return Promise.resolve(window.turnstile);
     }
     if (scriptPromise) return scriptPromise;
-    scriptPromise = new Promise((resolve, reject) => {
+    const attempt = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      const timer = window.setTimeout(() => fail(), 15000);
-      function fail() {
+      let finished = false;
+      const timer = window.setTimeout(() => finish(false), 15000);
+      function finish(ok) {
+        // Ignore stale load/error events from a timed-out provider script.
+        if (finished) return;
+        finished = true;
         window.clearTimeout(timer);
-        script.remove();
-        scriptPromise = undefined;
-        reject(new Error("CAPTCHA provider unavailable"));
-      }
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-      script.async = true;
-      script.onerror = fail;
-      script.onload = () => {
-        window.clearTimeout(timer);
-        if (!window.turnstile || typeof window.turnstile.render !== "function") {
-          fail();
+        script.onload = null;
+        script.onerror = null;
+        if (!ok) {
+          script.remove();
+          reject(new Error("CAPTCHA provider unavailable"));
           return;
         }
         resolve(window.turnstile);
-      };
-      document.head.appendChild(script);
+      }
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onerror = () => finish(false);
+      script.onload = () => finish(
+        !!window.turnstile && typeof window.turnstile.render === "function"
+      );
+      try {
+        document.head.appendChild(script);
+      } catch (_) {
+        finish(false);
+      }
     });
-    return scriptPromise;
+    scriptPromise = attempt;
+    // Only the attempt that owns the cache may clear it. A later retry must
+    // never be invalidated by a delayed callback from an older script.
+    attempt.catch(() => {
+      if (scriptPromise === attempt) scriptPromise = undefined;
+    });
+    return attempt;
   }
 
   function request(siteKey, action) {
     if (pending || typeof siteKey !== "string" || !siteKey.trim() ||
-        !/^[a-z_]{1,32}$/.test(action)) {
+        typeof action !== "string" || !/^[a-z_]{1,32}$/.test(action)) {
       return Promise.reject(new Error("CAPTCHA request unavailable"));
     }
     pending = true;
