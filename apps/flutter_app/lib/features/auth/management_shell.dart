@@ -4811,6 +4811,21 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
+  Widget _workspaceAccountActions() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextButton(
+            onPressed: _confirmSignOut,
+            child: const Text('Sign out'),
+          ),
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: _showCurrentUserProfile,
+            icon: const Icon(Icons.account_circle_outlined, color: _figmaText),
+          ),
+        ],
+      );
+
   Widget _buildFigmaDesktopTopBar() {
     final path = switch (section) {
       ManagementSection.overview => 'Overview',
@@ -4874,13 +4889,13 @@ class _ManagementShellState extends State<ManagementShell> {
               ),
             ),
             Positioned(
-              left: 1039,
-              top: 23,
-              width: 160,
-              height: 20,
+              right: 24,
+              top: 12,
+              width: 300,
+              height: 48,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   GestureDetector(
                     onTap: _showCurrentUserProfile,
@@ -4916,6 +4931,7 @@ class _ManagementShellState extends State<ManagementShell> {
                       ),
                     ),
                   ),
+                  _workspaceAccountActions(),
                 ],
               ),
             ),
@@ -5536,21 +5552,6 @@ class _ManagementShellState extends State<ManagementShell> {
               active: section == ManagementSection.audit,
               onTap: _figmaSectionTap(ManagementSection.audit),
             ),
-            Positioned(
-              left: 12,
-              bottom: 20,
-              width: 48,
-              height: 48,
-              child: IconButton(
-                tooltip: 'Profile',
-                onPressed: _showCurrentUserProfile,
-                icon: const Icon(
-                  Icons.account_circle_outlined,
-                  color: _figmaMuted,
-                  size: 22,
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -5915,6 +5916,7 @@ class _ManagementShellState extends State<ManagementShell> {
                         ),
                       ),
                     ),
+                    _workspaceAccountActions(),
                   ],
                 ),
               ),
@@ -5961,14 +5963,7 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
               ),
               const Spacer(),
-              IconButton(
-                tooltip: 'Profile',
-                onPressed: _showCurrentUserProfile,
-                icon: const Icon(
-                  Icons.account_circle_outlined,
-                  color: _figmaText,
-                ),
-              ),
+              _workspaceAccountActions(),
             ],
           ),
         ),
