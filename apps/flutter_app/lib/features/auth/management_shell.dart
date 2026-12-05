@@ -3189,7 +3189,7 @@ class _ManagementShellState extends State<ManagementShell> {
     final values = await Future.wait([
       getSelf('/me'),
       getSelf('/profile/me'),
-    ]);
+    ]).timeout(const Duration(seconds: 12));
     final contextData = values[0];
     final profile = values[1];
     final principalId =
@@ -4091,15 +4091,20 @@ class _ManagementShellState extends State<ManagementShell> {
                 style: const TextStyle(color: Color(0xFF9DBDDC), fontSize: 10)),
             ]),
           ),
-          IconButton(
-            tooltip: 'Sign out',
+          TextButton.icon(
             onPressed: _confirmSignOut,
-            icon: const Icon(Icons.logout_rounded, color: Color(0xFFD9ECFF)),
+            icon: const Icon(Icons.logout_rounded, color: Color(0xFFD9ECFF), size: 18),
+            label: const Text('Sign out', style: TextStyle(color: Color(0xFFD9ECFF), fontSize: 11, fontWeight: FontWeight.w700)),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              minimumSize: const Size(0, 38),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
           ),
           IconButton(
             tooltip: 'Profile',
             onPressed: _showCurrentUserProfile,
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFFD9ECFF)),
+            icon: const Icon(Icons.account_circle_outlined, color: Color(0xFFD9ECFF), size: 25),
           ),
         ]);
         if (compact) {

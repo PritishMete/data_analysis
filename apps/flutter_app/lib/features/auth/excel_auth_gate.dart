@@ -73,7 +73,9 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
     // its refresh token cannot race the one-time handoff claim.
     if (shouldClearPersistedSession) {
       try {
-        await InsightFlowSupabaseAuthService.signOut();
+        await InsightFlowSupabaseAuthService.signOut().timeout(
+          const Duration(seconds: 5),
+        );
       } catch (_) {
         // The dialog can still attempt a fresh sign-in.
       }
