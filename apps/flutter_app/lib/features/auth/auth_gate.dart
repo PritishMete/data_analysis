@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -262,6 +265,7 @@ class _AuthenticatedGate extends StatefulWidget {
 
 class _AuthenticatedGateState extends State<_AuthenticatedGate> {
   bool _loading = true;
+  bool _excelAnalysisAuthorized = false;
   bool _verificationRequired = false;
   bool _workspaceLookupFailed = false;
   String? _workspaceLookupFailureCode;
@@ -357,6 +361,25 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         return;
       }
 
+      bool canRunAnalysis = false;
+      final role = resolveInsightFlowLandingRole(resolved.roleIds);
+      if (isRunningInsideOffice &&
+          resolved.state == InsightFlowOnboardingState.activeMember &&
+          role != null && role != 'external_viewer') {
+        final response = await http.get(
+          Uri.parse('$insightFlowBackendBaseUrl/v1/authz/management/overview'),
+          headers: await authHeaders(),
+        ).timeout(const Duration(seconds: 10));
+        if (response.statusCode == 200) {
+          final overview = jsonDecode(response.body);
+          final policy = overview is Map ? overview['ui_policy'] : null;
+          final capabilities = policy is Map ? policy['capabilities'] : null;
+          canRunAnalysis = capabilities is List && capabilities.contains('analysis.run');
+        } else if (response.statusCode != 403) {
+          throw StateError('Workspace capability lookup failed');
+        }
+        if (!mounted || InsightFlowSupabaseAuthService.currentUser?.uid != widget.user.uid) return;
+      }
       if (resolved.failureCode != null) {
         debugPrint(
           '[authz] workspace_lookup_failure code=${resolved.failureCode}',
@@ -368,6 +391,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
         _verificationRequired = false;
         _workspaceLookupFailed = false;
         _workspaceLookupFailureCode = resolved.failureCode;
+        _excelAnalysisAuthorized = canRunAnalysis;
         _onboardingState = resolved.state;
         _pendingInvitations = resolved.pendingInvitations;
         _authoritativeWorkspaceId = resolved.workspaceId;
@@ -468,12 +492,12 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
             case 'manager':
             case 'team_lead':
               authenticatedChild = isRunningInsideOffice
-                  ? const DataScreen(initialView: 'AI_ANALYTICS')
+                  ? DataScreen(initialView: 'AI_ANALYTICS', analysisAuthorized: _excelAnalysisAuthorized)
                   : const ManagementShell();
               break;
             case 'employee':
               authenticatedChild = isRunningInsideOffice
-                  ? const DataScreen(initialView: 'AI_ANALYTICS')
+                  ? DataScreen(initialView: 'AI_ANALYTICS', analysisAuthorized: _excelAnalysisAuthorized)
                   : const DataScreen();
               break;
             case 'external_viewer':
