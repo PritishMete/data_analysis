@@ -12,7 +12,7 @@ void main() {
     expect(source, contains('static const double _figmaDesktopBreakpoint = 1280;'));
     expect(source, contains('static const double _figmaTabletBreakpoint = 768;'));
 
-    expect(source, contains('width: 216,\n      height: 1040'));
+    expect(source, contains('width: 216,\n      bottom: 0'));
     expect(source, contains('left: 216,\n      top: 0,\n      width: 1224,\n      height: 72'));
     expect(source, contains("top: 128,\n              label: '⌂ Overview'"));
 
@@ -100,7 +100,7 @@ void main() {
     expect(activeBuild, contains('ColoredBox(color: _figmaBackground)'));
     expect(activeBuild, isNot(contains('TechAnimatedBackground')));
     expect(activeBuild, contains('viewport.maxWidth >= _figmaDesktopBreakpoint'));
-    expect(activeBuild, contains('scrollDirection: Axis.horizontal'));
+    expect(activeBuild, isNot(contains('SingleChildScrollView(')));
     expect(activeBuild, isNot(contains('FittedBox(')));
   });
 
