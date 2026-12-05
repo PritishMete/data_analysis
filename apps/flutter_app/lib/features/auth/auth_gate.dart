@@ -467,10 +467,14 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
             case 'branch_head':
             case 'manager':
             case 'team_lead':
-              authenticatedChild = const ManagementShell();
+              authenticatedChild = isRunningInsideOffice
+                  ? const DataScreen(initialView: 'AI_ANALYTICS')
+                  : const ManagementShell();
               break;
             case 'employee':
-              authenticatedChild = const DataScreen();
+              authenticatedChild = isRunningInsideOffice
+                  ? const DataScreen(initialView: 'AI_ANALYTICS')
+                  : const DataScreen();
               break;
             case 'external_viewer':
               authenticatedChild = const ManagedDatasetAccessWorkspace(
