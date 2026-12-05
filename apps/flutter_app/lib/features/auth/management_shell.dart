@@ -4622,7 +4622,7 @@ class _ManagementShellState extends State<ManagementShell> {
       left: 0,
       top: 0,
       width: 216,
-      height: 1040,
+      bottom: 0,
       child: Container(
         decoration: BoxDecoration(
           color: _figmaPanel,
@@ -4700,7 +4700,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
             Positioned(
               left: 15,
-              top: 815,
+              bottom: 113,
               width: 184,
               height: 112,
               child: Container(
@@ -4713,7 +4713,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
             const Positioned(
               left: 31,
-              top: 831,
+              bottom: 190,
               child: Text(
                 'Pro workspace',
                 style: TextStyle(
@@ -4726,7 +4726,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
             Positioned(
               left: 31,
-              top: 863,
+              bottom: 160,
               width: 150,
               child: Text(
                 '$datasetCount of 20 datasets used',
@@ -4741,7 +4741,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
             Positioned(
               left: 31,
-              top: 895,
+              bottom: 128,
               child: GestureDetector(
                 onTap: _figmaSectionTap(ManagementSection.organization),
                 child: const Text(
@@ -4756,7 +4756,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
             Positioned(
               left: 15,
-              top: 963,
+              bottom: 20,
               width: 184,
               height: 56,
               child: PopupMenuButton<ManagementSection>(
@@ -4814,9 +4814,10 @@ class _ManagementShellState extends State<ManagementShell> {
   Widget _workspaceAccountActions() => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextButton(
+          IconButton(
+            tooltip: 'Sign out',
             onPressed: _confirmSignOut,
-            child: const Text('Sign out'),
+            icon: const Icon(Icons.logout, color: _figmaText),
           ),
           IconButton(
             tooltip: 'Profile',
@@ -5414,7 +5415,7 @@ class _ManagementShellState extends State<ManagementShell> {
       left: 248,
       top: 112,
       width: 1160,
-      height: 888,
+      bottom: 0,
       child: SingleChildScrollView(child: content),
     );
   }
@@ -5429,7 +5430,19 @@ class _ManagementShellState extends State<ManagementShell> {
             _buildFigmaDesktopSidebar(),
             _buildFigmaDesktopTopBar(),
             if (!loading && error == null && section == ManagementSection.overview)
-              _buildFigmaWorkspaceOverview()
+              Positioned.fill(
+                top: 72,
+                left: 216,
+                child: SingleChildScrollView(
+                  child: SizedBox(
+                    height: _figmaWorkspaceHeight - 72,
+                    child: Stack(children: [
+                      Positioned(left: -216, right: 0, top: -72, bottom: 0,
+                        child: _buildFigmaWorkspaceOverview()),
+                    ]),
+                  ),
+                ),
+              )
             else
               _buildFigmaDesktopSection(),
             if (_selectedAssignmentProfile != null)
@@ -6004,16 +6017,12 @@ class _ManagementShellState extends State<ManagementShell> {
                 child: SafeArea(
                   child: LayoutBuilder(
                     builder: (context, viewport) {
-                      if (viewport.maxWidth >= _figmaDesktopBreakpoint) {
-                        return SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: SingleChildScrollView(
-                            child: SizedBox(
-                              width: _figmaWorkspaceWidth,
-                              height: _figmaWorkspaceHeight,
-                              child: _buildFigmaDesktopFrame(),
-                            ),
-                          ),
+                      if (viewport.maxWidth >= _figmaDesktopBreakpoint &&
+                          viewport.maxWidth >= _figmaWorkspaceWidth && viewport.maxHeight >= 640) {
+                        return Align(
+                          alignment: Alignment.topLeft,
+                          child: SizedBox(width: _figmaWorkspaceWidth,
+                            height: viewport.maxHeight, child: _buildFigmaDesktopFrame()),
                         );
                       }
                       if (viewport.maxWidth >= _figmaTabletBreakpoint) {
