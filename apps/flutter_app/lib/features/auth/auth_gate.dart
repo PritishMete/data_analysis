@@ -45,6 +45,21 @@ class _AuthGateState extends State<AuthGate> {
     });
   }
 
+  bool _logoutNavigationScheduled = false;
+
+  void _returnToLoginAfterSignOut() {
+    if (_logoutNavigationScheduled) return;
+    _logoutNavigationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _logoutNavigationScheduled = false;
+      if (!mounted || InsightFlowSupabaseAuthService.currentSession != null) return;
+      cleanOAuthCallbackUrl();
+      // Close any pushed analysis, management, account or dialog routes.
+      // The root AuthGate remains the only authority for the login screen.
+      Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+    });
+  }
+
   static String? _redirectErrorMessage() {
     final fragment = Uri.base.fragment.trim();
     final query = Uri.base.queryParameters;
@@ -95,6 +110,10 @@ class _AuthGateState extends State<AuthGate> {
           return isRunningInsideOffice
               ? const SignInScreen()
               : const _AuthError();
+        }
+        if (snapshot.data?.event == AuthChangeEvent.signedOut &&
+            InsightFlowSupabaseAuthService.currentSession == null) {
+          _returnToLoginAfterSignOut();
         }
         final user = InsightFlowSupabaseAuthService.currentUser;
         if (user == null) {
