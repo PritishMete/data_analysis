@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -4454,6 +4455,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
 
+  // Reference geometry, not a viewport limit.
   static const double _figmaWorkspaceWidth = 1440;
   static const double _figmaWorkspaceHeight = 1040;
   static const double _figmaDesktopBreakpoint = 1280;
@@ -4840,7 +4842,7 @@ class _ManagementShellState extends State<ManagementShell> {
     return Positioned(
       left: 216,
       top: 0,
-      width: 1224,
+      right: 0,
       height: 72,
       child: Container(
         decoration: BoxDecoration(
@@ -4851,9 +4853,12 @@ class _ManagementShellState extends State<ManagementShell> {
           children: [
             Positioned(
               left: 31,
+              right: 577,
               top: 23,
               child: Text(
                 'Workspace / $path',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: _figmaMuted,
                   fontSize: 13,
@@ -4862,9 +4867,9 @@ class _ManagementShellState extends State<ManagementShell> {
               ),
             ),
             Positioned(
-              left: 663,
+              right: 324,
               top: 0,
-              width: 260,
+              width: 237,
               height: 72,
               child: Material(
                 color: Colors.transparent,
@@ -4942,7 +4947,7 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  Widget _figmaDatasetCard(Map<String, dynamic> dataset) {
+  Widget _figmaDatasetCard(Map<String, dynamic> dataset, {double width = 376}) {
     final rowCount = (dataset['row_count'] ?? '—').toString();
     final columnCount = (dataset['column_count'] ?? '—').toString();
     final locationName = dataset['location_name']?.toString().trim() ?? '';
@@ -4956,7 +4961,7 @@ class _ManagementShellState extends State<ManagementShell> {
               accessMode == 'copy_only' ? 'Authorized copy' : 'Original access',
           ].join(' · ');
     return Container(
-      width: 376,
+      width: width,
       height: 168,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
@@ -4985,7 +4990,7 @@ class _ManagementShellState extends State<ManagementShell> {
           Positioned(
             left: 23,
             top: 55,
-            width: 330,
+            right: 23,
             child: Text(
               _figmaDatasetName(dataset),
               maxLines: 1,
@@ -5001,7 +5006,7 @@ class _ManagementShellState extends State<ManagementShell> {
           Positioned(
             left: 23,
             top: 91,
-            width: 330,
+            right: 23,
             child: Text(
               detail.isEmpty ? 'Authorized workspace dataset' : detail,
               maxLines: 1,
@@ -5030,14 +5035,18 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  Widget _figmaRecentAnalyses() {
+  Widget _figmaRecentAnalyses({double width = 1160}) {
+    final extra = width - 1160;
+    final datasetX = 359 + extra * 0.3;
+    final statusX = 623 + extra * 0.5;
+    final updatedX = 799 + extra * 0.7;
     const rows = <(String, String, String)>[
       ('Revenue growth drivers', 'Revenue · Q3 2026', '2 min ago'),
       ('Regional performance', 'Revenue · Q3 2026', '1 hour ago'),
       ('Customer retention', 'Revenue · Q3 2026', 'Yesterday'),
     ];
     return Container(
-      width: 1160,
+      width: width,
       height: 296,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
@@ -5071,26 +5080,26 @@ class _ManagementShellState extends State<ManagementShell> {
               style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
             ),
           ),
-          const Positioned(
-            left: 359,
+          Positioned(
+            left: datasetX,
             top: 63,
-            child: Text(
+            child: const Text(
               'DATASET',
               style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
             ),
           ),
-          const Positioned(
-            left: 623,
+          Positioned(
+            left: statusX,
             top: 63,
-            child: Text(
+            child: const Text(
               'STATUS',
               style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
             ),
           ),
-          const Positioned(
-            left: 799,
+          Positioned(
+            left: updatedX,
             top: 63,
-            child: Text(
+            child: const Text(
               'UPDATED',
               style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
             ),
@@ -5099,7 +5108,7 @@ class _ManagementShellState extends State<ManagementShell> {
             Positioned(
               left: 23,
               top: y,
-              width: 944,
+              width: width - 216,
               height: 1,
               child: const ColoredBox(color: _figmaLine),
             ),
@@ -5107,7 +5116,7 @@ class _ManagementShellState extends State<ManagementShell> {
             Positioned(
               left: 23,
               top: 115 + 60.0 * index,
-              width: 300,
+              width: datasetX - 59,
               child: Text(
                 rows[index].$1,
                 maxLines: 1,
@@ -5120,9 +5129,9 @@ class _ManagementShellState extends State<ManagementShell> {
               ),
             ),
             Positioned(
-              left: 359,
+              left: datasetX,
               top: 115 + 60.0 * index,
-              width: 220,
+              width: statusX - datasetX - 44,
               child: Text(
                 rows[index].$2,
                 maxLines: 1,
@@ -5135,7 +5144,7 @@ class _ManagementShellState extends State<ManagementShell> {
               ),
             ),
             Positioned(
-              left: 623,
+              left: statusX,
               top: 115 + 60.0 * index,
               width: 130,
               child: const Text(
@@ -5148,7 +5157,7 @@ class _ManagementShellState extends State<ManagementShell> {
               ),
             ),
             Positioned(
-              left: 799,
+              left: updatedX,
               top: 115 + 60.0 * index,
               width: 130,
               child: Text(
@@ -5166,7 +5175,9 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  Widget _buildFigmaWorkspaceOverview() {
+  Widget _buildFigmaWorkspaceOverview(double viewportWidth) {
+    final contentWidth = 1160 + viewportWidth - _figmaWorkspaceWidth;
+    final cardWidth = (contentWidth - 48) / 3;
     final datasets = _figmaDatasetSlots();
     final datasetCount = workspaceDatasets.isEmpty ? 8 : workspaceDatasets.length;
     return Stack(
@@ -5200,7 +5211,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
         ),
         Positioned(
-          left: 1224,
+          right: 40,
           top: 112,
           child: _figmaButton(
             label: '+ Upload dataset',
@@ -5210,7 +5221,7 @@ class _ManagementShellState extends State<ManagementShell> {
         Positioned(
           left: 248,
           top: 216,
-          width: 1160,
+          right: 32,
           height: 176,
           child: Container(
             decoration: BoxDecoration(
@@ -5263,7 +5274,7 @@ class _ManagementShellState extends State<ManagementShell> {
                   ),
                 ),
                 Positioned(
-                  left: 920,
+                  right: 64,
                   top: 64,
                   child: _figmaButton(
                     label: 'Open AI analyst ↗',
@@ -5306,7 +5317,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
         ),
         Positioned(
-          left: 1272,
+          right: 56,
           top: 432,
           width: 112,
           height: 36,
@@ -5325,10 +5336,17 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
           ),
         ),
-        Positioned(left: 248, top: 504, child: _figmaDatasetCard(datasets[0])),
-        Positioned(left: 648, top: 504, child: _figmaDatasetCard(datasets[1])),
-        Positioned(left: 1048, top: 504, child: _figmaDatasetCard(datasets[2])),
-        Positioned(left: 248, top: 704, child: _figmaRecentAnalyses()),
+        for (var index = 0; index < datasets.length; index++)
+          Positioned(
+            left: 248 + index * (cardWidth + 24),
+            top: 504,
+            child: _figmaDatasetCard(datasets[index], width: cardWidth),
+          ),
+        Positioned(
+          left: 248,
+          top: 704,
+          child: _figmaRecentAnalyses(width: contentWidth),
+        ),
       ],
     );
   }
@@ -5414,13 +5432,13 @@ class _ManagementShellState extends State<ManagementShell> {
     return Positioned(
       left: 248,
       top: 112,
-      width: 1160,
+      right: 32,
       bottom: 0,
       child: SingleChildScrollView(child: content),
     );
   }
 
-  Widget _buildFigmaDesktopFrame() {
+  Widget _buildFigmaDesktopFrame(BoxConstraints viewport) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: ColoredBox(
@@ -5435,10 +5453,10 @@ class _ManagementShellState extends State<ManagementShell> {
                 left: 216,
                 child: SingleChildScrollView(
                   child: SizedBox(
-                    height: _figmaWorkspaceHeight - 72,
+                    height: math.max(_figmaWorkspaceHeight, viewport.maxHeight) - 72,
                     child: Stack(children: [
                       Positioned(left: -216, right: 0, top: -72, bottom: 0,
-                        child: _buildFigmaWorkspaceOverview()),
+                        child: _buildFigmaWorkspaceOverview(viewport.maxWidth)),
                     ]),
                   ),
                 ),
@@ -6018,11 +6036,10 @@ class _ManagementShellState extends State<ManagementShell> {
                   child: LayoutBuilder(
                     builder: (context, viewport) {
                       if (viewport.maxWidth >= _figmaDesktopBreakpoint &&
-                          viewport.maxWidth >= _figmaWorkspaceWidth && viewport.maxHeight >= 640) {
-                        return Align(
-                          alignment: Alignment.topLeft,
-                          child: SizedBox(width: _figmaWorkspaceWidth,
-                            height: viewport.maxHeight, child: _buildFigmaDesktopFrame()),
+                          viewport.maxHeight >= 640) {
+                        return SizedBox.expand(
+                          key: const ValueKey('management-desktop-viewport'),
+                          child: _buildFigmaDesktopFrame(viewport),
                         );
                       }
                       if (viewport.maxWidth >= _figmaTabletBreakpoint) {
