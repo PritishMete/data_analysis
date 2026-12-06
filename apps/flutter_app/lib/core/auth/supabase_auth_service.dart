@@ -119,30 +119,21 @@ class InsightFlowSupabaseAuthService {
   static Session? get currentSession =>
       isInitialized ? client.auth.currentSession : null;
 
-  /// Keeps AuthGate alive when Supabase reports a callback/deep-link parsing
-  /// error. If no session exists, emit an initial-session state so AuthGate
-  /// can render the signed-out screen instead of remaining in loading forever.
-  static Stream<AuthState> get authStateChanges async* {
+  // Explicitly publish completed local/global logout even when the provider
+  // misses an event. This stream contains no tokens or persistent state.
+  static final _completedSignOuts = StreamController<AuthState>.broadcast();
+
+  /// A recoverable provider-stream error must not permanently unsubscribe the
+  /// root authentication gate from later sign-in/sign-out events.
+  static Stream<AuthState> get authStateChanges {
     if (!isInitialized) {
-      // The Supabase provider is optional for builds that intentionally do not
-      // ship its public runtime configuration. AuthGate must render the
-      // signed-out state rather than exposing the provider initialization
-      // exception as an authentication error.
-      yield AuthState(AuthChangeEvent.initialSession, null);
-      return;
+      return Stream.value(AuthState(AuthChangeEvent.initialSession, null));
     }
-    try {
-      // Publish the locally restored session immediately. Waiting for
-      // Supabase's browser-storage restoration event here can make the entire
-      // Auth page appear frozen after a device wakes from sleep.
-      final initialSession = currentSession;
-      yield AuthState(AuthChangeEvent.initialSession, initialSession);
-      await for (final state in client.auth.onAuthStateChange) {
-        final sameSession = state.session?.accessToken != null &&
-            state.session?.accessToken == initialSession?.accessToken;
-        if (state.event == AuthChangeEvent.initialSession && sameSession) {
-          continue;
-        }
+    return watchInsightFlowAuthStates(
+      provider: client.auth.onAuthStateChange,
+      localEvents: _completedSignOuts.stream,
+      readSession: () => currentSession,
+      onProviderEvent: (state) {
         if (state.event == AuthChangeEvent.signedIn) {
           InsightFlowDiagnosticTelemetry.record(
             category: 'authentication',
@@ -152,21 +143,20 @@ class InsightFlowSupabaseAuthService {
             operation: 'auth_state_change',
           );
         }
-        yield state;
-      }
-    } catch (error, stackTrace) {
-      InsightFlowDiagnosticTelemetry.record(
-        category: 'authentication',
-        status: 'failed',
-        stage: 'auth_state_stream_error',
-        component: 'supabase_auth',
-        operation: 'auth_state_change',
-        code: 'auth_state_stream_error',
-      );
-      debugPrint('[supabase-auth] auth-state stream error: ${error.runtimeType}');
-      debugPrintStack(stackTrace: stackTrace);
-      yield AuthState(AuthChangeEvent.initialSession, currentSession);
-    }
+      },
+      onProviderError: (error, stackTrace) {
+        InsightFlowDiagnosticTelemetry.record(
+          category: 'authentication',
+          status: 'failed',
+          stage: 'auth_state_stream_error',
+          component: 'supabase_auth',
+          operation: 'auth_state_change',
+          code: 'auth_state_stream_error',
+        );
+        debugPrint('[supabase-auth] auth-state stream error: ${error.runtimeType}');
+        debugPrintStack(stackTrace: stackTrace);
+      },
+    );
   }
 
   static String? get accessToken => currentSession?.accessToken;
@@ -455,8 +445,19 @@ class InsightFlowSupabaseAuthService {
   /// Ends only this installation's Supabase session.
   static Future<void> signOut() => signOutCurrentDevice();
 
-  static Future<void> signOutCurrentDevice() =>
-      client.auth.signOut(scope: localSignOutScope);
+  static Future<void> signOutCurrentDevice() async {
+    await client.auth.signOut(scope: localSignOutScope);
+    _notifyCompletedSignOut();
+  }
+
+  static void _notifyCompletedSignOut() {
+    // Never report a successful logout while a Supabase session still exists.
+    if (currentSession != null) {
+      throw StateError('Sign out could not be completed. Please try again.');
+    }
+    _sessionOnlyEmail = null;
+    _completedSignOuts.add(AuthState(AuthChangeEvent.signedOut, null));
+  }
 
   /// Ends every other Supabase Auth session while keeping this one active.
   ///
@@ -466,8 +467,10 @@ class InsightFlowSupabaseAuthService {
       client.auth.signOut(scope: otherSessionsSignOutScope);
 
   /// Revokes all Supabase Auth sessions for the current account.
-  static Future<void> signOutEverywhere() =>
-      client.auth.signOut(scope: globalSignOutScope);
+  static Future<void> signOutEverywhere() async {
+    await client.auth.signOut(scope: globalSignOutScope);
+    _notifyCompletedSignOut();
+  }
 
   static Future<Session?>? _ensureSessionFuture;
 
@@ -558,6 +561,42 @@ class InsightFlowSupabaseAuthService {
       '[supabase-auth] configured: ${InsightFlowSupabaseConfig.isConfigured}',
     );
   }
+}
+
+/// Merge provider events with verified local sign-out notifications. Listen
+/// before publishing the initial snapshot so changes during subscription are
+/// not missed. Provider errors are handled without canceling the subscription.
+@visibleForTesting
+Stream<AuthState> watchInsightFlowAuthStates({
+  required Stream<AuthState> provider,
+  required Stream<AuthState> localEvents,
+  required Session? Function() readSession,
+  void Function(AuthState)? onProviderEvent,
+  void Function(Object, StackTrace)? onProviderError,
+}) {
+  return Stream<AuthState>.multi((controller) {
+    final providerSubscription = provider.listen(
+      (state) {
+        onProviderEvent?.call(state);
+        controller.add(state);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        onProviderError?.call(error, stackTrace);
+        final session = readSession();
+        controller.add(AuthState(
+          session == null ? AuthChangeEvent.signedOut : AuthChangeEvent.initialSession,
+          session,
+        ));
+      },
+      cancelOnError: false,
+    );
+    final localSubscription = localEvents.listen(controller.add);
+    controller.onCancel = () async {
+      await providerSubscription.cancel();
+      await localSubscription.cancel();
+    };
+    controller.add(AuthState(AuthChangeEvent.initialSession, readSession()));
+  });
 }
 
 class SupabaseAuthUser {
