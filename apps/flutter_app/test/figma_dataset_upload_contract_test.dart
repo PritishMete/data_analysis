@@ -13,18 +13,18 @@ void main() {
     expect(shell, contains("ManagementSection.dataAccess => 'Datasets / Upload'"));
     expect(shell, contains('figmaWorkspaceUpload: true'));
 
-    expect(access, contains('width: 1160,\n      height: 872'));
+    expect(access, contains('width: width,\n      height: 872'));
     expect(access, contains('left: 0,\n            top: 160'));
-    expect(access, contains('left: 728,\n            top: 160'));
+    expect(access, contains('right: 0,\n            top: 160'));
     expect(access, contains('left: 0,\n            top: 424'));
     expect(access, contains('left: 0,\n            top: 536'));
-    expect(access, contains('left: 952,\n            top: 824'));
+    expect(access, contains('right: 0,\n            top: 824'));
     expect(access, contains('width: 208,\n            height: 48'));
 
-    expect(access, contains('width: 704,\n            height: 240'));
+    expect(access, contains('width: width,\n            height: 240'));
     expect(access, contains('width: 432,\n      height: 352'));
-    expect(access, contains('width: 704,\n      height: 88'));
-    expect(access, contains('width: 1160,\n      height: 256'));
+    expect(access, contains('width: width,\n      height: 88'));
+    expect(access, contains('width: width,\n      height: 256'));
   });
 
   test('dataset upload uses the exact workspace visual tokens and copy', () {
@@ -95,6 +95,9 @@ void main() {
     expect(shell, contains('Widget _buildFigmaTabletRail()'));
     expect(shell, contains('Widget _buildFigmaMobileDrawer()'));
     expect(access, contains('if (constraints.maxWidth >= 1100)'));
+    expect(access, contains('_buildFigmaDatasetUploadDesktop(constraints.maxWidth)'));
+    expect(access, contains('final leftWidth = width - 432 - 24;'));
+    expect(access, contains('_figmaPreviewPanel(dataset, width: width)'));
     expect(access, contains('final tablet = constraints.maxWidth >= 720;'));
   });
 }

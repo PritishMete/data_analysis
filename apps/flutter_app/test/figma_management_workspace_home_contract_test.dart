@@ -13,19 +13,23 @@ void main() {
     expect(source, contains('static const double _figmaTabletBreakpoint = 768;'));
 
     expect(source, contains('width: 216,\n      bottom: 0'));
-    expect(source, contains('left: 216,\n      top: 0,\n      width: 1224,\n      height: 72'));
+    expect(source, contains('left: 216,\n      top: 0,\n      right: 0,\n      height: 72'));
     expect(source, contains("top: 128,\n              label: '⌂ Overview'"));
 
     expect(source, contains('left: 248,\n          top: 112'));
-    expect(source, contains('left: 1224,\n          top: 112'));
-    expect(source, contains('left: 248,\n          top: 216,\n          width: 1160,\n          height: 176'));
-    expect(source, contains('left: 248, top: 504'));
-    expect(source, contains('left: 648, top: 504'));
-    expect(source, contains('left: 1048, top: 504'));
-    expect(source, contains('left: 248, top: 704'));
+    expect(source, contains('right: 40,\n          top: 112'));
+    expect(source, contains('left: 248,\n          top: 216,\n          right: 32,\n          height: 176'));
+    expect(source, contains('final contentWidth = 1160 + viewportWidth - _figmaWorkspaceWidth;'));
+    expect(source, contains('final cardWidth = (contentWidth - 48) / 3;'));
+    expect(source, contains('left: 248 + index * (cardWidth + 24)'));
+    expect(source, contains('top: 504,'));
+    expect(source, contains('width: cardWidth'));
+    expect(source, contains('top: 704,'));
+    expect(source, contains('_figmaRecentAnalyses(width: contentWidth)'));
 
-    expect(source, contains('width: 376,\n      height: 168'));
-    expect(source, contains('width: 1160,\n      height: 296'));
+    expect(source, contains('width: width,\n      height: 168'));
+    expect(source, contains('width: width,\n      height: 296'));
+    expect(source, contains('right: 32,\n      bottom: 0,\n      child: SingleChildScrollView'));
   });
 
   test('Management Cell workspace home uses exact Figma design tokens', () {
@@ -74,7 +78,7 @@ void main() {
     expect(source, contains('left: 24,\n                  top: 24'));
     expect(source, contains('left: 24,\n                  top: 52'));
     expect(source, contains('left: 24,\n                  top: 104'));
-    expect(source, contains('left: 920,\n                  top: 64'));
+    expect(source, contains('right: 64,\n                  top: 64'));
   });
 
   test('Management Cell keeps live authorization and dataset wiring', () {
@@ -102,6 +106,10 @@ void main() {
     expect(activeBuild, contains('viewport.maxWidth >= _figmaDesktopBreakpoint'));
     expect(activeBuild, isNot(contains('SingleChildScrollView(')));
     expect(activeBuild, isNot(contains('FittedBox(')));
+    expect(activeBuild, contains('SizedBox.expand('));
+    expect(activeBuild, contains("ValueKey('management-desktop-viewport')"));
+    expect(activeBuild, isNot(contains('viewport.maxWidth >= _figmaWorkspaceWidth')));
+    expect(activeBuild, isNot(contains('width: _figmaWorkspaceWidth')));
   });
 
   test('Management Cell follows Figma responsive sidebar rules', () {

@@ -338,34 +338,15 @@ class FigmaAuthScaffold extends StatelessWidget {
             );
           }
 
-          // Center the auth form in the actual viewport half, not in a
-          // letterboxed 1440×1040 canvas on a wider or shorter desktop.
-          if (signInLayout || centerContent) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: _buildLeftPanel()),
-                Expanded(child: _buildRightPanel()),
-              ],
-            );
-          }
-
-          return Center(
-            child: FittedBox(
-              fit: BoxFit.contain,
-              alignment: Alignment.topCenter,
-              child: SizedBox(
-                width: referenceWidth,
-                height: referenceHeight,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(width: leftPanelWidth, child: _buildLeftPanel()),
-                    SizedBox(width: rightPanelWidth, child: _buildRightPanel()),
-                  ],
-                ),
-              ),
-            ),
+          // Both centered auth and long onboarding forms occupy the actual
+          // viewport. Only the decorative artwork uses reference dimensions.
+          return Row(
+            key: const ValueKey('auth-desktop-viewport'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _buildLeftPanel()),
+              Expanded(child: _buildRightPanel()),
+            ],
           );
         },
       ),
@@ -507,7 +488,12 @@ class FigmaAuthScaffold extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(
           wideContent ? 80 : 140, 96, wideContent ? 80 : 140, 64,
         ),
-        child: _formContents(),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: wideContent ? 560 : formWidth),
+            child: _formContents(),
+          ),
+        ),
       ),
     );
   }

@@ -567,8 +567,6 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
     this.onAction,
   });
 
-  static const double _referenceWidth = 1440;
-  static const double _referenceHeight = 1040;
   static const double _desktopBreakpoint = 1280;
   static const double _tabletBreakpoint = 768;
   static const double _panelWidth = 568;
@@ -607,17 +605,7 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
         body: LayoutBuilder(
           builder: (context, constraints) {
             if (constraints.maxWidth >= _desktopBreakpoint) {
-              return Center(
-                child: FittedBox(
-                  fit: BoxFit.contain,
-                  alignment: Alignment.center,
-                  child: SizedBox(
-                    width: _referenceWidth,
-                    height: _referenceHeight,
-                    child: _buildReferenceCanvas(),
-                  ),
-                ),
-              );
+              return _buildDesktopViewport();
             }
             return _buildCompact(
               tablet: constraints.maxWidth >= _tabletBreakpoint,
@@ -628,15 +616,26 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
     );
   }
 
-  Widget _buildReferenceCanvas() {
+  Widget _buildDesktopViewport() {
     return ColoredBox(
+      key: const ValueKey('auth-status-desktop-viewport'),
       color: _background,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned(left: 48, top: 48, child: _FigmaAuthStatusBrand()),
-          Center(child: _buildPanel()),
-        ],
+      child: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const Positioned(left: 48, top: 48, child: _FigmaAuthStatusBrand()),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 96, horizontal: 48),
+              child: Center(
+                child: SingleChildScrollView(
+                  key: const ValueKey('auth-status-desktop-scroll'),
+                  child: _buildPanel(),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

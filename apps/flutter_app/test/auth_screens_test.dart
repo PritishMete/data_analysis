@@ -125,6 +125,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final size in const [Size(1280, 720), Size(1649, 798), Size(1920, 1080)]) {
+    testWidgets('registration fills viewport and scrolls independently at $size', (tester) async {
+      await pumpFigmaAuth(
+        tester,
+        FigmaAuthFormScaffold(
+          title: 'Register your company', subtitle: 'Set up your workspace',
+          wideContent: true,
+          children: [
+            const SizedBox(height: 1400),
+            TextButton(onPressed: () {}, child: const Text('Cancel onboarding')),
+          ],
+        ),
+        size,
+      );
+      final viewport = find.byKey(const ValueKey('auth-desktop-viewport'));
+      final scroll = find.byKey(const ValueKey('auth-right-panel-scroll'));
+      expect(tester.getSize(viewport), size);
+      expect(tester.getSize(scroll).width, closeTo(size.width / 2, 0.5));
+      final brand = find.text('Find the signal.\nMove forward.');
+      final before = tester.getTopLeft(brand);
+      await tester.ensureVisible(find.text('Cancel onboarding'));
+      await tester.pump();
+      expect(find.text('Cancel onboarding').hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(brand), before);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('long onboarding form scrolls in its own right panel', (tester) async {
     await pumpFigmaAuth(
       tester,
