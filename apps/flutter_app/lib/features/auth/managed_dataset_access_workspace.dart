@@ -12,6 +12,7 @@ import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/services/diagnostic_telemetry_service.dart';
+import '../../core/navigation/refresh_navigation.dart';
 import 'management_navigation.dart';
 
 String _managedDatasetSha256(Uint8List bytes) => sha256.convert(bytes).toString();
@@ -576,7 +577,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           ? Map<String, dynamic>.from(values[1] as Map)
           : <String, dynamic>{};
       if (!mounted || generation != _loadGeneration) return;
-      final selectedDatasetId = selected?['dataset_id']?.toString();
+      final selectedDatasetId = selected?['dataset_id']?.toString() ??
+          (!hadCoreSnapshot ? RefreshNavigation.read('dataset_selection') : null);
       Map<String, dynamic>? refreshedSelected;
       if (selectedDatasetId != null) {
         for (final item in ds) {
@@ -618,7 +620,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         _hasLoadedCoreSnapshot = true;
       });
 
-      if (widget.figmaWorkspaceUpload &&
+      if (!selectedStillAuthorized) {
+        RefreshNavigation.write('dataset_selection', null);
+      }
+      if (!hadCoreSnapshot && refreshedSelected != null) {
+        // The persisted ID is only a hint. Reopen it only from the freshly
+        // fetched authorized dataset list and load its profile anew.
+        unawaited(_select(refreshedSelected));
+      } else if (widget.figmaWorkspaceUpload &&
           canViewOriginal &&
           selected == null &&
           ds.isNotEmpty) {
@@ -965,6 +974,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     final id = d['dataset_id']?.toString();
     if (id == null || id.isEmpty || !mounted) return;
     final selectionGeneration = ++_selectionGeneration;
+    RefreshNavigation.write('dataset_selection', id);
     setState(() {
       selected = d;
       profile = null;
@@ -1636,6 +1646,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         throw StateError(_httpFailureMessage(response.statusCode, decoded, fallback: 'Dataset deletion was rejected.'));
       }
       if (!mounted) return;
+      RefreshNavigation.write('dataset_selection', null);
       setState(() { selected = null; profile = null; rows = []; offset = 0; });
       await _load();
       _snack('Dataset deleted.');
@@ -2655,11 +2666,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         const SizedBox(height: 12),
       ],
       _surface(Wrap(spacing: 8, runSpacing: 8, children: [
-        _action('BACK TO DATASETS', Icons.arrow_back, () => setState(() {
-          selected = null;
-          profile = null;
-          rows = [];
-        })),
+        _action('BACK TO DATASETS', Icons.arrow_back, () {
+          RefreshNavigation.write('dataset_selection', null);
+          setState(() {
+            selected = null;
+            profile = null;
+            rows = [];
+          });
+        }),
       ])),
     ]);
   }
