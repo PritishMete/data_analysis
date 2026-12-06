@@ -43,7 +43,7 @@ except Exception:  # pragma: no cover - import fallback for local tests
     InMemorySessionService = _UnavailableSessionService
     types = _TypesNamespace()
 from privacy_context import strict_enabled
-MODEL = "gemini-3.5-flash"
+from common.nvidia_nim import agent_model
 
 INSTRUCTION = """You are the Categorization Agent in an Excel data-analysis product.
 Your job is to map EVERY distinct input value shown in the supplied value list to one
@@ -171,7 +171,7 @@ def _extract_json(text: str) -> str:
 
 
 async def _ask_agent(user_request: str, source_column: str, values: list[str], categories: list[str], unmatched: str) -> dict[str, Any]:
-    agent = LlmAgent(name="categorization_agent", model=MODEL, instruction=INSTRUCTION,
+    agent = LlmAgent(name="categorization_agent", model=agent_model(), instruction=INSTRUCTION,
                      description="Maps real spreadsheet values into useful categories.")
     session_service = InMemorySessionService()
     app_name = "categorization_agent_app"

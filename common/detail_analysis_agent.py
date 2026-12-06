@@ -10,7 +10,8 @@ import json
 import os
 from typing import Any
 
-from ai_analyst import MODEL, _json_safe, _run_single_agent, LlmAgent
+from common.nvidia_nim import agent_model
+from ai_analyst import _json_safe, _run_single_agent, LlmAgent
 from privacy_context import strict_enabled
 from common.detail_report import render_detail_report
 
@@ -223,7 +224,7 @@ async def enrich_detail_analysis(result: dict[str, Any]) -> dict[str, Any]:
         return result
     try:
         result["diagnostics"]["gemini_attempted"] = True
-        agent = LlmAgent(name="detail_schema_agent", model=MODEL, instruction="Return strict JSON only.", description="Interprets a metadata-only dataset model.")
+        agent = LlmAgent(name="detail_schema_agent", model=agent_model(), instruction="Return strict JSON only.", description="Interprets a metadata-only dataset model.")
         raw = await _run_single_agent(agent, "detail_analysis_schema_app", prompt)
         analysis = _extract_json(raw)
         if analysis is None:
