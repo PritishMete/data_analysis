@@ -111,6 +111,15 @@ class _ManagementShellState extends State<ManagementShell> {
     _section = value;
     if (!loading && _sectionAllowed(value)) {
       RefreshNavigation.write('management_section', value.name);
+      // A new explicit section selection closes any profile overlay so the
+      // refresh destination cannot unexpectedly reopen an older page.
+      if (_selectedAssignmentProfile != null) {
+        _selectedAssignmentProfile = null;
+        _assignmentProfileFuture = null;
+        _showIdProof = false;
+        _isCurrentUserProfile = false;
+        RefreshNavigation.write('management_profile', null);
+      }
     }
   }
   bool _restoredNavigation = false;
