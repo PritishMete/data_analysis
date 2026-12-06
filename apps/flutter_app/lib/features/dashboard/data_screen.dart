@@ -25,6 +25,7 @@ import '../../core/services/location_detection_service.dart';
 import '../../core/services/local_categorization_service.dart';
 import '../../core/interop/excel_interop.dart';
 import '../../core/interop/office_host.dart';
+import '../../core/navigation/refresh_navigation.dart';
 import '../../core/services/file_upload_handler.dart';
 import '../../core/services/local_pipeline_service.dart';
 import '../../core/services/secure_excel_local_service.dart';
@@ -167,6 +168,7 @@ class DataScreen extends StatefulWidget {
     this.managedWorkingCopyId,
     this.initialView = "ALL_SYSTEMS",
     this.analysisAuthorized = false,
+    this.restoreAccountPage = false,
   });
 
   final String? managedDatasetId;
@@ -174,6 +176,7 @@ class DataScreen extends StatefulWidget {
   final String? managedWorkingCopyId;
   final String initialView;
   final bool analysisAuthorized;
+  final bool restoreAccountPage;
 
   @override
   State<DataScreen> createState() => DataScreenState();
@@ -187,7 +190,30 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // ── Analysis ──────────────────────────────────────────────────────────────
   Map<String, dynamic>? analysisData;
   bool isLoading = false;
-  late String selectedView = widget.initialView;
+  late String _selectedView = _validView(widget.initialView);
+  String get selectedView => _selectedView;
+  set selectedView(String value) {
+    _selectedView = _validView(value);
+    if (widget.analysisAuthorized && !isRunningInsideOffice) {
+      RefreshNavigation.write('analysis_view', _selectedView);
+    }
+  }
+
+  String _validView(String value) =>
+      views.any((view) => view['id'] == value) ? value : 'ALL_SYSTEMS';
+
+  void _openAccountPage() {
+    if (!widget.analysisAuthorized) return;
+    final scope = RefreshNavigation.scope;
+    RefreshNavigation.write('account_page', 'account');
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const AccountManagementScreen()),
+    ).whenComplete(() {
+      if (scope != null && scope == RefreshNavigation.scope) {
+        RefreshNavigation.write('account_page', null);
+      }
+    });
+  }
 
   // ── Chat ──────────────────────────────────────────────────────────────────
   final TextEditingController chatController = TextEditingController();
@@ -528,6 +554,18 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    if (widget.analysisAuthorized && !isRunningInsideOffice) {
+      selectedView = RefreshNavigation.read('analysis_view') ?? widget.initialView;
+      if (widget.restoreAccountPage || RefreshNavigation.read('account_page') == 'account') {
+        final scope = RefreshNavigation.scope;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && scope != null && scope == RefreshNavigation.scope &&
+              ModalRoute.of(context)?.isCurrent == true) {
+            _openAccountPage();
+          }
+        });
+      }
+    }
     pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
@@ -535,7 +573,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     _transformationManager.addListener(_onTransformationManagerChanged);
     _loadDatasetUploadCapability();
     syncOnStartup();
-    if (widget.initialView == 'AI_ANALYTICS' && isManagedDatasetSession) {
+    if (widget.analysisAuthorized && isManagedDatasetSession &&
+        (selectedView == 'AI_ANALYTICS' || !isRunningInsideOffice)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && analysisData == null && !isLoading) {
           analyzeData();
@@ -6586,11 +6625,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             ),
             IconButton(
               tooltip: 'Account',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const AccountManagementScreen(),
-                ),
-              ),
+              onPressed: _openAccountPage,
               icon: const Icon(
                 Icons.account_circle_outlined,
                 size: 18,
