@@ -383,7 +383,7 @@ jobs:
 
       - name: Verify authentication CAPTCHA token and browser bridge contracts
         run: |
-          flutter test test/auth_captcha_test.dart test/auth_regression_contract_test.dart
+          flutter test test/auth_captcha_test.dart test/auth_regression_contract_test.dart test/refresh_navigation_test.dart
           node --test test/auth_captcha_bridge_test.cjs
 
       - name: Run responsive authentication form widget tests
