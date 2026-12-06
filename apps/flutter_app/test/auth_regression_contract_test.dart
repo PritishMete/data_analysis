@@ -78,4 +78,35 @@ void main() {
     expect(access, contains('resolveInsightFlowOnboardingStateFromBackend(session.user.id)'));
     expect(access, contains('Workspace authorization context could not be restored.'));
   });
+
+  test('CAPTCHA uses native recovery and preloads only when enabled', () {
+    final browser = File('web/auth_captcha.js').readAsStringSync();
+    final bridge = File('lib/core/auth/auth_captcha_bridge_web.dart').readAsStringSync();
+    final captcha = File('lib/core/auth/auth_captcha.dart').readAsStringSync();
+    final signIn = File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
+    expect(browser, contains('retry: "auto"'));
+    expect(browser, contains('"refresh-expired": "auto"'));
+    expect(browser, contains('"refresh-timeout": "auto"'));
+    expect(browser, isNot(contains('25000')));
+    expect(bridge, contains('captcha_provider_event'));
+    expect(bridge, contains('captcha_challenge_failed'));
+    expect(bridge, contains('_safeCode(code.toDart)'));
+    expect(captcha, contains('captcha_server_verification'));
+    expect(captcha, contains('if (!enabled || siteKey.trim().isEmpty) return;'));
+    expect(signIn, contains('InsightFlowAuthCaptcha.prewarm();'));
+  });
+
+  test('signed-out diagnostics start a fresh anonymous session without account mixing', () {
+    final telemetry = File('lib/core/services/diagnostic_telemetry_service.dart').readAsStringSync();
+    expect(telemetry, contains('if (_claimedSubject != null && currentSubject != _claimedSubject)'));
+    expect(telemetry, contains("_pending.removeWhere((event) => event['_recordedSubject'] != currentSubject)"));
+    expect(telemetry, contains('_claimedSubject = subject;'));
+    expect(telemetry, contains('if (_claimedSubject != null && _currentSubject() != _claimedSubject) return;'));
+    final bodyStart = telemetry.indexOf('final body = <String, dynamic>{');
+    final bodyEnd = telemetry.indexOf('};', bodyStart);
+    expect(bodyStart, greaterThanOrEqualTo(0));
+    expect(bodyEnd, greaterThan(bodyStart));
+    expect(telemetry.substring(bodyStart, bodyEnd), isNot(contains('_recordedSubject')));
+  });
+
 }
