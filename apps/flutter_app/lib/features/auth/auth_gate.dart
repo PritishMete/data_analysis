@@ -46,6 +46,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   bool _logoutNavigationScheduled = false;
+  bool _redirectErrorDismissed = false;
 
   void _returnToLoginAfterSignOut() {
     if (_logoutNavigationScheduled) return;
@@ -93,9 +94,18 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    final redirectError = _redirectErrorMessage();
+    final redirectError = _redirectErrorDismissed ? null : _redirectErrorMessage();
     if (redirectError != null) {
-      return _SupabaseRedirectErrorScreen(message: redirectError);
+      return _SupabaseRedirectErrorScreen(
+        message: redirectError,
+        onContinue: () {
+          cleanOAuthCallbackUrl();
+          setState(() {
+            _redirectErrorDismissed = true;
+            _authStates = InsightFlowSupabaseAuthService.authStateChanges;
+          });
+        },
+      );
     }
     if (ExcelAuthBridge.isAuthDialog) {
       return const ExcelAuthDialogGate();
@@ -131,9 +141,10 @@ class _AuthGateState extends State<AuthGate> {
 }
 
 class _SupabaseRedirectErrorScreen extends StatelessWidget {
-  const _SupabaseRedirectErrorScreen({required this.message});
+  const _SupabaseRedirectErrorScreen({required this.message, required this.onContinue});
 
   final String message;
+  final VoidCallback onContinue;
 
   @override
   Widget build(BuildContext context) {
@@ -144,9 +155,7 @@ class _SupabaseRedirectErrorScreen extends StatelessWidget {
           '$message\n\nUse Sign in to return to InsightFlow. Email confirmation is checked again before workspace access.',
       error: true,
       actionLabel: 'CONTINUE TO SIGN IN',
-      onAction: () => Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const SignInScreen()),
-      ),
+      onAction: onContinue,
     );
   }
 }
