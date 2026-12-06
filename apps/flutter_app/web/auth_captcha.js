@@ -158,7 +158,10 @@
           removeWidget();
           description.textContent = "The security check was interrupted. Retrying once…";
           host.textContent = "Reconnecting to the security check…";
-          retryTimer = window.setTimeout(() => renderAttempt(turnstile), 1000);
+          retryTimer = window.setTimeout(() => {
+            try { renderAttempt(turnstile); }
+            catch (_) { finish("", "provider_unavailable"); }
+          }, 1000);
         }
 
         function startPassiveTimer() {
