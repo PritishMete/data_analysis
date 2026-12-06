@@ -55,47 +55,7 @@ abstract final class RefreshNavigation {
     'ANALYTICS_REFERENCE', 'OVERVIEW', 'PREVIEW', 'STATS', 'QUALITY',
     'LOGS', 'PIVOT_EDITOR',
   };
-  static final _opaqueId = RegExp(r'^[A-Za-z0-9_-]{1,128}
-    if (raw == null || raw.length > 8192) return {};
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map || decoded['scope'] != scope ||
-          decoded['values'] is! Map) return {};
-      final values = decoded['values'] as Map;
-      return {
-        for (final entry in values.entries)
-          if (entry.key is String && _keys.contains(entry.key) &&
-              isValidValue(entry.key as String, entry.value))
-            entry.key as String: entry.value as String,
-      };
-    } catch (_) {
-      return {};
-    }
-  }
-
-  static String? read(String key) => _scope == null ? null : _values[key];
-
-  static void write(String key, String? value) {
-    if (_scope == null || !_keys.contains(key)) return;
-    if (value == null || !isValidValue(key, value)) {
-      if (!_values.containsKey(key)) return;
-      _values.remove(key);
-    } else {
-      if (_values[key] == value) return;
-      _values[key] = value;
-    }
-    _save();
-  }
-
-  static void _save() {
-    if (_scope == null) return;
-    storage.writeNavigationSnapshot(jsonEncode({
-      'scope': _scope,
-      'values': _values,
-    }));
-  }
-}
-);
+  static final _opaqueId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 
   static bool isValidValue(String key, Object? value) {
     if (value is! String || value.isEmpty || value.length > 128) return false;
@@ -121,7 +81,7 @@ abstract final class RefreshNavigation {
       return {
         for (final entry in values.entries)
           if (entry.key is String && _keys.contains(entry.key) &&
-              entry.value is String && (entry.value as String).length <= 256)
+              isValidValue(entry.key as String, entry.value))
             entry.key as String: entry.value as String,
       };
     } catch (_) {
@@ -133,7 +93,7 @@ abstract final class RefreshNavigation {
 
   static void write(String key, String? value) {
     if (_scope == null || !_keys.contains(key)) return;
-    if (value == null || value.isEmpty || value.length > 256) {
+    if (value == null || !isValidValue(key, value)) {
       if (!_values.containsKey(key)) return;
       _values.remove(key);
     } else {
