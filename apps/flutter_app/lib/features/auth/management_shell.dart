@@ -253,9 +253,7 @@ class _ManagementShellState extends State<ManagementShell> {
 
   Future<void> _loadAll() async {
     final generation = ++_loadGeneration;
-    final requestedSection = _restoredNavigation
-        ? section.name
-        : RefreshNavigation.read('management_section');
+    final requestedSection = RefreshNavigation.read('management_section') ?? section.name;
     final navigationScope = RefreshNavigation.scope;
     if (mounted) {
       final previousPolicy = _uiPolicy();
@@ -370,7 +368,8 @@ class _ManagementShellState extends State<ManagementShell> {
       }
       if (profile == 'self') {
         _showCurrentUserProfile();
-      } else if (profile != null && section == ManagementSection.people) {
+      } else if (profile != null &&
+          (section == ManagementSection.people || section == ManagementSection.organization)) {
         // Restore only a target present in the freshly authorized assignment list.
         for (final assignment in assignments) {
           if (assignment['assignment_id']?.toString() == profile) {
