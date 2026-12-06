@@ -54,6 +54,7 @@ function setup({width = 1440, preload = true, renderThrows = false, synchronousT
   vm.runInNewContext(source, { window, document, Promise, Error, Object });
   return {
     request: window.InsightFlowAuthCaptcha.request,
+    requestOutcome: window.InsightFlowAuthCaptcha.requestOutcome,
     options: () => callbacks,
     dialog: () => currentDialog,
     removed: () => removed,
@@ -110,22 +111,75 @@ test("cancel, close and provider failure never return a usable token", async () 
   assert.equal(env.timers(), 0);
 });
 
-test("expiry, timeout and unsupported-provider callbacks fail closed and allow retry", async () => {
+test("expiry and timeout retry once, then fail closed", async () => {
   const env = setup({width: 375});
-  for (const event of ["expired-callback", "timeout-callback", "unsupported-callback"]) {
+  for (const event of ["expired-callback", "timeout-callback"]) {
     const request = env.request("configured-site-key", "google_sign_in");
     const rejection = assert.rejects(request, /CAPTCHA verification unavailable/);
     await flush();
-    assert.equal(env.options().size, "compact");
+    const old = env.options();
+    assert.equal(old.size, "compact");
+    old[event]();
+    assert.equal(env.dialog().open, true);
+    env.expire(1000);
+    old.callback("stale-token");
+    assert.equal(env.dialog().open, true);
     env.options()[event]();
     await rejection;
     assert.equal(env.dialog().open, false);
     assert.equal(env.timers(), 0);
   }
+  const unsupported = env.request("configured-site-key", "google_sign_in");
+  const rejection = assert.rejects(unsupported, /CAPTCHA verification unavailable/);
+  await flush();
+  env.options()["unsupported-callback"]();
+  await rejection;
   const retry = env.request("configured-site-key", "google_sign_in");
   await flush();
   env.options().callback("new-token");
   assert.equal(await retry, "new-token");
+});
+
+test("transient provider errors keep the modal open and retry with a new challenge", async () => {
+  const env = setup();
+  const request = env.request("configured-site-key", "google_sign_in");
+  await flush();
+  const old = env.options();
+  old["error-callback"](200500);
+  assert.equal(env.dialog().open, true);
+  env.expire(1000);
+  old.callback("stale-token");
+  assert.equal(env.dialog().open, true);
+  env.options().callback("fresh-token");
+  assert.equal(await request, "fresh-token");
+  assert.equal(env.removed(), 2);
+  assert.equal(env.timers(), 0);
+});
+
+test("configuration errors fail immediately with a safe structured reason", async () => {
+  const env = setup();
+  const request = env.requestOutcome("configured-site-key", "google_sign_in");
+  await flush();
+  env.options()["error-callback"]("110200");
+  assert.deepEqual(JSON.parse(await request), {error: "110200"});
+  assert.equal(env.dialog().open, false);
+  assert.equal(env.timers(), 0);
+});
+
+test("stalled passive verification retries once but interactive checks retain the overall bound", async () => {
+  const env = setup();
+  const request = env.requestOutcome("configured-site-key", "google_sign_in");
+  await flush();
+  env.expire(25000);
+  assert.equal(env.dialog().open, true);
+  env.expire(1000);
+  env.options()["before-interactive-callback"]();
+  env.expire(25000);
+  assert.equal(env.dialog().open, true);
+  env.expire(90000);
+  assert.deepEqual(JSON.parse(await request), {error: "challenge_timeout"});
+  assert.equal(env.dialog().open, false);
+  assert.equal(env.timers(), 0);
 });
 
 test("watchdog timeout and duplicate requests cannot continue authentication", async () => {
@@ -134,7 +188,7 @@ test("watchdog timeout and duplicate requests cannot continue authentication", a
   const rejection = assert.rejects(first, /CAPTCHA verification unavailable/);
   await flush();
   await assert.rejects(env.request("configured-site-key", "google_sign_in"), /CAPTCHA request unavailable/);
-  env.expire(180000);
+  env.expire(90000);
   await rejection;
   assert.equal(env.timers(), 0);
   const retry = env.request("configured-site-key", "sign_up");
