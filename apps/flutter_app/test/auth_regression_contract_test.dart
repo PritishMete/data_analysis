@@ -54,7 +54,13 @@ void main() {
     expect(excel, contains('hadPersistedSession'));
     expect(excel, contains('shouldClearPersistedSession = hadPersistedSession'));
     expect(excel, contains('if (shouldClearPersistedSession)'));
-    expect(excel, contains('await InsightFlowSupabaseAuthService.signOut();'));
+    // Stale-session cleanup is awaited with a bounded timeout before opening
+    // the Office dialog; do not require the obsolete unbounded call spelling.
+    final cleanup = excel.indexOf('if (shouldClearPersistedSession)');
+    final signOut = excel.indexOf('await InsightFlowSupabaseAuthService.signOut().timeout(', cleanup);
+    expect(cleanup, greaterThanOrEqualTo(0));
+    expect(signOut, greaterThan(cleanup));
+    expect(excel.substring(signOut, signOut + 120), contains('Duration(seconds: 5)'));
   });
 
   test('authoritative auth checks use the coordinated session path', () {
