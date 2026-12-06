@@ -3,6 +3,8 @@
   "use strict";
   let scriptPromise;
   let pending = false;
+  const retryable = code => /^(110600|110620|200500|300\d{3}|600\d{3})$/.test(code);
+  const safeCode = code => /^\d{6}$/.test(String(code)) ? String(code) : "provider_unavailable";
 
   function loadTurnstile() {
     if (window.turnstile && typeof window.turnstile.render === "function") {
@@ -64,6 +66,10 @@
       let provider;
       let widgetId;
       let timer;
+      let attemptTimer;
+      let retryTimer;
+      let generation = 0;
+      let retries = 0;
       let settled = false;
 
       dialog.setAttribute("aria-labelledby", "insightflow-captcha-title");
@@ -92,19 +98,34 @@
         background: "#1C2230", color: "#F3F5FA", fontSize: "14px"
       });
 
+      function removeWidget() {
+        const id = widgetId;
+        widgetId = undefined;
+        if (provider && id !== undefined) {
+          try { provider.remove(id); } catch (_) { /* already removed */ }
+        }
+      }
+
       function finish(token, failure) {
         if (settled) return;
         settled = true;
+        generation++;
         pending = false;
         window.clearTimeout(timer);
-        if (provider && widgetId !== undefined) {
-          try { provider.remove(widgetId); } catch (_) { /* already removed */ }
-        }
+        window.clearTimeout(attemptTimer);
+        window.clearTimeout(retryTimer);
+        removeWidget();
         if (dialog.open) dialog.close();
         dialog.remove();
         try { if (previousFocus && previousFocus.focus) previousFocus.focus(); } catch (_) {}
-        if (failure) reject(new Error("CAPTCHA verification unavailable"));
-        else resolve(token);
+        if (failure) {
+          const code = typeof failure === "string" ? failure : "provider_unavailable";
+          // Only an allowlisted diagnostic code, never tokens or provider payloads.
+          window.console?.warn("[InsightFlow CAPTCHA]", code);
+          const error = new Error("CAPTCHA verification unavailable");
+          error.captchaCode = code;
+          reject(error);
+        } else resolve(token);
       }
       cancel.addEventListener("click", () => finish("", false));
       dialog.addEventListener("cancel", event => {
@@ -115,38 +136,99 @@
       dialog.append(heading, description, host, cancel);
       document.body.appendChild(dialog);
       try { dialog.showModal(); } catch (_) { finish("", true); return; }
-      timer = window.setTimeout(() => finish("", true), 180000);
+      // Bound the whole request, including script loading and interactive time.
+      timer = window.setTimeout(() => finish("", "challenge_timeout"), 90000);
 
-      loadTurnstile().then(turnstile => {
+      function renderAttempt(turnstile) {
         if (settled) return;
+        const attempt = ++generation;
+        const active = () => !settled && generation === attempt;
         provider = turnstile;
         host.textContent = "";
-        widgetId = turnstile.render(host, {
+
+        function retryOrFinish(code, allowRetry) {
+          if (!active()) return;
+          window.clearTimeout(attemptTimer);
+          if (!allowRetry || retries >= 1) {
+            finish("", code);
+            return;
+          }
+          retries++;
+          generation++; // Ignore every callback from the removed challenge.
+          removeWidget();
+          description.textContent = "The security check was interrupted. Retrying once…";
+          host.textContent = "Reconnecting to the security check…";
+          retryTimer = window.setTimeout(() => {
+            try { renderAttempt(turnstile); }
+            catch (_) { finish("", "provider_unavailable"); }
+          }, 1000);
+        }
+
+        function startPassiveTimer() {
+          window.clearTimeout(attemptTimer);
+          attemptTimer = window.setTimeout(
+            () => retryOrFinish("challenge_timeout", true), 25000
+          );
+        }
+        startPassiveTimer();
+        const id = turnstile.render(host, {
           sitekey: siteKey,
           action,
           theme: "dark",
           size: window.innerWidth < 390 ? "compact" : "normal",
           appearance: "always",
+          retry: "never", // This bridge owns the single bounded retry.
+          "refresh-expired": "never",
+          "refresh-timeout": "never",
+          "response-field": false,
+          "before-interactive-callback": () => {
+            if (!active()) return;
+            window.clearTimeout(attemptTimer);
+            description.textContent = "Complete the security check to continue.";
+          },
+          "after-interactive-callback": () => {
+            if (active()) startPassiveTimer();
+          },
           callback: token => {
+            if (!active()) return;
             if (typeof token !== "string" || !token.trim() || token.length > 2048) {
-              finish("", true);
+              finish("", "invalid_token");
             } else {
               finish(token, false);
             }
           },
-          "error-callback": () => { finish("", true); },
-          "expired-callback": () => finish("", true),
-          "timeout-callback": () => finish("", true),
-          "unsupported-callback": () => finish("", true),
+          "error-callback": errorCode => {
+            const code = safeCode(errorCode);
+            retryOrFinish(code, retryable(code));
+          },
+          "expired-callback": () => retryOrFinish("challenge_expired", true),
+          "timeout-callback": () => retryOrFinish("challenge_timeout", true),
+          "unsupported-callback": () => { if (active()) finish("", "unsupported_browser"); },
         });
-        // A provider callback may finish synchronously in tests or an
-        // already-solved challenge. Remove the returned widget in that case.
-        if (settled && widgetId !== undefined) {
-          try { turnstile.remove(widgetId); } catch (_) {}
+        // The provider may call back synchronously. Do not keep an obsolete
+        // widget or let a stale callback complete a newer challenge.
+        if (active()) widgetId = id;
+        else if (id !== undefined) {
+          try { turnstile.remove(id); } catch (_) {}
         }
-      }).catch(() => finish("", true));
+      }
+
+      loadTurnstile().then(turnstile => {
+        if (settled) return;
+        description.textContent = "Complete the security check to continue.";
+        renderAttempt(turnstile);
+      }).catch(() => finish("", "provider_unavailable"));
     });
   }
 
-  window.InsightFlowAuthCaptcha = Object.freeze({request});
+  // A structured boundary gives Flutter a safe reason for a failed attempt.
+  // Keep the existing request API for other callers and regression tests.
+  function requestOutcome(siteKey, action) {
+    return request(siteKey, action).then(
+      token => JSON.stringify({token}),
+      error => JSON.stringify({error: error.captchaCode || "provider_unavailable"})
+    );
+  }
+
+  window.InsightFlowAuthCaptcha = Object.freeze({request, requestOutcome});
 })();
