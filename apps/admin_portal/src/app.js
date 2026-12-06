@@ -12,7 +12,13 @@ function resetNavigation() {
   Object.assign(state, { q: '', page: 1, principal: '', companyPrincipal: '', view: 'company-overview', failedOnly: false });
 }
 function rememberNavigation() {
-  writeAdminNavigation(navigationStorage(), adminNavigationSubject(state.token), { ...state, page: state.q ? 1 : state.page });
+  writeAdminNavigation(navigationStorage(), adminNavigationSubject(state.token), {
+    view: state.view,
+    page: state.q ? 1 : state.page,
+    principal: state.principal,
+    companyPrincipal: state.companyPrincipal,
+    failedOnly: state.failedOnly,
+  });
 }
 function readSession() { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; } }
 function clearSession() { state.token = ''; resetNavigation(); localStorage.removeItem(SESSION_KEY); }
