@@ -1791,7 +1791,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     return raw.toString();
   }
 
-  Widget _figmaUploadDropZone({required bool enabled}) {
+  Widget _figmaUploadDropZone({required bool enabled, double width = 704}) {
     return CustomPaint(
       painter: const _FigmaDatasetDashedBorderPainter(),
       child: Material(
@@ -1800,7 +1800,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           onTap: enabled && !_uploading ? () => _upload() : null,
           borderRadius: BorderRadius.circular(16),
           child: Ink(
-            width: 704,
+            width: width,
             height: 240,
             decoration: BoxDecoration(
               color: _figmaPanel,
@@ -1808,11 +1808,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             ),
             child: Stack(
               children: [
-                const Positioned(
-                  left: 281,
+                Positioned(
+                  left: (width - 142) / 2,
                   top: 31,
                   width: 142,
-                  child: Text(
+                  child: const Text(
                     '↑',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -1823,11 +1823,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     ),
                   ),
                 ),
-                const Positioned(
-                  left: 172,
+                Positioned(
+                  left: (width - 360) / 2,
                   top: 92,
                   width: 360,
-                  child: Text(
+                  child: const Text(
                     'Drop your dataset here',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -1838,11 +1838,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     ),
                   ),
                 ),
-                const Positioned(
-                  left: 172,
+                Positioned(
+                  left: (width - 360) / 2,
                   top: 132,
                   width: 360,
-                  child: Text(
+                  child: const Text(
                     'CSV, XLSX or JSON · Up to 100 MB',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -1853,7 +1853,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                   ),
                 ),
                 Positioned(
-                  left: 247,
+                  left: (width - 210) / 2,
                   top: 182,
                   width: 210,
                   child: Text(
@@ -1983,9 +1983,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     );
   }
 
-  Widget _figmaUploadedRow(Map<String, dynamic>? dataset) {
+  Widget _figmaUploadedRow(Map<String, dynamic>? dataset, {double width = 704}) {
     return Container(
-      width: 704,
+      width: width,
       height: 88,
       decoration: BoxDecoration(
         color: _figmaPanel,
@@ -2009,7 +2009,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           Positioned(
             left: 72,
             top: 15,
-            width: 520,
+            right: 112,
             child: Text(
               _figmaFileName(dataset),
               maxLines: 1,
@@ -2025,7 +2025,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           Positioned(
             left: 72,
             top: 51,
-            width: 560,
+            right: 72,
             child: Text(
               _figmaUploadMeta(dataset),
               maxLines: 1,
@@ -2064,7 +2064,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     );
   }
 
-  Widget _figmaPreviewPanel(Map<String, dynamic>? dataset) {
+  Widget _figmaPreviewPanel(Map<String, dynamic>? dataset, {double width = 1160}) {
+    final columnStride = (width - 40) / 5;
     final columns = _figmaPreviewColumns();
     final previewRows = rows.take(3).toList();
     final detectedColumns = profile?['column_names'] is List
@@ -2073,7 +2074,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             columns.length;
 
     return Container(
-      width: 1160,
+      width: width,
       height: 256,
       decoration: BoxDecoration(
         color: _figmaPanel,
@@ -2113,9 +2114,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               columnIndex < columns.length && columnIndex < 5;
               columnIndex++)
             Positioned(
-              left: 24 + 224.0 * columnIndex,
+              left: 24 + columnStride * columnIndex,
               top: 96,
-              width: 190,
+              width: columnStride - 34,
               child: Text(
                 columns[columnIndex],
                 maxLines: 1,
@@ -2132,9 +2133,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                 columnIndex < columns.length && columnIndex < 5;
                 columnIndex++)
               Positioned(
-                left: 24 + 224.0 * columnIndex,
+                left: 24 + columnStride * columnIndex,
                 top: 132 + 36.0 * rowIndex,
-                width: 190,
+                width: columnStride - 34,
                 child: Text(
                   rowIndex < previewRows.length
                       ? _figmaPreviewValue(
@@ -2156,10 +2157,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     );
   }
 
-  Widget _buildFigmaDatasetUploadDesktop() {
+  Widget _buildFigmaDatasetUploadDesktop(double width) {
+    final leftWidth = width - 432 - 24;
     final dataset = _figmaDataset();
     return SizedBox(
-      width: 1160,
+      width: width,
       height: 872,
       child: Stack(
         clipBehavior: Clip.none,
@@ -2205,22 +2207,22 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           Positioned(
             left: 0,
             top: 160,
-            child: _figmaUploadDropZone(enabled: canUpload),
+            child: _figmaUploadDropZone(enabled: canUpload, width: leftWidth),
           ),
           Positioned(
-            left: 728,
+            right: 0,
             top: 160,
             child: _figmaSmoothStart(),
           ),
           Positioned(
             left: 0,
             top: 424,
-            child: _figmaUploadedRow(dataset),
+            child: _figmaUploadedRow(dataset, width: leftWidth),
           ),
           Positioned(
             left: 0,
             top: 536,
-            child: _figmaPreviewPanel(dataset),
+            child: _figmaPreviewPanel(dataset, width: width),
           ),
           const Positioned(
             left: 0,
@@ -2236,7 +2238,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             ),
           ),
           Positioned(
-            left: 952,
+            right: 0,
             top: 824,
             width: 208,
             height: 48,
@@ -2398,7 +2400,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= 1100) {
-          return _buildFigmaDatasetUploadDesktop();
+          return _buildFigmaDatasetUploadDesktop(constraints.maxWidth);
         }
         return _buildFigmaDatasetUploadResponsive(constraints);
       },
