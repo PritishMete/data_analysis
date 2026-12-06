@@ -31,12 +31,16 @@ void main() {
     final source =
         File('lib/features/auth/auth_gate.dart').readAsStringSync();
 
-    expect(source, contains('static const double _referenceWidth = 1440;'));
-    expect(source, contains('static const double _referenceHeight = 1040;'));
     expect(source, contains('static const double _desktopBreakpoint = 1280;'));
     expect(source, contains('static const double _tabletBreakpoint = 768;'));
     expect(source, contains('static const double _panelWidth = 568;'));
-    expect(source, contains('fit: BoxFit.contain'));
+    expect(source, contains("ValueKey('auth-status-desktop-viewport')"));
+    expect(source, contains("ValueKey('auth-status-desktop-scroll')"));
+    expect(source, contains('fit: StackFit.expand'));
+    expect(source, contains('return _buildDesktopViewport();'));
+    expect(source, isNot(contains('width: _referenceWidth')));
+    expect(source, isNot(contains('height: _referenceHeight')));
+    expect(source, contains('left: 48, top: 48'));
     expect(source, contains('constraints.maxWidth >= _desktopBreakpoint'));
     expect(source, contains('constraints.maxWidth >= _tabletBreakpoint'));
   });
