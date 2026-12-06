@@ -470,14 +470,12 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      RefreshNavigation.unbind();
-      return const _AuthLoading();
-    }
-    if (_onboardingState != InsightFlowOnboardingState.activeMember ||
+    if (_loading ||
+        _onboardingState != InsightFlowOnboardingState.activeMember ||
         _workspaceLookupFailed || _verificationRequired) {
       RefreshNavigation.unbind();
     }
+    if (_loading) return const _AuthLoading();
     if (_verificationRequired) {
       return const _SupabaseEmailVerificationScreen();
     }
