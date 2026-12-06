@@ -526,8 +526,10 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
             onAction: _refresh,
           );
         } else {
-          if (!isRunningInsideOffice) {
+          if (kIsWeb && !isRunningInsideOffice) {
             RefreshNavigation.bind(widget.user.uid, _authoritativeWorkspaceId ?? '', landingRole);
+          } else {
+            RefreshNavigation.unbind();
           }
           switch (landingRole) {
             case 'organization_owner':
