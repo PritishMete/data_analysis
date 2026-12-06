@@ -71,4 +71,56 @@ void main() {
       );
     }
   });
+
+  test('server verification diagnostics distinguish success, rejection and connection failure', () async {
+    final endpoint = Uri.parse('https://backend.example/v1/authz/captcha/google');
+    final events = <(String, String?, int?)>[];
+    void collect(String status, String? code, int? httpStatus) {
+      events.add((status, code, httpStatus));
+    }
+    final accepted = MockClient((_) async => http.Response('', 204));
+    await verifyGoogleCaptchaToken(
+      client: accepted, endpoint: endpoint, token: 'fresh-token',
+      onDiagnostic: collect,
+    );
+    expect(events, [('started', null, null), ('success', null, 204)]);
+    events.clear();
+    final rejected = MockClient((_) async => http.Response('private provider response', 403));
+    await expectLater(
+      verifyGoogleCaptchaToken(
+        client: rejected, endpoint: endpoint, token: 'fresh-token',
+        onDiagnostic: collect,
+      ),
+      throwsStateError,
+    );
+    expect(events, [('started', null, null), ('failed', 'siteverify_rejected', 403)]);
+    events.clear();
+    final unavailable = MockClient((_) async => throw http.ClientException('private network details'));
+    await expectLater(
+      verifyGoogleCaptchaToken(
+        client: unavailable, endpoint: endpoint, token: 'fresh-token',
+        onDiagnostic: collect,
+      ),
+      throwsStateError,
+    );
+    expect(events, [('started', null, null), ('failed', 'siteverify_network_failure', null)]);
+  });
+
+  test('diagnostic errors cannot bypass or interrupt backend verification', () async {
+    final endpoint = Uri.parse('https://backend.example/v1/authz/captcha/google');
+    final accepted = MockClient((_) async => http.Response('', 204));
+    await verifyGoogleCaptchaToken(
+      client: accepted, endpoint: endpoint, token: 'fresh-token',
+      onDiagnostic: (_, _, _) => throw StateError('diagnostics unavailable'),
+    );
+    final rejected = MockClient((_) async => http.Response('', 403));
+    await expectLater(
+      verifyGoogleCaptchaToken(
+        client: rejected, endpoint: endpoint, token: 'fresh-token',
+        onDiagnostic: (_, _, _) => throw StateError('diagnostics unavailable'),
+      ),
+      throwsStateError,
+    );
+  });
+
 }
