@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../lib/core/auth/supabase_auth_service.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'package:liquid_glass_widgets/features/auth/sign_in_screen.dart';
@@ -12,6 +16,41 @@ import 'package:liquid_glass_widgets/features/auth/figma_auth_widgets.dart';
 void main() {
   setUp(() { GoogleFonts.config.allowRuntimeFetching = false; });
   tearDown(() { GoogleFonts.config.allowRuntimeFetching = true; });
+
+  test('auth stream stays subscribed after a provider error and delivers logout', () async {
+    final provider = StreamController<AuthState>();
+    final local = StreamController<AuthState>.broadcast();
+    var errors = 0;
+    final iterator = StreamIterator(watchInsightFlowAuthStates(
+      provider: provider.stream,
+      localEvents: local.stream,
+      readSession: () => null,
+      onProviderError: (_, _) => errors++,
+    ));
+    try {
+      expect(await iterator.moveNext(), isTrue);
+      expect(iterator.current.event, AuthChangeEvent.initialSession);
+      provider.addError(StateError('temporary provider error'));
+      expect(await iterator.moveNext(), isTrue);
+      expect(iterator.current.event, AuthChangeEvent.signedOut);
+      expect(errors, 1);
+
+      // The provider subscription must still deliver later events.
+      provider.add(AuthState(AuthChangeEvent.tokenRefreshed, null));
+      expect(await iterator.moveNext(), isTrue);
+      expect(iterator.current.event, AuthChangeEvent.tokenRefreshed);
+
+      // A completed local logout is observed even without a provider event.
+      local.add(AuthState(AuthChangeEvent.signedOut, null));
+      expect(await iterator.moveNext(), isTrue);
+      expect(iterator.current.event, AuthChangeEvent.signedOut);
+      expect(iterator.current.session, isNull);
+    } finally {
+      await iterator.cancel();
+      await provider.close();
+      await local.close();
+    }
+  });
 
   Future<void> pumpAuthApp(
     WidgetTester tester,

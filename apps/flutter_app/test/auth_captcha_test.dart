@@ -42,6 +42,19 @@ void main() {
     }
   });
 
+  test('safe challenge failures remain actionable without exposing raw errors', () async {
+    const safe = 'CAPTCHA timed out. Please try again.';
+    for (final message in [safe, 'arbitrary provider payload']) {
+      await expectLater(resolveAuthCaptchaToken(
+        enabled: true, siteKey: 'configured-site-key', action: 'google_sign_in',
+        challenge: (_, _) async => throw StateError(message),
+      ), throwsA(isA<StateError>().having(
+        (error) => error.message, 'message',
+        message == safe ? safe : 'CAPTCHA could not be completed. Please try again.',
+      )));
+    }
+  });
+
   test('Google requires the backend verification response before continuing', () async {
     final endpoint = Uri.parse('https://backend.example/v1/authz/captcha/google');
     final accepted = MockClient((request) async {

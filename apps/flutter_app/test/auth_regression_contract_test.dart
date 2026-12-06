@@ -33,6 +33,20 @@ void main() {
     );
   });
 
+  test('root AuthGate closes protected routes after verified logout', () {
+    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+    final auth = File('lib/core/auth/supabase_auth_service.dart').readAsStringSync();
+    expect(gate, contains('snapshot.data?.event == AuthChangeEvent.signedOut'));
+    expect(gate, contains('_returnToLoginAfterSignOut();'));
+    expect(gate, contains('WidgetsBinding.instance.addPostFrameCallback'));
+    expect(gate, contains('Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst)'));
+    expect(auth, contains('cancelOnError: false'));
+    expect(auth, contains('_completedSignOuts.add(AuthState(AuthChangeEvent.signedOut, null))'));
+    expect(auth, contains('await client.auth.signOut(scope: localSignOutScope);'));
+    expect(auth, contains('await client.auth.signOut(scope: globalSignOutScope);'));
+    expect(auth, contains('_notifyCompletedSignOut();'));
+  });
+
   test('Excel clears stale task-pane sessions before opening a new dialog', () {
     final excel = File(
       'lib/features/auth/excel_auth_gate.dart',
@@ -40,7 +54,13 @@ void main() {
     expect(excel, contains('hadPersistedSession'));
     expect(excel, contains('shouldClearPersistedSession = hadPersistedSession'));
     expect(excel, contains('if (shouldClearPersistedSession)'));
-    expect(excel, contains('await InsightFlowSupabaseAuthService.signOut();'));
+    // Stale-session cleanup is awaited with a bounded timeout before opening
+    // the Office dialog; do not require the obsolete unbounded call spelling.
+    final cleanup = excel.indexOf('if (shouldClearPersistedSession)');
+    final signOut = excel.indexOf('await InsightFlowSupabaseAuthService.signOut().timeout(', cleanup);
+    expect(cleanup, greaterThanOrEqualTo(0));
+    expect(signOut, greaterThan(cleanup));
+    expect(excel.substring(signOut, signOut + 120), contains('Duration(seconds: 5)'));
   });
 
   test('authoritative auth checks use the coordinated session path', () {

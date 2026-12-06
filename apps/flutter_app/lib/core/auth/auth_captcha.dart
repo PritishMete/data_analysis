@@ -21,6 +21,16 @@ Future<String?> resolveAuthCaptchaToken({
   String token;
   try {
     token = (await challenge(siteKey, action)).trim();
+  } on StateError catch (error) {
+    const safeMessages = {
+      'CAPTCHA configuration is unavailable for this website. Please contact support.',
+      'CAPTCHA could not verify your device clock. Check the date and time, then retry.',
+      'CAPTCHA could not connect. Check your internet connection and try again.',
+      'CAPTCHA timed out. Please try again.',
+      'CAPTCHA is not supported in this browser. Try an updated browser.',
+    };
+    if (safeMessages.contains(error.message)) rethrow;
+    throw StateError('CAPTCHA could not be completed. Please try again.');
   } catch (_) {
     throw StateError('CAPTCHA could not be completed. Please try again.');
   }

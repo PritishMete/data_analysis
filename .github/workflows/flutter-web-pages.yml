@@ -54,9 +54,17 @@ jobs:
         with:
           node-version: 20
 
-      - name: Test Excel authentication bridge
+      - name: Test Excel and CAPTCHA authentication bridges
         working-directory: apps/flutter_app
-        run: node test/excel_auth_bridge_test.js
+        run: |
+          node test/excel_auth_bridge_test.js
+          node --test test/auth_captcha_bridge_test.cjs
+
+      - name: Test authentication state recovery and logout
+        working-directory: apps/flutter_app
+        run: |
+          flutter test test/auth_regression_contract_test.dart
+          flutter test test/auth_screens_test.dart --name 'auth stream stays subscribed'
 
       - name: Run auth and onboarding regression tests
         working-directory: apps/flutter_app
