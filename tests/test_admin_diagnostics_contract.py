@@ -173,7 +173,14 @@ def test_global_flutter_error_hooks_report_only_safe_runtime_types():
 
 def test_client_telemetry_isolated_when_account_changes_on_shared_device():
     source = (ROOT / "apps" / "flutter_app" / "lib" / "core" / "services" / "diagnostic_telemetry_service.dart").read_text(encoding="utf-8")
-    assert "_claimedSubject" in source
-    assert "currentSubject != _claimedSubject" in source
-    assert "_pending.clear()" in source
-    assert "Never attach one customer's queued events to another account" in source
+    assert "if (_claimedSubject != null && currentSubject != _claimedSubject)" in source
+    assert "'_recordedSubject': _currentSubject()" in source
+    assert "_pending.removeWhere((event) => event['_recordedSubject'] != currentSubject)" in source
+    assert "_claimedSubject = subject;" in source
+    assert "_currentSubject() != _claimedSubject" in source
+    reset = source.split("if (_claimedSubject != null && currentSubject != _claimedSubject)", 1)[1].split("await _ensureSession();", 1)[0]
+    for field in ("_sessionId", "_claimSecret", "_claimedSubject", "_expiresAt"):
+        assert f"{field} = null;" in reset
+    assert "_claimed = false;" in reset
+    event_body = source.split("final body = <String, dynamic>{", 1)[1].split("};", 1)[0]
+    assert "_recordedSubject" not in event_body
