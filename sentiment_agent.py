@@ -11,27 +11,9 @@ import re
 from typing import Any
 
 import pandas as pd
-try:
-    from google import genai
-    from google.genai import types
-except Exception:  # pragma: no cover - import fallback for local tests
-    class _UnavailableClient:
-        def __init__(self, *args, **kwargs):
-            raise RuntimeError("google.genai is unavailable in this environment.")
-
-    class _TypesNamespace:
-        class GenerateContentConfig:
-            def __init__(self, *args, **kwargs):
-                pass
-
-    class _GenAI:
-        Client = _UnavailableClient
-
-    genai = _GenAI()
-    types = _TypesNamespace()
+from common.nvidia_nim import complete
 from privacy_context import strict_enabled
 
-MODEL = os.getenv("SENTIMENT_AGENT_MODEL", "gemini-2.5-flash")
 DEFAULT_BATCH_SIZE = int(os.getenv("SENTIMENT_BATCH_SIZE", "150"))
 MAX_CONCURRENT_BATCHES = int(os.getenv("SENTIMENT_MAX_CONCURRENT_BATCHES", "2"))
 
@@ -71,31 +53,9 @@ def _fallback_label(text: str) -> tuple[str, float]:
     return "Neutral", 0.0
 
 
-_client = None
-
-
-def _get_client():
-    global _client
-    if _client is None:
-        api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-        if not api_key:
-            raise RuntimeError("GEMINI_API_KEY/GOOGLE_API_KEY is not configured")
-        _client = genai.Client(api_key=api_key)
-    return _client
-
-
 async def _run_batch(items: list[dict]) -> list[dict]:
     prompt = INSTRUCTION + "\n\nClassify these reviews. Preserve every index exactly once:\n" + json.dumps(items, ensure_ascii=False)
-    client = _get_client()
-    response = await client.aio.models.generate_content(
-        model=MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=0,
-            response_mime_type="application/json",
-        ),
-    )
-    return _extract_json(response.text or "")
+    return _extract_json(await complete(prompt))
 
 
 async def analyze_sentiment(

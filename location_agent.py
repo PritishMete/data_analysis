@@ -19,7 +19,7 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 from security_controls import validate_outbound_url
 
-MODEL = os.getenv("LOCATION_AGENT_MODEL", "gemini-3.5-flash")
+from common.nvidia_nim import agent_model
 GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
 NOMINATIM_URL = os.getenv("NOMINATIM_URL", "https://nominatim.openstreetmap.org").rstrip("/")
 USER_AGENT = os.getenv("GEOCODING_USER_AGENT", "EnterpriseDataAnalytics/1.0 location-enrichment")
@@ -189,7 +189,7 @@ async def agent_map_columns(columns: list[str]) -> dict[str, Any]:
         from google.adk.sessions import InMemorySessionService
         from google.genai import types
 
-        agent = LlmAgent(name="location_agent", model=MODEL, instruction=instruction)
+        agent = LlmAgent(name="location_agent", model=agent_model(), instruction=instruction)
         session_service = InMemorySessionService()
         sid = str(time.time_ns())
         await session_service.create_session(app_name="location_agent_app", user_id="api_user", session_id=sid)

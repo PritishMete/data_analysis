@@ -2284,9 +2284,9 @@ async def chat_plan(payload: dict):
         # validated before it can influence execution.
         planner = "deterministic_fallback"
         plan = fallback
-        gemini_enabled = os.getenv("DETAIL_ANALYSIS_CHAT_GEMINI_ENABLED", "false").casefold() == "true"
+        nim_enabled = os.getenv("DETAIL_ANALYSIS_CHAT_NIM_ENABLED", "false").casefold() == "true"
         metadata_ai_allowed = os.getenv("DETAIL_ANALYSIS_ALLOW_METADATA_AI", "false").casefold() == "true"
-        if gemini_enabled and metadata_ai_allowed:
+        if nim_enabled and metadata_ai_allowed:
             from ai_analyst import MODEL, _run_single_agent, LlmAgent
             prompt = json.dumps({
                 "request": query,
@@ -2305,7 +2305,7 @@ async def chat_plan(payload: dict):
                     raw = await _run_single_agent(agent, "chat_semantic_planner", instruction + "\nMETADATA:\n" + prompt)
                     candidate = json.loads(raw.strip().removeprefix("```").removesuffix("```").strip())
                     plan = validate_chat_plan(candidate, roles, available_operations=set(capabilities))
-                    planner = "gemini"
+                    planner = "nvidia_nim"
                     break
                 except Exception:
                     if attempt == 1:
