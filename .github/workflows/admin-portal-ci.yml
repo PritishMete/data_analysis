@@ -41,6 +41,9 @@ jobs:
         with: {node-version: "20"}
       - run: npm install --ignore-scripts
         working-directory: apps/admin_portal
+      - name: Test refresh-safe admin navigation
+        run: node --test test/navigation.test.mjs
+        working-directory: apps/admin_portal
       - run: npm run build
         working-directory: apps/admin_portal
         env:

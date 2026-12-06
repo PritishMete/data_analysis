@@ -9,6 +9,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
+import '../../core/navigation/refresh_navigation.dart';
 import '../../widgets/shared/dock_glass_material.dart';
 import 'management_navigation.dart';
 import '../dashboard/navigation_tabs.dart' show kInsightFlowNavigationGlassSettings;
@@ -104,7 +105,24 @@ class ManagementShell extends StatefulWidget {
 }
 
 class _ManagementShellState extends State<ManagementShell> {
-  ManagementSection section = ManagementSection.overview;
+  ManagementSection _section = ManagementSection.overview;
+  ManagementSection get section => _section;
+  set section(ManagementSection value) {
+    _section = value;
+    if (!loading && _sectionAllowed(value)) {
+      RefreshNavigation.write('management_section', value.name);
+      // A new explicit section selection closes any profile overlay so the
+      // refresh destination cannot unexpectedly reopen an older page.
+      if (_selectedAssignmentProfile != null) {
+        _selectedAssignmentProfile = null;
+        _assignmentProfileFuture = null;
+        _showIdProof = false;
+        _isCurrentUserProfile = false;
+        RefreshNavigation.write('management_profile', null);
+      }
+    }
+  }
+  bool _restoredNavigation = false;
   bool loading = true;
   bool _showLoadingSkeleton = false;
   int _loadGeneration = 0;
@@ -244,6 +262,8 @@ class _ManagementShellState extends State<ManagementShell> {
 
   Future<void> _loadAll() async {
     final generation = ++_loadGeneration;
+    final requestedSection = RefreshNavigation.read('management_section') ?? section.name;
+    final navigationScope = RefreshNavigation.scope;
     if (mounted) {
       final previousPolicy = _uiPolicy();
       final previousCapabilities = _uiCapabilities();
@@ -253,7 +273,7 @@ class _ManagementShellState extends State<ManagementShell> {
         error = null;
         // A refresh may resolve to a different role. Never render the previous
         // role's selected section while the new backend policy is unknown.
-        section = ManagementSection.overview;
+        _section = ManagementSection.overview;
         // Retain only presentation metadata for the loading placeholder.
         // It never authorizes navigation or actions; the actual policy is
         // cleared and all controls remain unavailable until the new response.
@@ -304,10 +324,18 @@ class _ManagementShellState extends State<ManagementShell> {
         workspaceDatasets = maps(r[6]['datasets']);
         loading = false;
         _showLoadingSkeleton = false;
-        if (!_sectionAllowed(section)) {
-          section = ManagementSection.overview;
-        }
+        _section = policySections.firstWhere(
+          (candidate) => candidate.name == requestedSection,
+          orElse: () => ManagementSection.overview,
+        );
       });
+      if (navigationScope != null && navigationScope == RefreshNavigation.scope) {
+        RefreshNavigation.write('management_section', section.name);
+      }
+      if (!_restoredNavigation) {
+        _restoredNavigation = true;
+        _restoreNavigation(navigationScope);
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -317,6 +345,50 @@ class _ManagementShellState extends State<ManagementShell> {
         });
       }
     }
+  }
+
+  void _restoreNavigation(String? scope) {
+    if (scope == null || scope != RefreshNavigation.scope) return;
+    final route = RefreshNavigation.read('analysis_route');
+    final profile = RefreshNavigation.read('management_profile');
+    final datasetId = RefreshNavigation.read('analysis_dataset');
+    final versionId = RefreshNavigation.read('analysis_version');
+    final workingCopyId = RefreshNavigation.read('analysis_working_copy');
+    final view = RefreshNavigation.read('analysis_view') ?? 'AI_ANALYTICS';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || loading || error != null ||
+          scope != RefreshNavigation.scope ||
+          ModalRoute.of(context)?.isFirst != true) return;
+      if (route == 'analysis') {
+        if (!_canUi('analysis.run')) {
+          clearInsightFlowAnalysisNavigation();
+          return;
+        }
+        openInsightFlowAnalysis(
+          context,
+          authorized: _canUi('analysis.run'),
+          initialView: view,
+          managedDatasetId: datasetId,
+          managedVersionId: versionId,
+          managedWorkingCopyId: workingCopyId,
+          restoreAccount: RefreshNavigation.read('account_page') == 'account',
+        );
+        return;
+      }
+      if (profile == 'self') {
+        _showCurrentUserProfile();
+      } else if (profile != null &&
+          (section == ManagementSection.people || section == ManagementSection.organization)) {
+        // Restore only a target present in the freshly authorized assignment list.
+        for (final assignment in assignments) {
+          if (assignment['assignment_id']?.toString() == profile) {
+            _showAssignmentProfile(assignment);
+            return;
+          }
+        }
+        RefreshNavigation.write('management_profile', null);
+      }
+    });
   }
 
   String _managementRole() {
@@ -3141,6 +3213,7 @@ class _ManagementShellState extends State<ManagementShell> {
       return;
     }
 
+    RefreshNavigation.write('management_profile', assignmentId);
     final future =
         request('/assignments/${Uri.encodeComponent(assignmentId)}/profile');
     setState(() {
@@ -3274,6 +3347,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   void _showCurrentUserProfile() {
+    RefreshNavigation.write('management_profile', 'self');
     setState(() {
       _selectedAssignmentProfile = <String, dynamic>{
         'full_name': InsightFlowSupabaseAuthService.currentSupabaseUser
@@ -3288,6 +3362,7 @@ class _ManagementShellState extends State<ManagementShell> {
 
   void _closeAssignmentProfile() {
     if (!mounted) return;
+    RefreshNavigation.write('management_profile', null);
     setState(() {
       _selectedAssignmentProfile = null;
       _assignmentProfileFuture = null;

@@ -63,7 +63,7 @@ jobs:
       - name: Test authentication state recovery and logout
         working-directory: apps/flutter_app
         run: |
-          flutter test test/auth_regression_contract_test.dart
+          flutter test test/auth_regression_contract_test.dart test/refresh_navigation_test.dart
           flutter test test/auth_screens_test.dart --name 'auth stream stays subscribed'
 
       - name: Run auth and onboarding regression tests

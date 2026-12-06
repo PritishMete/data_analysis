@@ -12,6 +12,7 @@ import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/auth/oauth_callback_cleanup.dart';
 import '../../core/interop/office_host.dart';
+import '../../core/navigation/refresh_navigation.dart';
 import '../../core/interop/excel_auth_bridge.dart';
 import 'management_shell.dart';
 import 'managed_dataset_access_workspace.dart';
@@ -54,6 +55,7 @@ class _AuthGateState extends State<AuthGate> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _logoutNavigationScheduled = false;
       if (!mounted || InsightFlowSupabaseAuthService.currentSession != null) return;
+      RefreshNavigation.clear();
       cleanOAuthCallbackUrl();
       // Close any pushed analysis, management, account or dialog routes.
       // The root AuthGate remains the only authority for the login screen.
@@ -127,14 +129,16 @@ class _AuthGateState extends State<AuthGate> {
         }
         final user = InsightFlowSupabaseAuthService.currentUser;
         if (user == null) {
+          RefreshNavigation.unbind();
           return isRunningInsideOffice
               ? const ExcelAuthGate()
               : const SignInScreen();
         }
         if (!user.emailVerified) {
+          RefreshNavigation.unbind();
           return const _SupabaseEmailVerificationScreen();
         }
-        return _AuthenticatedGate(user: user, onOnboardingCancelled: _onOnboardingCancelled);
+        return _AuthenticatedGate(key: ValueKey(user.uid), user: user, onOnboardingCancelled: _onOnboardingCancelled);
       },
     );
   }
@@ -281,7 +285,7 @@ class _SupabaseEmailVerificationScreenState
 
 class _AuthenticatedGate extends StatefulWidget {
   const _AuthenticatedGate({
-    required this.user, required this.onOnboardingCancelled,
+    super.key, required this.user, required this.onOnboardingCancelled,
   });
 
   final SupabaseAuthUser user;
@@ -466,6 +470,11 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loading ||
+        _onboardingState != InsightFlowOnboardingState.activeMember ||
+        _workspaceLookupFailed || _verificationRequired) {
+      RefreshNavigation.unbind();
+    }
     if (_loading) return const _AuthLoading();
     if (_verificationRequired) {
       return const _SupabaseEmailVerificationScreen();
@@ -504,6 +513,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
           _authoritativeRoleIds,
         );
         if (landingRole == null) {
+          RefreshNavigation.unbind();
           authenticatedChild = _FigmaAuthStatusScaffold(
             title: 'AUTH / ROLE VERIFICATION',
             subtitle: 'NO UNAMBIGUOUS ACTIVE ROLE',
@@ -514,6 +524,11 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
             onAction: _refresh,
           );
         } else {
+          if (kIsWeb && !isRunningInsideOffice) {
+            RefreshNavigation.bind(widget.user.uid, _authoritativeWorkspaceId ?? '', landingRole);
+          } else {
+            RefreshNavigation.unbind();
+          }
           switch (landingRole) {
             case 'organization_owner':
             case 'branch_head':

@@ -62,7 +62,18 @@ def test_session_and_csv_controls_are_safe():
     assert _csv_safe("@cmd") == "'@cmd"
     assert _csv_safe("normal") == "normal"
     frontend = (ROOT / "apps" / "admin_portal" / "src" / "app.js").read_text(encoding="utf-8")
-    assert "sessionStorage" not in frontend
+    # Navigation metadata may use tab-local storage, but authentication and
+    # diagnostic payloads must never enter that namespace.
+    navigation = (ROOT / "apps" / "admin_portal" / "src" / "navigation.js").read_text(encoding="utf-8")
+    persist = frontend.split("function rememberNavigation() {", 1)[1].split("\n}", 1)[0]
+    assert "writeAdminNavigation(navigationStorage(), adminNavigationSubject(state.token)," in persist
+    assert "...state" not in persist
+    assert "access_token:" not in persist and "refresh_token:" not in persist
+    assert "q:" not in persist
+    assert "const KEY = 'insightflow.admin.navigation.v1'" in navigation
+    assert "JSON.stringify({ subject, ...normalizeAdminNavigation(value) })" in navigation
+    assert "resetNavigation();" in frontend
+    assert "localStorage.setItem(SESSION_KEY" in frontend
     assert "logger" not in source.lower()
     assert "print(" not in source
 
