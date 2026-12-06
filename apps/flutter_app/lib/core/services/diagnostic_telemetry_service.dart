@@ -22,6 +22,10 @@ class InsightFlowDiagnosticTelemetry {
   static Future<void> _serial = Future<void>.value();
   static String? _correlationId;
 
+  static String? _currentSubject() => Supabase.instance.isInitialized
+      ? Supabase.instance.client.auth.currentUser?.id
+      : null;
+
   static String correlationId(String prefix) {
     final value = '$prefix-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
     _correlationId = value;
@@ -42,6 +46,8 @@ class InsightFlowDiagnosticTelemetry {
     // should be passed here. Never pass response bodies, tokens, user content,
     // workbook data, cookies, or request headers.
     final event = <String, dynamic>{
+      // In-memory routing only; this field is never included in the request.
+      '_recordedSubject': _currentSubject(),
       'category': category,
       'status': status,
       'correlation_id': correlation ?? correlationId('diag'),
@@ -73,6 +79,7 @@ class InsightFlowDiagnosticTelemetry {
     _sessionId = null;
     _claimSecret = null;
     _claimed = false;
+    _claimedSubject = null;
     _expiresAt = null;
     _creatingSession = true;
     try {
@@ -96,8 +103,10 @@ class InsightFlowDiagnosticTelemetry {
   static Future<void> _tryClaim() async {
     if (_claimed || _sessionId == null || _claimSecret == null) return;
     if (!Supabase.instance.isInitialized) return;
-    final token = Supabase.instance.client.auth.currentSession?.accessToken;
-    if (token == null || token.isEmpty) return;
+    final session = Supabase.instance.client.auth.currentSession;
+    final token = session?.accessToken;
+    final subject = session?.user.id;
+    if (token == null || token.isEmpty || subject == null) return;
     try {
       final response = await _client
           .post(
@@ -114,7 +123,7 @@ class InsightFlowDiagnosticTelemetry {
           .timeout(const Duration(seconds: 8));
       if (response.statusCode >= 200 && response.statusCode < 300) {
         _claimed = true;
-        _claimedSubject = Supabase.instance.client.auth.currentUser?.id;
+        _claimedSubject = subject;
         _claimSecret = null;
       }
     } catch (_) {
@@ -123,15 +132,13 @@ class InsightFlowDiagnosticTelemetry {
   }
 
   static Future<void> _flush() async {
-    final currentSubject = Supabase.instance.isInitialized
-        ? Supabase.instance.client.auth.currentUser?.id
-        : null;
-    if (_claimedSubject != null &&
-        currentSubject != null &&
-        currentSubject != _claimedSubject) {
-      // Never attach one customer's queued events to another account on a
-      // shared device. Drop the old in-memory batch and start a fresh session.
-      _pending.clear();
+    final currentSubject = _currentSubject();
+    if (_claimedSubject != null && currentSubject != _claimedSubject) {
+      // A completed logout must also release the claimed diagnostic session.
+      // Keep only events recorded under the new subject (including anonymous
+      // login diagnostics) so a failed re-login can be reported immediately
+      // without attributing another user's queued events to the new session.
+      _pending.removeWhere((event) => event['_recordedSubject'] != currentSubject);
       _sessionId = null;
       _claimSecret = null;
       _claimed = false;
@@ -143,6 +150,9 @@ class InsightFlowDiagnosticTelemetry {
     await _tryClaim();
 
     while (_pending.isNotEmpty) {
+      // Authentication can change during an awaited diagnostic request. The
+      // next queued flush will establish the correct diagnostic session.
+      if (_claimedSubject != null && _currentSubject() != _claimedSubject) return;
       final event = _pending.first;
       final token = _claimed && Supabase.instance.isInitialized
           ? Supabase.instance.client.auth.currentSession?.accessToken
@@ -180,7 +190,7 @@ class InsightFlowDiagnosticTelemetry {
           }
           return;
         }
-        _pending.removeAt(0);
+        _pending.remove(event);
       } catch (_) {
         return;
       }
