@@ -22,9 +22,15 @@ class InsightFlowDiagnosticTelemetry {
   static Future<void> _serial = Future<void>.value();
   static String? _correlationId;
 
-  static String? _currentSubject() => Supabase.instance.isInitialized
-      ? Supabase.instance.client.auth.currentUser?.id
-      : null;
+  static String? _currentSubject() {
+    try {
+      return Supabase.instance.isInitialized
+          ? Supabase.instance.client.auth.currentUser?.id
+          : null;
+    } catch (_) {
+      return null; // Diagnostics must also be safe before auth initialization.
+    }
+  }
 
   static String correlationId(String prefix) {
     final value = '$prefix-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
