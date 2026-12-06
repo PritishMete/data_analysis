@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
 import '../config/backend_origin.dart';
+import '../services/diagnostic_telemetry_service.dart';
 import 'auth_captcha_bridge_stub.dart'
     if (dart.library.js_interop) 'auth_captcha_bridge_web.dart' as bridge;
 
@@ -50,10 +52,15 @@ Future<void> verifyGoogleCaptchaToken({
   required http.Client client,
   required Uri endpoint,
   required String token,
+  void Function(String status, String? code, int? httpStatus)? onDiagnostic,
 }) async {
+  void report(String status, String? code, [int? httpStatus]) {
+    try { onDiagnostic?.call(status, code, httpStatus); } catch (_) {}
+  }
   if (token.isEmpty || token.length > 2048) {
     throw StateError('CAPTCHA verification failed. Please try again.');
   }
+  report('started', null);
   final http.Response response;
   try {
     response = await client.post(
@@ -62,16 +69,25 @@ Future<void> verifyGoogleCaptchaToken({
       body: jsonEncode({'token': token}),
     ).timeout(const Duration(seconds: 15));
   } catch (_) {
+    report('failed', 'siteverify_network_failure');
     throw StateError('CAPTCHA verification is unavailable. Please try again.');
   }
   if (response.statusCode != 204) {
+    report('failed', 'siteverify_rejected', response.statusCode);
     throw StateError('CAPTCHA verification failed. Please try again.');
   }
+  report('success', null, response.statusCode);
 }
 
 abstract final class InsightFlowAuthCaptcha {
   static const enabled = bool.fromEnvironment('INSIGHTFLOW_CAPTCHA_ENABLED');
   static const siteKey = String.fromEnvironment('INSIGHTFLOW_TURNSTILE_SITE_KEY');
+
+  /// Load the public script without creating a challenge or blocking login.
+  static void prewarm() {
+    if (!enabled || siteKey.trim().isEmpty) return;
+    unawaited(bridge.preloadAuthCaptcha());
+  }
 
   static Future<String?> requestToken(String action) => resolveAuthCaptchaToken(
     enabled: enabled, siteKey: siteKey, action: action,
@@ -82,11 +98,28 @@ abstract final class InsightFlowAuthCaptcha {
     final token = await requestToken('google_sign_in');
     if (token == null) return; // Only possible when rollout is disabled.
     final client = http.Client();
+    final correlation = InsightFlowDiagnosticTelemetry.correlationId('captcha-verify');
+    final timer = Stopwatch()..start();
     try {
       await verifyGoogleCaptchaToken(
         client: client,
         endpoint: Uri.parse('$insightFlowBackendOrigin/v1/authz/captcha/google'),
         token: token,
+        onDiagnostic: (status, code, httpStatus) {
+          InsightFlowDiagnosticTelemetry.record(
+            category: 'captcha',
+            status: status,
+            stage: 'captcha_server_verification',
+            component: 'render_backend',
+            operation: 'google_sign_in',
+            code: code,
+            correlation: correlation,
+            metadata: {
+              'duration_ms': timer.elapsedMilliseconds,
+              if (httpStatus != null) 'http_status': httpStatus,
+            },
+          );
+        },
       );
     } finally {
       client.close();

@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/auth/auth_captcha.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import 'figma_auth_widgets.dart';
 
@@ -27,6 +28,12 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _transitioning = false;
   int _transitionSequence = 0;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    InsightFlowAuthCaptcha.prewarm();
+  }
 
   @override
   void dispose() {

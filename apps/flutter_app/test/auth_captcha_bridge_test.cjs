@@ -9,6 +9,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 function setup({width = 1440, preload = true, renderThrows = false, synchronousToken} = {}) {
   let callbacks;
   let removed = 0;
+  let renders = 0;
   let focused = 0;
   let currentDialog;
   let nextTimer = 0;
@@ -34,6 +35,7 @@ function setup({width = 1440, preload = true, renderThrows = false, synchronousT
   };
   const provider = {
     render: (_, options) => {
+      renders++;
       callbacks = options;
       if (renderThrows) throw new Error("render failed");
       if (synchronousToken !== undefined) options.callback(synchronousToken);
@@ -55,6 +57,8 @@ function setup({width = 1440, preload = true, renderThrows = false, synchronousT
   return {
     request: window.InsightFlowAuthCaptcha.request,
     requestOutcome: window.InsightFlowAuthCaptcha.requestOutcome,
+    preload: window.InsightFlowAuthCaptcha.preload,
+    renders: () => renders,
     options: () => callbacks,
     dialog: () => currentDialog,
     removed: () => removed,
@@ -111,75 +115,126 @@ test("cancel, close and provider failure never return a usable token", async () 
   assert.equal(env.timers(), 0);
 });
 
-test("expiry and timeout retry once, then fail closed", async () => {
+test("expiry and timeout use provider refresh without recreating the widget", async () => {
   const env = setup({width: 375});
-  for (const event of ["expired-callback", "timeout-callback"]) {
-    const request = env.request("configured-site-key", "google_sign_in");
-    const rejection = assert.rejects(request, /CAPTCHA verification unavailable/);
-    await flush();
-    const old = env.options();
-    assert.equal(old.size, "compact");
-    old[event]();
-    assert.equal(env.dialog().open, true);
-    env.expire(1000);
-    old.callback("stale-token");
-    assert.equal(env.dialog().open, true);
-    env.options()[event]();
-    await rejection;
-    assert.equal(env.dialog().open, false);
-    assert.equal(env.timers(), 0);
-  }
-  const unsupported = env.request("configured-site-key", "google_sign_in");
-  const rejection = assert.rejects(unsupported, /CAPTCHA verification unavailable/);
+  const events = [];
+  const request = env.requestOutcome("configured-site-key", "google_sign_in", code => events.push(code));
   await flush();
-  env.options()["unsupported-callback"]();
-  await rejection;
-  const retry = env.request("configured-site-key", "google_sign_in");
-  await flush();
-  env.options().callback("new-token");
-  assert.equal(await retry, "new-token");
+  const options = env.options();
+  assert.equal(options.size, "compact");
+  assert.equal(options.retry, "auto");
+  assert.equal(options["retry-interval"], 8000);
+  assert.equal(options["refresh-expired"], "auto");
+  assert.equal(options["refresh-timeout"], "auto");
+  options["expired-callback"]();
+  options["timeout-callback"]();
+  assert.equal(env.dialog().open, true);
+  assert.equal(env.renders(), 1);
+  assert.equal(env.removed(), 0);
+  assert.deepEqual(events, ["challenge_expired", "interactive_timeout"]);
+  options.callback("fresh-token");
+  assert.deepEqual(JSON.parse(await request), {token: "fresh-token"});
+  assert.equal(env.removed(), 1);
+  assert.equal(env.timers(), 0);
 });
 
-test("transient provider errors keep the modal open and retry with a new challenge", async () => {
+test("retryable errors retain the provider widget and report safe codes only once", async () => {
   const env = setup();
-  const request = env.request("configured-site-key", "google_sign_in");
+  const events = [];
+  const request = env.requestOutcome("configured-site-key", "google_sign_in", code => events.push(code));
   await flush();
-  const old = env.options();
-  old["error-callback"](200500);
+  const options = env.options();
+  options["error-callback"](200500);
+  options["error-callback"](200500);
+  options["error-callback"]("600123");
   assert.equal(env.dialog().open, true);
-  env.expire(1000);
-  old.callback("stale-token");
-  assert.equal(env.dialog().open, true);
-  env.options().callback("fresh-token");
-  assert.equal(await request, "fresh-token");
-  assert.equal(env.removed(), 2);
+  assert.equal(env.renders(), 1);
+  assert.equal(env.removed(), 0);
+  assert.deepEqual(events, ["200500", "600123"]);
+  options.callback("fresh-token");
+  assert.deepEqual(JSON.parse(await request), {token: "fresh-token"});
+  assert.equal(env.removed(), 1);
   assert.equal(env.timers(), 0);
 });
 
 test("configuration errors fail immediately with a safe structured reason", async () => {
   const env = setup();
-  const request = env.requestOutcome("configured-site-key", "google_sign_in");
+  const events = [];
+  const request = env.requestOutcome("configured-site-key", "google_sign_in", code => events.push(code));
   await flush();
   env.options()["error-callback"]("110200");
-  assert.deepEqual(JSON.parse(await request), {error: "110200"});
+  assert.deepEqual(JSON.parse(await request), {error: "110200", lastProviderCode: "110200"});
+  assert.deepEqual(events, ["110200"]);
+  assert.equal(env.dialog().open, false);
+  assert.equal(env.timers(), 0);
+  const malformed = env.requestOutcome("configured-site-key", "google_sign_in", code => events.push(code));
+  await flush();
+  env.options()["error-callback"]("untrusted provider payload");
+  assert.deepEqual(JSON.parse(await malformed), {
+    error: "provider_unavailable", lastProviderCode: "provider_unavailable"
+  });
+  assert.equal(events.at(-1), "provider_unavailable");
+});
+
+test("slow verification reports progress without interrupting the provider", async () => {
+  const env = setup();
+  const events = [];
+  const request = env.requestOutcome("configured-site-key", "google_sign_in", code => events.push(code));
+  await flush();
+  env.expire(25000);
+  env.expire(30000);
+  env.expire(25000);
+  assert.equal(env.dialog().open, true);
+  assert.equal(env.renders(), 1);
+  assert.equal(env.removed(), 0);
+  assert.deepEqual(events, ["challenge_slow"]);
+  env.options()["error-callback"](110600);
+  env.expire(180000);
+  assert.deepEqual(JSON.parse(await request), {error: "challenge_timeout", lastProviderCode: "110600"});
   assert.equal(env.dialog().open, false);
   assert.equal(env.timers(), 0);
 });
 
-test("stalled passive verification retries once but interactive checks retain the overall bound", async () => {
+test("unsupported environments still fail closed", async () => {
   const env = setup();
   const request = env.requestOutcome("configured-site-key", "google_sign_in");
   await flush();
-  env.expire(25000);
-  assert.equal(env.dialog().open, true);
-  env.expire(1000);
-  env.options()["before-interactive-callback"]();
-  env.expire(25000);
-  assert.equal(env.dialog().open, true);
-  env.expire(90000);
-  assert.deepEqual(JSON.parse(await request), {error: "challenge_timeout"});
+  env.options()["unsupported-callback"]();
+  assert.deepEqual(JSON.parse(await request), {error: "unsupported_browser"});
   assert.equal(env.dialog().open, false);
+});
+
+test("preload shares a single script and never creates a challenge", async () => {
+  const env = setup({preload: false});
+  const prewarm = env.preload();
+  assert.equal(env.scripts().length, 1);
+  assert.equal(env.dialog(), undefined);
+  assert.equal(env.renders(), 0);
+  const request = env.request("configured-site-key", "google_sign_in");
+  assert.equal(env.scripts().length, 1);
+  env.installProvider();
+  env.scripts()[0].onload();
+  assert.equal(await prewarm, true);
+  await flush();
+  assert.equal(env.renders(), 1);
+  env.options().callback("fresh-token");
+  assert.equal(await request, "fresh-token");
   assert.equal(env.timers(), 0);
+});
+
+test("a failed preload allows a fresh explicit script load", async () => {
+  const env = setup({preload: false});
+  const preload = env.preload();
+  env.expire(15000);
+  assert.equal(await preload, false);
+  assert.equal(env.dialog(), undefined);
+  const request = env.request("configured-site-key", "google_sign_in");
+  assert.equal(env.scripts().length, 2);
+  env.installProvider();
+  env.scripts()[1].onload();
+  await flush();
+  env.options().callback("fresh-token");
+  assert.equal(await request, "fresh-token");
 });
 
 test("watchdog timeout and duplicate requests cannot continue authentication", async () => {
@@ -188,7 +243,7 @@ test("watchdog timeout and duplicate requests cannot continue authentication", a
   const rejection = assert.rejects(first, /CAPTCHA verification unavailable/);
   await flush();
   await assert.rejects(env.request("configured-site-key", "google_sign_in"), /CAPTCHA request unavailable/);
-  env.expire(90000);
+  env.expire(180000);
   await rejection;
   assert.equal(env.timers(), 0);
   const retry = env.request("configured-site-key", "sign_up");
