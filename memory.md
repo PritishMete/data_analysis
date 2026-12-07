@@ -12,6 +12,8 @@
 
 ## Current status and priorities
 
+- Dataset metadata access and control-table privileges are covered by the 2026-12-07 security change below.
+
 - AI Analyst navigation from the Management Cell includes a top-right return button. See the 2026-12-07 entry below.
 - Documentation governance: MERGED on PR #95.
 - Authentication regression fixes: DEPLOYED — live user journeys still require authorized manual verification.
@@ -119,3 +121,7 @@ A source audit found that the legacy Excel workflow could publish to the shared 
 ### 2026-12-07 — Return from AI Analyst to the Management Cell
 
 The analysis route now supplies a back action in place of the floating InsightFlow brand. Returning reveals the existing Management Cell section and uses the route’s normal refresh-state cleanup. Standalone launches omit the return action.
+
+### 2026-12-07 — Scope dataset metadata and restrict control-table privileges
+
+Schema-intelligence reads use the managed original-dataset policy for the requested dataset and any linked dataset disclosed in the response. Migration 0046 revokes and verifies client `TRUNCATE` privileges on the ten audited control tables. The migration is applied through the separate production migration workflow.
