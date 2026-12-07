@@ -14,7 +14,8 @@ void main() {
 
     expect(source, contains('width: 216,\n      bottom: 0'));
     expect(source, contains('left: 216,\n      top: 0,\n      right: 0,\n      height: 72'));
-    expect(source, contains("top: 128,\n              label: '⌂ Overview'"));
+    expect(source, contains('top: 128,\n              bottom: 241,'));
+    expect(source, contains("(ManagementSection.overview, 'Overview', '⌂')"));
 
     expect(source, contains('left: 248,\n          top: 112'));
     expect(source, contains('right: 40,\n          top: 112'));
@@ -56,11 +57,13 @@ void main() {
 
     for (final copy in <String>[
       '◈ InsightFlow',
-      '⌂ Overview',
-      '▤ Datasets',
-      '✦ AI analyst',
-      '▥ Insights',
-      '↗ Reports',
+      'Overview',
+      'People',
+      'Organization',
+      'Datasets & Access',
+      'Invitations',
+      'Audit Activity',
+      'AI Analytics',
       'Workspace /',
       'Search anything…    ⌘ K',
       'Your next insight is already waiting.',
@@ -185,6 +188,71 @@ void main() {
       'child: Row(',
     );
     expect(mobileNavbar, isNot(contains('borderRadius:')));
+  });
+
+
+  test('all seven historical destinations use one role-filtered responsive navigation', () {
+    final source = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final start = source.indexOf('static const _figmaNavigation =');
+    final end = source.indexOf('Widget _figmaSidebarNavItem(', start);
+    expect(start, greaterThanOrEqualTo(0));
+    expect(end, greaterThan(start));
+    final model = source.substring(start, end);
+    for (final entry in <String>[
+      "(ManagementSection.overview, 'Overview',",
+      "(ManagementSection.people, 'People',",
+      "(ManagementSection.organization, 'Organization',",
+      "(ManagementSection.dataAccess, 'Datasets & Access',",
+      "(ManagementSection.invitations, 'Invitations',",
+      "(ManagementSection.audit, 'Audit Activity',",
+      "(null, 'AI Analytics',",
+    ]) {
+      expect(model, contains(entry));
+    }
+    expect(RegExp(r'\(ManagementSection\.').allMatches(model).length, 6);
+    expect(model, contains("_canUi('analysis.run')"));
+    expect(model, contains('_sectionAllowed(target)'));
+    expect(model, contains('_figmaSectionTap(target)'));
+    expect(model, contains("initialView: 'AI_ANALYTICS'"));
+    expect(model, contains('target != null && section == target'));
+
+    for (final name in <String>[
+      '_buildFigmaDesktopSidebar',
+      '_buildFigmaTabletRail',
+      '_buildFigmaMobileDrawer',
+    ]) {
+      final first = source.indexOf('Widget $name(');
+      final last = source.indexOf('\n  Widget ', first + 1);
+      expect(first, greaterThanOrEqualTo(0));
+      expect(last, greaterThan(first));
+      final view = source.substring(first, last);
+      expect(view, contains('final navigation = _figmaNavigationItems();'));
+      expect(view, contains('_figmaNavigationTap(item.$1)'));
+      expect(view, contains('_figmaNavigationActive(item.$1)'));
+      expect(view, contains('ListView'));
+      expect(view, isNot(contains('insightsActive')));
+    }
+  });
+
+  test('historical role-aware overview and real management workflows stay reachable', () {
+    final source = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    expect(source, contains('Widget _figmaManagementOverviewDetails()'));
+    expect(source, contains('overviewView(),'));
+    expect(RegExp(r'_figmaManagementOverviewDetails\(\)').allMatches(source).length,
+        greaterThanOrEqualTo(3));
+    for (final feature in <String>[
+      'organizationView()', 'peopleView()', 'invitationView()', 'auditView()',
+      'ManagedDatasetAccessWorkspace(', 'actions()', 'assignmentList()',
+      'CREATE LOCATION', 'CREATE SECTION', 'ASSIGN MANAGER', 'REPLACE MANAGER',
+      'TEAM LEAD REQUESTS', 'Manage Permissions', 'Recent Activity',
+      'Quick Actions', 'View invitation details',
+    ]) {
+      expect(source, contains(feature));
+    }
+    expect(source, contains("RefreshNavigation.write('dataset_panel', 'access');"));
+    expect(source, contains('Widget _managementPanel('));
+    expect(source, contains('color: _figmaPanel'));
+    expect(source, contains('Border.all(color: _figmaLine)'));
   });
 
 }
