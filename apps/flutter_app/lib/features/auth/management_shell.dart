@@ -10,7 +10,6 @@ import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
-import '../../widgets/shared/dock_glass_material.dart';
 import 'management_navigation.dart';
 import '../dashboard/navigation_tabs.dart' show kInsightFlowNavigationGlassSettings;
 import 'managed_dataset_access_workspace.dart';
@@ -5524,8 +5523,6 @@ class _ManagementShellState extends State<ManagementShell> {
               )
             else
               _buildFigmaDesktopSection(),
-            if (_selectedAssignmentProfile != null)
-              _buildAssignmentProfileOverlay(),
           ],
         ),
       ),
@@ -6087,6 +6084,8 @@ class _ManagementShellState extends State<ManagementShell> {
                   ),
                 ),
               ),
+              if (_selectedAssignmentProfile != null)
+                _buildAssignmentProfileOverlay(),
             ],
           ),
         ),
