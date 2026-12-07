@@ -172,8 +172,6 @@ async function establishInsightFlowSourceFromActiveWorksheet() {
             const workbook = context.workbook;
             const sheet = workbook.worksheets.getActiveWorksheet();
             sheet.load(["name", "id"]);
-            const selected = workbook.getSelectedRange();
-            selected.load(["address", "rowCount", "columnCount"]);
             await context.sync();
 
             if (_isGeneratedInsightFlowWorksheet(sheet.name)) {
@@ -184,22 +182,28 @@ async function establishInsightFlowSourceFromActiveWorksheet() {
                 return null;
             }
 
-            let sourceRange = null;
+            // A chart, shape, multi-area selection, or another non-cell
+            // selection makes getSelectedRange/getCurrentRegion invalid in
+            // some Excel hosts. Source establishment only needs the active
+            // worksheet, so do not make it depend on a cell selection.
+            let rangeAddress = null;
             try {
+                const selected = workbook.getSelectedRange();
+                selected.load(["address", "rowCount", "columnCount"]);
+                await context.sync();
                 const currentRegion = selected.getCurrentRegion();
                 currentRegion.load(["address", "rowCount", "columnCount"]);
                 await context.sync();
                 if ((currentRegion.rowCount || 0) > 1 &&
                     (currentRegion.columnCount || 0) > 1) {
-                    sourceRange = currentRegion;
+                    rangeAddress = currentRegion.address;
                 }
             } catch (_) {
-                // A single-cell selection is still a valid source context.
-                // The scan will report a small/empty range instead of silently
-                // switching to a different worksheet.
+                if (!rangeAddress) rangeAddress = selected.address;
+                // The active worksheet remains a valid analytical source even
+                // when Excel does not expose a valid cell selection.
             }
 
-            const rangeAddress = sourceRange ? sourceRange.address : selected.address;
             workbook.settings.add("InsightFlow.SourceWorksheet", JSON.stringify({
                 id: sheet.id,
                 name: sheet.name,
@@ -454,16 +458,24 @@ async function getSelectedExcelData() {
     if (typeof Excel === "undefined") return null;
     try {
         return await Excel.run(async function (context) {
-            const selected = context.workbook.getSelectedRange();
-            selected.load(["address", "values", "rowCount", "columnCount"]);
             const activeSheet = context.workbook.worksheets.getActiveWorksheet();
             activeSheet.load("name");
             await context.sync();
 
             // IMPORTANT: the selected cell is a pointer into the dataset, not
             // necessarily the dataset itself. Scan its contiguous region first.
-            let sourceRange = null;
+            let selected = null;
             try {
+                selected = context.workbook.getSelectedRange();
+                selected.load(["address", "values", "rowCount", "columnCount"]);
+                await context.sync();
+            } catch (_) {
+                // Excel can have a non-cell selection (chart, shape, or
+                // multi-area selection). Continue with the worksheet fallback.
+            }
+
+            let sourceRange = null;
+            if (selected) try {
                 const currentRegion = selected.getCurrentRegion();
                 currentRegion.load(["values", "address", "rowCount", "columnCount"]);
                 await context.sync();
@@ -485,7 +497,7 @@ async function getSelectedExcelData() {
             }
 
             const matrix = _normaliseMatrix(sourceRange && sourceRange.values);
-            console.log("[DATA SOURCE] active selection:", selected.address,
+            console.log("[DATA SOURCE] active selection:", selected ? selected.address : "<non-cell selection>",
                 "sheet:", activeSheet.name,
                 "dataset range:", sourceRange ? sourceRange.address : null,
                 "shape:", _matrixShape(matrix));
