@@ -1632,7 +1632,11 @@ class _ManagementShellState extends State<ManagementShell> {
         const SizedBox(height: 8),
         if (_sectionAllowed(ManagementSection.dataAccess))
           _dashboardAction('Manage Permissions', Icons.shield_outlined,
-            () => setState(() => section = ManagementSection.dataAccess)),
+            () {
+              if (!_sectionAllowed(ManagementSection.dataAccess)) return;
+              RefreshNavigation.write('dataset_panel', 'access');
+              setState(() => section = ManagementSection.dataAccess);
+            }),
         const SizedBox(height: 8),
         if (_sectionAllowed(ManagementSection.audit))
           _dashboardAction('Review Audit Activity', Icons.query_stats_rounded,
@@ -1997,10 +2001,7 @@ class _ManagementShellState extends State<ManagementShell> {
             asg.where((a) => a['role_id'] == 'branch_head').toList();
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: GlassCard(
-            margin: EdgeInsets.zero,
-            padding: const EdgeInsets.all(14),
-            shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+          child: _managementPanel(
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => setState(() {
@@ -3005,7 +3006,7 @@ class _ManagementShellState extends State<ManagementShell> {
     ManagementSection.organization => 'Organization',
     ManagementSection.people => 'People Registry',
     ManagementSection.invitations => 'Invitations',
-    ManagementSection.dataAccess => 'Access',
+    ManagementSection.dataAccess => 'Datasets & Access',
     ManagementSection.audit => 'Audit',
   };
 
@@ -6043,6 +6044,15 @@ class _ManagementShellState extends State<ManagementShell> {
     return Theme(
       data: baseTheme.copyWith(
         scaffoldBackgroundColor: _figmaBackground,
+        colorScheme: baseTheme.colorScheme.copyWith(
+          primary: _figmaPrimary,
+          onPrimary: _figmaBackground,
+          secondary: _figmaViolet,
+          surface: _figmaPanel,
+          onSurface: _figmaText,
+          onSurfaceVariant: _figmaMuted,
+          outline: _figmaLine,
+        ),
         textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
         primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
       ),
