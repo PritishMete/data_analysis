@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_captcha.dart';
+import '../../core/auth/captcha_timeout.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import 'figma_auth_widgets.dart';
 
@@ -28,6 +29,7 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _transitioning = false;
   int _transitionSequence = 0;
   String? _error;
+  VoidCallback? _retrySignIn;
 
   @override
   void initState() {
@@ -69,6 +71,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _signIn() async {
+    _retrySignIn = null;
     if (_loading || _showCreateAccount) return;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
@@ -108,6 +111,7 @@ class _SignInScreenState extends State<SignInScreen> {
       }
     } catch (error) {
       if (!mounted) return;
+      _retrySignIn = error is CaptchaTimeout ? _signIn : null;
       final unverified =
           InsightFlowSupabaseAuthService.isEmailVerificationError(error);
       setState(() {
@@ -127,6 +131,7 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _signInWithGoogle() async {
     if (_loading || _showCreateAccount || _transitioning) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    _retrySignIn = null;
     setState(() {
       _loading = true;
       _emailVerificationRequired = false;
@@ -144,6 +149,7 @@ class _SignInScreenState extends State<SignInScreen> {
       }
     } catch (error) {
       if (!mounted) return;
+      _retrySignIn = error is CaptchaTimeout ? _signInWithGoogle : null;
       setState(() {
         _loading = false;
         _error = InsightFlowSupabaseAuthService.userFacingAuthError(error);
@@ -152,6 +158,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _signUp() async {
+    _retrySignIn = null;
     if (_loading || !_showCreateAccount) return;
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
@@ -212,6 +219,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _resetPassword() async {
+    _retrySignIn = null;
     if (_loading || _transitioning) return;
     final email = _emailController.text.trim();
 
@@ -249,6 +257,7 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _resendVerificationEmail() async {
     final email = _emailController.text.trim();
     if (email.isEmpty) return;
+    _retrySignIn = null;
 
     setState(() => _loading = true);
     try {
@@ -492,6 +501,8 @@ class _SignInScreenState extends State<SignInScreen> {
             const SizedBox(height: 12),
             FigmaAuthMessage(text: _error!, error: _messageIsError),
           ],
+          if (_error != null && _retrySignIn != null)
+            TextButton(onPressed: _loading ? null : _retrySignIn, child: const Text('Try again')),
           if (_emailVerificationRequired)
             TextButton(
               onPressed: _loading ? null : _resendVerificationEmail,
