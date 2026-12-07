@@ -27,6 +27,7 @@ import pandas as pd
 import io
 import json
 import traceback
+from urllib.request import Request as UrlRequest, urlopen
 # Defer modules that pull in the heavyweight Google ADK dependency. Their
 # functions are still imported transparently on first use, but importing
 # main:app no longer performs the ADK import chain before Render can bind $PORT.
@@ -2042,6 +2043,18 @@ async def smart_query(
         except json.JSONDecodeError:
             sheets = []
 
+        lambda_result = await _run_lambda_analysis(text, df)
+        if lambda_result is not None:
+            safe_lambda_result = json_safe(lambda_result)
+            json.dumps(safe_lambda_result, allow_nan=False)
+            return JSONResponse(status_code=200, content=smart_query_envelope(
+                success=True,
+                route="lambda_analysis",
+                confidence=1.0,
+                message=str(lambda_result.get("short_answer", "Analysis completed.")),
+                analysis=safe_lambda_result,
+            ))
+
         result = await handle_smart_query(text, df, sheets)
         if isinstance(result, dict):
             metadata = result.setdefault("metadata", {})
@@ -2243,6 +2256,40 @@ async def detail_analysis_path(path: str = Form(...)):
         return {"success": True, **result}
     except Exception as exc:
         return {"success": False, "error": str(exc)}
+
+
+async def _run_lambda_analysis(question: str, df: pd.DataFrame) -> dict[str, Any] | None:
+    """Send uploaded/managed data to the configured AWS Lambda analysis service.
+
+    The Lambda service owns the NVIDIA NIM call. The API key remains only in
+    Lambda's environment and is never present in this backend or frontend.
+    """
+    endpoint = os.getenv("INSIGHTFLOW_LAMBDA_ANALYSIS_URL", "").strip()
+    if not endpoint:
+        return None
+    csv_text = df.to_csv(index=False)
+    payload = json.dumps({"csv": csv_text, "question": question}).encode("utf-8")
+
+    def _request() -> dict[str, Any]:
+        request = UrlRequest(
+            endpoint,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(request, timeout=35) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    envelope = await asyncio.to_thread(_request)
+    status = int(envelope.get("statusCode", 200))
+    raw_body = envelope.get("body", envelope)
+    body = json.loads(raw_body) if isinstance(raw_body, str) else raw_body
+    if status >= 400:
+        message = body.get("error", "AWS Lambda analysis failed") if isinstance(body, dict) else "AWS Lambda analysis failed"
+        raise RuntimeError(message)
+    if not isinstance(body, dict):
+        raise RuntimeError("AWS Lambda returned an invalid analysis response")
+    return body
 
 
 def _safe_planner_query(value: object) -> str:
