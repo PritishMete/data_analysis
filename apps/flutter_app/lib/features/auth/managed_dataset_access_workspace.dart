@@ -2499,6 +2499,20 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     );
   }
 
+  Widget _resourcePanel({
+    required Widget child,
+    required EdgeInsetsGeometry padding,
+    double radius = 11,
+  }) => Container(
+    padding: padding,
+    decoration: BoxDecoration(
+      color: const Color(0xFF1C2230),
+      border: Border.all(color: _figmaLine),
+      borderRadius: BorderRadius.circular(radius),
+    ),
+    child: child,
+  );
+
   Widget _buildManagedAccessControls() {
     if (loading) return ManagedDatasetAccessSkeleton(
       capabilities: widget.capabilities,
@@ -2677,7 +2691,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         ),
         ...filtered.map((d) {
           final sel = d['dataset_id']?.toString() == selected?['dataset_id']?.toString();
-          return Padding(padding: const EdgeInsets.only(bottom: 6), child: GlassContainer(useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass, shape: const LiquidRoundedSuperellipse(borderRadius: 13), padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), child: InkWell(onTap: () => _select(d), borderRadius: BorderRadius.circular(13), child: Row(children: [
+          return Padding(padding: const EdgeInsets.only(bottom: 6), child: _resourcePanel(radius: 13, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), child: InkWell(onTap: () => _select(d), borderRadius: BorderRadius.circular(13), child: Row(children: [
             Icon(sel ? Icons.dataset_rounded : Icons.insert_drive_file_outlined, size: 16, color: sel ? _figmaViolet : _figmaMuted), const SizedBox(width: 9),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_name(d), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _figmaText, fontSize: 11, fontWeight: FontWeight.w700)),
@@ -2736,9 +2750,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             return DataRow(cells: cols.map((c) => DataCell(SizedBox(width: 145, child: Text(data[c]?.toString() ?? '—', maxLines: 2, overflow: TextOverflow.ellipsis)))).toList());
           }).toList(),
         )),
-        if (!rowsLoading && rowsError == null && total > 0) Padding(padding: const EdgeInsets.only(top: 9), child: Row(children: [
+        if (!rowsLoading && rowsError == null && total > 0) Padding(padding: const EdgeInsets.only(top: 9), child: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
           _action('PREVIOUS', Icons.chevron_left, offset == 0 ? () {} : () { setState(() => offset = (offset - pageSize).clamp(0, total)); _loadRows(); }),
-          const Spacer(), Text('PAGE ' + ((offset ~/ pageSize) + 1).toString() + ' / ' + (total / pageSize).ceil().toString(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')), const Spacer(),
+          Text('PAGE ' + ((offset ~/ pageSize) + 1).toString() + ' / ' + (total / pageSize).ceil().toString(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),
           _action('NEXT', Icons.chevron_right, offset + pageSize >= total ? () {} : () { setState(() => offset += pageSize); _loadRows(); }),
         ])),
       ])),
@@ -2776,9 +2790,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       };
       final canReview = _can('dataset.proposal.review') && pending;
       final rejection = p['decision_note']?.toString();
-      return Padding(padding: const EdgeInsets.only(bottom: 7), child: GlassContainer(
-        useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass,
-        shape: const LiquidRoundedSuperellipse(borderRadius: 11), padding: const EdgeInsets.all(10),
+      return Padding(padding: const EdgeInsets.only(bottom: 7), child: _resourcePanel(radius: 11, padding: const EdgeInsets.all(10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             const Icon(Icons.fact_check_outlined, color: _figmaViolet, size: 17), const SizedBox(width: 8),
@@ -2787,12 +2799,19 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               const SizedBox(height: 3),
               Text('STATUS: ' + statusLabel + ' · BASE: ' + (p['base_version_id'] ?? '—').toString(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),
             ])),
-            if (canReview) ...[
-              _action('APPROVE', Icons.check, () => _decideProposal(p['proposal_id'].toString(), true), active: true),
-              const SizedBox(width: 5),
-              _action('REJECT', Icons.close, () => _decideProposal(p['proposal_id'].toString(), false)),
-            ],
           ]),
+          if (canReview) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                _action('APPROVE', Icons.check, () => _decideProposal(p['proposal_id'].toString(), true), active: true),
+                _action('REJECT', Icons.close, () => _decideProposal(p['proposal_id'].toString(), false)),
+              ],
+            ),
+          ],
           if (rejection != null && rejection.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Review note: ' + rejection, style: const TextStyle(color: _figmaMuted, fontSize: 10))),
         ]),
       ));
@@ -2800,7 +2819,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     Align(alignment: Alignment.centerRight, child: _action('REFRESH PROPOSALS', Icons.refresh, _loadProposals)),
   ]));
 
-  Widget _stat(String label, String value) => GlassContainer(useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass, shape: const LiquidRoundedSuperellipse(borderRadius: 11), padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_eye(label), const SizedBox(height: 2), Text(value, style: const TextStyle(color: _figmaText, fontSize: 10, fontWeight: FontWeight.w700, fontFamily: 'monospace'))]));
+  Widget _stat(String label, String value) => _resourcePanel(radius: 11, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_eye(label), const SizedBox(height: 2), Text(value, style: const TextStyle(color: _figmaText, fontSize: 10, fontWeight: FontWeight.w700, fontFamily: 'monospace'))]));
 
   Widget _accessPanel() => _surface(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     const Text('Dataset authorization workflow', style: TextStyle(color: _figmaText, fontSize: 15, fontWeight: FontWeight.w700)),
@@ -2819,8 +2838,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         const Text('No copyable datasets are available in your authorized scope.', style: TextStyle(color: _figmaMuted, fontSize: 10)),
       ...catalog.map((d) => Padding(
         padding: const EdgeInsets.only(bottom: 5),
-        child: GlassContainer(useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 11), padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+        child: _resourcePanel(radius: 11, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
           child: Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(d['dataset_name']?.toString() ?? d['dataset_id']?.toString() ?? 'Dataset', style: const TextStyle(color: _figmaText, fontSize: 10, fontWeight: FontWeight.w700)),
@@ -2844,17 +2862,17 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         const Text('No copy authorization requests.', style: TextStyle(color: _figmaMuted, fontSize: 10)),
       ...requests.map((r) => Padding(
         padding: const EdgeInsets.only(bottom: 5),
-        child: GlassContainer(useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass,
-          shape: const LiquidRoundedSuperellipse(borderRadius: 11), padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-          child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((r['requester_name']?.toString() ?? r['requester_employee_id']?.toString() ?? 'Employee') + ' · ' + (r['dataset_id']?.toString() ?? 'dataset'), style: const TextStyle(color: _figmaText, fontSize: 10, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 2),
-              Text((r['status']?.toString() ?? 'pending').toUpperCase(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),
-            ])),
+        child: _resourcePanel(radius: 11, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text((r['requester_name']?.toString() ?? r['requester_employee_id']?.toString() ?? 'Employee') + ' · ' + (r['dataset_id']?.toString() ?? 'dataset'), style: const TextStyle(color: _figmaText, fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text((r['status']?.toString() ?? 'pending').toUpperCase(), style: const TextStyle(color: _figmaMuted, fontSize: 10)),
             if (r['status']?.toString() == 'pending') ...[
-              _action('APPROVE', Icons.check, () => _decideRequest(r['request_id'].toString(), true), active: true),
-              _action('REJECT', Icons.close, () => _decideRequest(r['request_id'].toString(), false)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [
+                _action('APPROVE', Icons.check, () => _decideRequest(r['request_id'].toString(), true), active: true),
+                _action('REJECT', Icons.close, () => _decideRequest(r['request_id'].toString(), false)),
+              ]),
             ],
           ]),
         ),
