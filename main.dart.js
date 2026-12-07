@@ -35780,38 +35780,43 @@ biH:function biH(){},
 biI:function biI(){},
 biJ:function biJ(){},
 aKI:function aKI(){},
-by9(a){var s,r,q,p,o,n,m,l,k,j,i,h,g=B.d.D(a).toLowerCase(),f=A.P("\\b(?:check|inspect|find|show|report|identify)\\b",!0,!1),e=f.b.test(g)
-f=A.P("\\b(?:missing|null|blank|empty)\\b",!0,!1)
-s=f.b.test(g)
-f=A.P("\\b(?:duplicate|duplicates|duplicated)\\b",!0,!1)
-r=f.b.test(g)
-f=A.P("\\b(?:restaurant\\s*ids?|restaurant[_ ]?identifier|duplicates?\\s+[a-z0-9_]+\\s+(?:values?|ids?))\\b",!0,!1)
-q=f.b.test(g)
-f=!1
-if(e){p=!s
-if(!p||r)f=!p||q}if(f)return!0
-f=A.P("\\b(?:count|how many|number of)\\b",!0,!1)
-o=f.b.test(g)
-f=A.P("\\b(?:each|per|by|group(?:ed)?\\s+by)\\b",!0,!1)
-n=f.b.test(g)
-if(o&&n)return!0
-f=A.P(u.bj,!0,!1)
-m=f.b.test(g)
-f=A.P(u.ag,!0,!1)
-if(!f.b.test(g)){f=A.P("\\bjust\\s+fill\\b",!0,!1)
-l=f.b.test(g)}else l=!0
-f=A.P("\\b(?:column|field|numbers?|numeric|values?|amounts?)\\b",!0,!1)
-k=f.b.test(g)
-f=A.P("\\b(?:revenue|sales?|amount|price|quantity|score|rating)\\b",!0,!1)
-j=f.b.test(g)
-f=!1
-if(m)if(l)f=k||j
-if(f)return!0
-f=A.P("\\b(?:average|avg|mean|sum|total|count|minimum|min|maximum|max|highest|lowest|top|bottom|most|least|largest|smallest)\\b",!0,!1)
-i=f.b.test(g)
-f=A.P("\\b(?:by|per|each|group(?:ed)?\\s+by|which|what)\\b",!0,!1)
-h=f.b.test(g)
-return i&&h},
+by9(a){var s,r,q,p,o,n,m,l,k,j,i,h,g,f=B.d.D(a).toLowerCase(),e=A.P("\\b(?:check|inspect|find|show|report|identify)\\b",!0,!1),d=e.b.test(f)
+e=A.P("\\b(?:missing|null|blank|empty)\\b",!0,!1)
+s=e.b.test(f)
+e=A.P("\\b(?:duplicate|duplicates|duplicated)\\b",!0,!1)
+r=e.b.test(f)
+e=A.P("\\b(?:restaurant\\s*ids?|restaurant[_ ]?identifier|duplicates?\\s+[a-z0-9_]+\\s+(?:values?|ids?))\\b",!0,!1)
+q=e.b.test(f)
+e=!1
+if(d){p=!s
+if(!p||r)e=!p||q}if(e)return!0
+e=A.P("\\b(?:count|how many|number of)\\b",!0,!1)
+o=e.b.test(f)
+n=!1
+if(o){e=A.P("\\b(?:male|female|man|woman|men|women)\\b",!0,!1)
+if(e.b.test(f)){e=A.P("\\b(?:age|aged|older|younger)\\b",!0,!1)
+e=e.b.test(f)
+n=e}}if(n)return!0
+e=A.P("\\b(?:each|per|by|group(?:ed)?\\s+by)\\b",!0,!1)
+m=e.b.test(f)
+if(o&&m)return!0
+e=A.P(u.bj,!0,!1)
+l=e.b.test(f)
+e=A.P(u.ag,!0,!1)
+if(!e.b.test(f)){e=A.P("\\bjust\\s+fill\\b",!0,!1)
+k=e.b.test(f)}else k=!0
+e=A.P("\\b(?:column|field|numbers?|numeric|values?|amounts?)\\b",!0,!1)
+j=e.b.test(f)
+e=A.P("\\b(?:revenue|sales?|amount|price|quantity|score|rating)\\b",!0,!1)
+i=e.b.test(f)
+e=!1
+if(l)if(k)e=j||i
+if(e)return!0
+e=A.P("\\b(?:average|avg|mean|sum|total|count|minimum|min|maximum|max|highest|lowest|top|bottom|most|least|largest|smallest)\\b",!0,!1)
+h=e.b.test(f)
+e=A.P("\\b(?:by|per|each|group(?:ed)?\\s+by|which|what)\\b",!0,!1)
+g=e.b.test(f)
+return h&&g},
 aOq(a,b){return A.bO5(a,b)},
 bO5(a,b){var s=0,r=A.u(t.P),q,p=2,o=[],n,m,l,k,j,i,h,g,f
 var $async$aOq=A.p(function(c,d){if(c===1){o.push(d)
