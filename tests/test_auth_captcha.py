@@ -74,3 +74,21 @@ def test_google_captcha_refuses_provider_dummy_secret(client, monkeypatch, prefi
     monkeypatch.setattr(captcha, "_siteverify", lambda *args: pytest.fail("must not call provider"))
     response = client.post("/v1/authz/captcha/google", json={"token": "token"})
     assert response.status_code == 503
+
+
+def test_google_hcaptcha_fallback_binds_sitekey_and_hostname(client, monkeypatch):
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SECRET_KEY", "private-test-placeholder")
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SITE_KEY", "dedicated-google-sitekey")
+    outcome = {"success": True, "hostname": "insightflow-3e8.pages.dev"}
+
+    def verify(secret, token, *, hcaptcha_sitekey):
+        assert (secret, token, hcaptcha_sitekey) == (
+            "private-test-placeholder", "fresh", "dedicated-google-sitekey"
+        )
+        return outcome
+
+    monkeypatch.setattr(captcha, "_siteverify", verify)
+    body = {"token": "hcaptcha:fresh"}
+    assert client.post("/v1/authz/captcha/google", json=body).status_code == 204
+    outcome["hostname"] = "another.example"
+    assert client.post("/v1/authz/captcha/google", json=body).status_code == 403

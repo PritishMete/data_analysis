@@ -47,14 +47,14 @@ class CaptchaRequest(BaseModel):
     token: SecretStr = Field(min_length=1, max_length=2048, repr=False)
 
 
-def _siteverify(secret: str, token: str) -> dict:
+def _siteverify(secret: str, token: str, *, hcaptcha_sitekey: str = "") -> dict:
     # Fixed TLS destination; no redirects or client-supplied URLs.
-    connection = http.client.HTTPSConnection(_PROVIDER_HOST, timeout=8)
+    connection = http.client.HTTPSConnection("api.hcaptcha.com" if hcaptcha_sitekey else _PROVIDER_HOST, timeout=8)
     try:
         connection.request(
             "POST",
-            _PROVIDER_PATH,
-            body=urlencode({"secret": secret, "response": token}),
+            "/siteverify" if hcaptcha_sitekey else _PROVIDER_PATH,
+            body=urlencode({"secret": secret, "response": token, **({"sitekey": hcaptcha_sitekey} if hcaptcha_sitekey else {})}),
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         response = connection.getresponse()
@@ -80,6 +80,13 @@ def verify_google_captcha(req: CaptchaRequest) -> Response:
         if host.strip()
     }
     token = req.token.get_secret_value().strip()
+    alternate = token.startswith("hcaptcha:")
+    if alternate:
+        token = token.removeprefix("hcaptcha:")
+        secret = os.getenv("INSIGHTFLOW_HCAPTCHA_SECRET_KEY", "").strip()
+        sitekey = os.getenv("INSIGHTFLOW_HCAPTCHA_SITE_KEY", "").strip()
+        if not sitekey or sitekey.startswith(("10000000-", "20000000-", "30000000-")) or secret == "0" * 42:
+            raise HTTPException(503, "CAPTCHA verification unavailable.")
     # Cloudflare dummy secrets are reserved for the isolated Supabase tests.
     # This real-provider endpoint requires a real secret and hostname/action.
     if not secret or not allowed_hosts or re.fullmatch(r"[123]x0+AA", secret):
@@ -87,14 +94,14 @@ def verify_google_captcha(req: CaptchaRequest) -> Response:
     if not token:
         raise HTTPException(403, "CAPTCHA verification failed.")
     try:
-        result = _siteverify(secret, token)
+        result = _siteverify(secret, token, hcaptcha_sitekey=sitekey) if alternate else _siteverify(secret, token)
     except (OSError, ValueError, http.client.HTTPException):
         # Never log or reflect a secret, token, or provider payload.
         raise HTTPException(503, "CAPTCHA verification unavailable.") from None
     hostname = result.get("hostname")
     if (
         result.get("success") is not True
-        or result.get("action") != _ACTION
+        or (not alternate and result.get("action") != _ACTION)
         or not isinstance(hostname, str)
         or hostname.lower() not in allowed_hosts
     ):
