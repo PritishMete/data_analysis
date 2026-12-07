@@ -199,7 +199,6 @@ async function establishInsightFlowSourceFromActiveWorksheet() {
                     rangeAddress = currentRegion.address;
                 }
             } catch (_) {
-                if (!rangeAddress) rangeAddress = selected.address;
                 // The active worksheet remains a valid analytical source even
                 // when Excel does not expose a valid cell selection.
             }
