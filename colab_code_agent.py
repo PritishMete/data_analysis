@@ -23,7 +23,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-MODEL = "gemini-3.5-flash"
+from common.nvidia_nim import agent_model
 
 SYSTEM_INSTRUCTION = """You are a Python code-writing assistant embedded in a Google Colab
 notebook, via a Chrome extension. The user describes what they want in plain English; you
@@ -77,7 +77,7 @@ async def generate_general_code(
     try:
         agent = LlmAgent(
             name="colab_code_agent",
-            model=MODEL,
+            model=agent_model(),
             instruction=SYSTEM_INSTRUCTION,
             description="Writes general-purpose Python code for a Colab cell.",
         )

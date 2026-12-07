@@ -33,7 +33,7 @@ except Exception:  # pragma: no cover - import fallback for local tests
 from privacy_context import strict_enabled, safe_columns, sanitize_user_text, remap_plan
 from currency_utils import has_currency_conversion_intent
 
-MODEL = "gemini-3.5-flash"
+from common.nvidia_nim import agent_model
 
 SYSTEM_INSTRUCTION = """You are a command-parsing agent for a spreadsheet automation tool.
 
@@ -731,7 +731,7 @@ async def parse_filter_plan(user_text: str, available_columns: list[str] | None 
     allowed_ops = sorted(FILTER_PLAN_OPERATORS)
     agent = LlmAgent(
         name="generic_filter_plan_agent",
-        model=MODEL,
+        model=agent_model(),
         instruction=(
             "You are a generic read-only data filter planner. Return ONLY JSON. "
             "Do not write SQL. Do not invent columns. In strict privacy mode the available "
@@ -823,7 +823,7 @@ async def parse_filter_intent(user_text: str) -> dict:
     }
     agent = LlmAgent(
         name="filter_intent_agent",
-        model=MODEL,
+        model=agent_model(),
         instruction=(
             "You are a filter-intent parser. Return ONLY JSON with exactly these keys: "
             "entity, delivery, table_booking, location, rating, rating_operator, rating_value. "
@@ -956,7 +956,7 @@ async def parse_agentic_command(
     try:
         agent = LlmAgent(
             name="command_agent",
-            model=MODEL,
+            model=agent_model(),
             instruction=SYSTEM_INSTRUCTION,
             description="Parses a natural-language spreadsheet command into structured JSON.",
         )

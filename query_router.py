@@ -264,7 +264,7 @@ async def _try_learning_plan(
 # and without an LLM call, before falling back to the Gemini router.
 _transformation_engine = TransformationEngine()
 
-MODEL = os.getenv("QUERY_ROUTER_MODEL", "gemini-2.5-flash")
+from common.nvidia_nim import agent_model
 
 # Name the uploaded dataframe is registered under inside DuckDB.
 TABLE_NAME = "data"
@@ -778,7 +778,7 @@ def _detect_sentiment_intent(user_text: str, available_columns: list[str]) -> di
 async def _run_router_agent(user_text: str, available_columns: list, df: pd.DataFrame | None = None) -> dict:
     agent = LlmAgent(
         name="query_router_agent",
-        model=MODEL,
+        model=agent_model(),
         instruction=ROUTER_SYSTEM_INSTRUCTION,
         description="Routes a request to SQL or a spreadsheet operation, planning the SQL structurally.",
     )

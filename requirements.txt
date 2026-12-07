@@ -25,3 +25,6 @@ supabase>=2.20,<3
 cryptography>=50.0.0,<51.0.0
 phonenumbers==9.0.40
 pycountry==26.2.16
+
+litellm>=1,<2
+openai>=1,<3
