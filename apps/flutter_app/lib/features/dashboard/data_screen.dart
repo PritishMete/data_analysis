@@ -3325,7 +3325,29 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               : <dynamic>[];
           final tableText = _formatSqlResultAsText(columns, resultRows);
           String sheetNote = "";
+          final chartRequested = RegExp(
+            r'\b(chart|plot|graph|pivot)\b',
+            caseSensitive: false,
+          ).hasMatch(userText);
           try {
+            if (!chartRequested) {
+              final qaResult = await appendInsightFlowQaEntry(
+                json.encode({
+                  "question": userText,
+                  "answer": localResult['message'] ?? 'Here is what I found:',
+                  "result": tableText,
+                  "sourceWorksheet": selectedSourceSheet ?? activeSheetName ?? '',
+                  "privacyMode": "Local only",
+                }),
+              );
+              if (qaResult["success"] == true) {
+                sheetNote = "\n\n📝 Saved this Q&A to the 'InsightFlow_QA' sheet.";
+              } else if ((qaResult["error"]?.toString() ?? '').contains('authorization denied')) {
+                sheetNote = "\n\n🔒 Answer calculated locally. Allow Excel write access once to save Q&A history in 'InsightFlow_QA'.";
+              } else {
+                sheetNote = "\n\n⚠️ Answer calculated locally, but Q&A history could not be saved: ${qaResult['error'] ?? 'unknown error'}";
+              }
+            } else {
             final agentName = await suggestAgenticSheetName(
               query: userText,
               operation: "query_result",
@@ -3351,10 +3373,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               final chart = operation['chart'] is Map
                   ? Map<String, dynamic>.from(operation['chart'] as Map)
                   : null;
-              final chartRequested = RegExp(
-                r'\bchart\b',
-                caseSensitive: false,
-              ).hasMatch(userText);
               if (chartRequested && chart == null) {
                 sheetNote +=
                     "\n⚠️ Partial completion: the result table was created, but the analytical plan did not contain a chart operation.";
@@ -3394,8 +3412,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               sheetNote =
                   "\n\n⚠️ Could not write results to a sheet: ${writeResult['error'] ?? 'unknown error'}";
             }
+            }
           } catch (e) {
-            sheetNote = "\n\n⚠️ Could not write results to a sheet: $e";
+            sheetNote = "\n\n⚠️ Answer calculated locally, but workbook write-back failed: $e";
           }
           setState(() {
             isSearchingChat = false;

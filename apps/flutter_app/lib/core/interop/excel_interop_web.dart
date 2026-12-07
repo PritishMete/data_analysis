@@ -47,6 +47,9 @@ external JSPromise<JSObject> _jsWriteQueryResultToSheet(JSString optionsJson);
 @JS('jsExecuteLocalFilterQuery')
 external JSPromise<JSObject> _jsExecuteLocalFilterQuery(JSString optionsJson);
 
+@JS('jsAppendInsightFlowQaEntry')
+external JSPromise<JSObject> _jsAppendInsightFlowQaEntry(JSString optionsJson);
+
 @JS('jsWriteRangeBinningFormulas')
 external JSPromise<JSObject> _jsWriteRangeBinningFormulas(JSString optionsJson);
 
@@ -541,6 +544,21 @@ Future<Map<String, dynamic>> writeQueryResultToSheet(String optionsJson) async {
     };
   } catch (e) {
     return {"success": false, "error": e.toString()};
+  }
+}
+
+Future<Map<String, dynamic>> appendInsightFlowQaEntry(String optionsJson) async {
+  try {
+    final jsObj = await _jsAppendInsightFlowQaEntry(optionsJson.toJS).toDart;
+    final response = PipelineResponse._(jsObj);
+    return {
+      "success": response.success,
+      "processedRows": response.processedRows,
+      "error": response.error,
+      "sheetName": response.sheetName,
+    };
+  } catch (e) {
+    return {"success": false, "processedRows": 0, "error": e.toString()};
   }
 }
 

@@ -101,6 +101,15 @@ Future<Map<String, dynamic>> writeQueryResultToSheet(String optionsJson) async {
   };
 }
 
+/// Appends an ordinary conversational answer to the Q&A worksheet (stub).
+Future<Map<String, dynamic>> appendInsightFlowQaEntry(String optionsJson) async {
+  return {
+    "success": false,
+    "processedRows": 0,
+    "error": "Q&A worksheet logging is only available via Excel Web Add-ins.",
+  };
+}
+
 /// Writes the Quality_Report worksheet — single implementation, used by both
 /// the automatic per-scan sync and the explicit export button (stub — Excel
 /// Web Add-in only).
