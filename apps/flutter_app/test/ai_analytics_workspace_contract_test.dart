@@ -1,8 +1,50 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/core/navigation/refresh_navigation.dart';
+import 'package:liquid_glass_widgets/features/auth/management_navigation.dart';
 
 void main() {
+  testWidgets('Back to Management Cell returns to the launching section', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    RefreshNavigation.bind('user', 'workspace', 'manager');
+    addTearDown(RefreshNavigation.clear);
+    RefreshNavigation.write('management_section', 'dataAccess');
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => openInsightFlowAnalysis(
+              context,
+              authorized: true,
+              initialView: 'AI_ANALYTICS',
+            ),
+            child: const Text('Open AI Analyst'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Open AI Analyst'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(RefreshNavigation.read('analysis_route'), 'analysis');
+    await tester.tap(find.text('Back to Management Cell'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open AI Analyst'), findsOneWidget);
+    expect(RefreshNavigation.read('management_section'), 'dataAccess');
+    expect(RefreshNavigation.read('analysis_route'), isNull);
+    expect(RefreshNavigation.read('analysis_view'), isNull);
+  });
+
   test('AI Analytics is a focused analysis and conversation command centre', () {
     final source = File(
       'lib/features/analysis/ai_analytics_workspace.dart',

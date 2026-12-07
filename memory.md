@@ -12,6 +12,7 @@
 
 ## Current status and priorities
 
+- AI Analyst navigation from the Management Cell includes a top-right return button. See the 2026-12-07 entry below.
 - Documentation governance: MERGED on PR #95.
 - Authentication regression fixes: DEPLOYED — live user journeys still require authorized manual verification.
 - Priority 1: complete live website and Excel Desktop acceptance testing.
@@ -114,3 +115,7 @@ deployment are pending validation.
 ### 2026-12-03 — Keep legacy Excel validation out of production publishing
 
 A source audit found that the legacy Excel workflow could publish to the shared `gh-pages` branch without the CAPTCHA build flags used by the canonical main publisher. Converted that workflow in the current candidate to validation-only while preserving its existing Flutter and Excel tests, removed its production environment and write permission, and added publication/credential regression contracts. The canonical main publisher remains unchanged. Historical branch definitions and the production environment branch policy still require verification before activation. No provider credentials, production settings, database, merge, or deployment are changed by this source correction; CI and genuine acceptance must be verified separately.
+
+### 2026-12-07 — Return from AI Analyst to the Management Cell
+
+The analysis route now supplies a back action in place of the floating InsightFlow brand. Returning reveals the existing Management Cell section and uses the route’s normal refresh-state cleanup. Standalone launches omit the return action.
