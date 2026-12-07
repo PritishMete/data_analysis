@@ -226,6 +226,21 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   String _sortBy = 'newest';
   String _statusFilter = 'all';
   String _locationFilter = 'all';
+  late bool _showAccessControls = widget.figmaWorkspaceUpload &&
+      (RefreshNavigation.read('dataset_panel') == 'access' ||
+          (RefreshNavigation.read('dataset_panel') == null &&
+              !canViewOriginal &&
+              !_can('dataset.upload') &&
+              !_can('dataset.upload.direct')));
+
+  void _selectDatasetPanel(bool access) {
+    if (_showAccessControls == access) return;
+    setState(() => _showAccessControls = access);
+    RefreshNavigation.write('dataset_panel', access ? 'access' : 'upload');
+    if (!access && selected == null && canViewOriginal && datasets.isNotEmpty) {
+      unawaited(_select(datasets.first));
+    }
+  }
   String? catalogError, requestsError;
   List<Map<String,dynamic>> datasets = [], catalog = [], members = [], requests = [], rows = [];
   List<Map<String,dynamic>> proposals = [];
@@ -628,6 +643,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         // fetched authorized dataset list and load its profile anew.
         unawaited(_select(refreshedSelected));
       } else if (widget.figmaWorkspaceUpload &&
+          !_showAccessControls &&
           canViewOriginal &&
           selected == null &&
           ds.isNotEmpty) {
@@ -1705,8 +1721,16 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     };
     return labels[status] ?? status.replaceAll('_', ' ').toUpperCase();
   }
-  Widget _eye(String s) => Text(s.toUpperCase(), style: const TextStyle(color: TechColors.textMuted, fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 1.3, fontFamily: 'monospace'));
-  Widget _surface(Widget child) => GlassCard(margin: EdgeInsets.zero, padding: const EdgeInsets.all(14), shape: const LiquidRoundedSuperellipse(borderRadius: 16), child: child);
+  Widget _eye(String s) => Text(s.toUpperCase(), style: const TextStyle(color: _figmaMuted, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.0));
+  Widget _surface(Widget child) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: _figmaPanel,
+      border: Border.all(color: _figmaLine),
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: child,
+  );
   bool _can(String capability) => widget.capabilities.contains(capability);
 
   bool get canViewOriginal => _can('dataset.view_original');
@@ -1722,7 +1746,21 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   bool get canCopy => !widget.readOnly &&
       widget.canRunAnalysis && !canViewOriginal;
 
-  Widget _action(String label, IconData icon, VoidCallback onTap, {bool active = false}) => GlassButton.custom(onTap: onTap, height: 36, shape: const LiquidRoundedSuperellipse(borderRadius: 12), label: label, child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 14, color: active ? TechColors.borderActive : TechColors.textPrimary), const SizedBox(width: 6), Text(label, style: TextStyle(color: active ? TechColors.borderActive : TechColors.textPrimary, fontSize: 9, fontWeight: FontWeight.w700, fontFamily: 'monospace'))]));
+  Widget _action(String label, IconData icon, VoidCallback onTap, {bool active = false}) =>
+      OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 16),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: active ? const Color(0xFF0B0D12) : _figmaText,
+          backgroundColor: active ? _figmaPrimary : const Color(0xFF1C2230),
+          side: BorderSide(color: active ? _figmaPrimary : _figmaLine),
+          minimumSize: const Size(0, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        ),
+      );
 
 
   static const Color _figmaPanel = Color(0xFF151922);
@@ -2418,21 +2456,60 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     );
   }
 
-  @override Widget build(BuildContext context) {
-    if (loading && widget.figmaWorkspaceUpload) {
-      return _buildFigmaDatasetUpload();
-    }
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.figmaWorkspaceUpload) return _buildManagedAccessControls();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _datasetPanelTab('Upload & preview', Icons.upload_file_outlined, false),
+            _datasetPanelTab('Manage datasets & access', Icons.shield_outlined, true),
+          ],
+        ),
+        const SizedBox(height: 20),
+        if (!_showAccessControls && error == null)
+          _buildFigmaDatasetUpload()
+        else
+          _buildManagedAccessControls(),
+      ],
+    );
+  }
+
+  Widget _datasetPanelTab(String label, IconData icon, bool access) {
+    final active = _showAccessControls == access;
+    return Semantics(
+      selected: active,
+      child: OutlinedButton.icon(
+        onPressed: () => _selectDatasetPanel(access),
+        icon: Icon(icon, size: 18),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: active ? _figmaViolet : _figmaMuted,
+          backgroundColor: active ? const Color(0xFF1C2230) : _figmaPanel,
+          side: BorderSide(color: active ? _figmaViolet : _figmaLine),
+          minimumSize: const Size(0, 48),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildManagedAccessControls() {
     if (loading) return ManagedDatasetAccessSkeleton(
       capabilities: widget.capabilities,
       readOnly: widget.readOnly,
     );
     if (error != null) return _surface(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Access is temporarily unavailable', style: TextStyle(color: TechColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w700)),
+      const Text('Access is temporarily unavailable', style: TextStyle(color: _figmaText, fontSize: 15, fontWeight: FontWeight.w700)),
       const SizedBox(height: 7),
-      const Text('We could not load the current access information. Please retry; no access settings were changed.', style: TextStyle(color: TechColors.textMuted, fontSize: 11, height: 1.4)),
+      const Text('We could not load the current access information. Please retry; no access settings were changed.', style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.4)),
       const SizedBox(height: 12), _action('RETRY', Icons.refresh, _load, active: true),
     ]));
-    if (widget.figmaWorkspaceUpload) return _buildFigmaDatasetUpload();
     final q = (search ?? '').trim().toLowerCase();
     final canManage = !widget.readOnly && _can('dataset.upload_grants.manage');
     final locationOptions = <String, String>{};
@@ -2482,7 +2559,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           const SizedBox(width: 9),
           const Expanded(child: Text(
             'The latest refresh could not be completed. Showing the last successfully loaded data; retry to sync again.',
-            style: TextStyle(color: TechColors.textMuted, fontSize: 10, height: 1.4),
+            style: TextStyle(color: _figmaMuted, fontSize: 10, height: 1.4),
           )),
           _action('RETRY', Icons.refresh, _load, active: true),
         ])),
@@ -2494,7 +2571,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           const SizedBox(width: 9),
           const Expanded(child: Text(
             'Manager upload permissions could not be verified. Upload is disabled until permissions refresh successfully.',
-            style: TextStyle(color: TechColors.textMuted, fontSize: 10, height: 1.4),
+            style: TextStyle(color: _figmaMuted, fontSize: 10, height: 1.4),
           )),
           _action('RETRY', Icons.refresh, _load, active: true),
         ])),
@@ -2502,12 +2579,12 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       ],
       _surface(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 42, height: 42, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFF0D3854), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.shield_outlined, color: Color(0xFF43C8F3), size: 22)),
+          Container(width: 42, height: 42, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFF1C2230), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.shield_outlined, color: _figmaViolet, size: 22)),
           const SizedBox(width: 12),
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Branch Data & Access', style: TextStyle(color: Color(0xFFE5F2FF), fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -.4)),
+            Text('Branch Data & Access', style: TextStyle(color: _figmaText, fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -.4)),
             SizedBox(height: 5),
-            Text('Manage source datasets, review access requests, and work within your authorized scope.', style: TextStyle(color: Color(0xFF9DBDDC), fontSize: 12, height: 1.45)),
+            Text('Manage source datasets, review access requests, and work within your authorized scope.', style: TextStyle(color: _figmaMuted, fontSize: 12, height: 1.45)),
           ])),
         ]),
         const SizedBox(height: 16),
@@ -2516,24 +2593,24 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
           Widget stat(String label, String value, IconData icon, Color accent) => Container(
             width: width, padding: const EdgeInsets.all(11),
-            decoration: BoxDecoration(color: const Color(0xFF061522), borderRadius: BorderRadius.circular(11), border: Border.all(color: accent.withValues(alpha: .35))),
+            decoration: BoxDecoration(color: const Color(0xFF1C2230), borderRadius: BorderRadius.circular(11), border: Border.all(color: accent.withValues(alpha: .35))),
             child: Row(children: [Icon(icon, color: accent, size: 18), const SizedBox(width: 8), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(value, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 3), Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF9DBDDC), fontSize: 9)),
+              const SizedBox(height: 3), Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _figmaMuted, fontSize: 9)),
             ]))]),
           );
           return Wrap(spacing: gap, runSpacing: gap, children: [
-            stat('Managed datasets', datasets.length.toString(), Icons.dataset_outlined, const Color(0xFF00CFFF)),
-            stat('Catalog resources', catalogError == null ? catalog.length.toString() : '—', Icons.storage_outlined, const Color(0xFF168BFF)),
+            stat('Managed datasets', datasets.length.toString(), Icons.dataset_outlined, _figmaCyan),
+            stat('Catalog resources', catalogError == null ? catalog.length.toString() : '—', Icons.storage_outlined, _figmaViolet),
             stat('Access requests', requestsError == null ? requests.length.toString() : '—', Icons.pending_actions_outlined, const Color(0xFFFFB454)),
-            stat('People in scope', members.length.toString(), Icons.groups_outlined, const Color(0xFF00D89A)),
+            stat('People in scope', members.length.toString(), Icons.groups_outlined, _figmaPrimary),
           ]);
         }),
         const SizedBox(height: 14),
         Wrap(spacing: 10, runSpacing: 9, crossAxisAlignment: WrapCrossAlignment.center, children: [
         const SizedBox(height: 10),
         _eye('RESOURCE SEARCH'),
-        LayoutBuilder(builder: (context, constraints) => SizedBox(width: constraints.maxWidth < 350 ? constraints.maxWidth : 320, child: TextField(onChanged: (v) => setState(() => search = v), style: const TextStyle(color: TechColors.textPrimary, fontSize: 12), decoration: InputDecoration(hintText: 'Search managed resources', prefixIcon: const Icon(Icons.search, size: 16), isDense: true, suffixIcon: (search ?? '').isEmpty ? null : IconButton(tooltip: 'Clear search', onPressed: () => setState(() => search = ''), icon: const Icon(Icons.close, size: 16)))))),
+        LayoutBuilder(builder: (context, constraints) => SizedBox(width: constraints.maxWidth < 350 ? constraints.maxWidth : 320, child: TextField(onChanged: (v) => setState(() => search = v), style: const TextStyle(color: _figmaText, fontSize: 12), decoration: InputDecoration(hintText: 'Search managed resources', prefixIcon: const Icon(Icons.search, size: 16), isDense: true, suffixIcon: (search ?? '').isEmpty ? null : IconButton(tooltip: 'Clear search', onPressed: () => setState(() => search = ''), icon: const Icon(Icons.close, size: 16)))))),
         SizedBox(width: 150, child: DropdownButtonFormField<String>(
           value: _sortBy,
           isExpanded: true,
@@ -2587,7 +2664,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       ],
       const SizedBox(height: 12),
       _surface(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(filtered.length.toString() + (filtered.length == 1 ? ' managed resource' : ' managed resources'), style: const TextStyle(color: TechColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w700)), const SizedBox(height: 8),
+        Text(filtered.length.toString() + (filtered.length == 1 ? ' managed resource' : ' managed resources'), style: const TextStyle(color: _figmaText, fontSize: 13, fontWeight: FontWeight.w700)), const SizedBox(height: 8),
         if (filtered.isEmpty) Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Text(
@@ -2595,22 +2672,29 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                 ? 'No managed resources are available in this authorized scope yet.'
                 : 'No resources match the current search and filters. Clear a filter or try another term.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: TechColors.textMuted, fontSize: 11, height: 1.4),
+            style: const TextStyle(color: _figmaMuted, fontSize: 11, height: 1.4),
           ),
         ),
         ...filtered.map((d) {
           final sel = d['dataset_id']?.toString() == selected?['dataset_id']?.toString();
           return Padding(padding: const EdgeInsets.only(bottom: 6), child: GlassContainer(useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass, shape: const LiquidRoundedSuperellipse(borderRadius: 13), padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), child: InkWell(onTap: () => _select(d), borderRadius: BorderRadius.circular(13), child: Row(children: [
-            Icon(sel ? Icons.dataset_rounded : Icons.insert_drive_file_outlined, size: 16, color: sel ? TechColors.borderActive : TechColors.textMuted), const SizedBox(width: 9),
+            Icon(sel ? Icons.dataset_rounded : Icons.insert_drive_file_outlined, size: 16, color: sel ? _figmaViolet : _figmaMuted), const SizedBox(width: 9),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_name(d), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: TechColors.textPrimary, fontSize: 11, fontWeight: FontWeight.w700)),
+              Text(_name(d), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _figmaText, fontSize: 11, fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
-              Text(_displayStatus(d) + ' · ' + (d['row_count'] ?? '—').toString() + ' ROWS · ' + (d['column_count'] ?? '—').toString() + ' COLUMNS · ' + (d['current_version'] ?? '—').toString(), style: const TextStyle(color: TechColors.textMuted, fontSize: 8, fontFamily: 'monospace')),
+              Text(_displayStatus(d) + ' · ' + (d['row_count'] ?? '—').toString() + ' ROWS · ' + (d['column_count'] ?? '—').toString() + ' COLUMNS · ' + (d['current_version'] ?? '—').toString(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),
             ])),
-            if (sel) const Icon(CupertinoIcons.chevron_right, size: 14, color: TechColors.borderActive),
+            if (sel) const Icon(CupertinoIcons.chevron_right, size: 14, color: _figmaViolet),
           ]))));
         }),
       ])),
+      if (!widget.readOnly && (_can('dataset.copy.request') ||
+          _can('dataset.copy_requests.review') ||
+          _can('dataset.upload_grants.manage'))) ...[
+        const SizedBox(height: 12),
+        _accessPanel(),
+        const SizedBox(height: 12),
+      ],
       if (selected != null) ...[const SizedBox(height: 12), _detail()],
     ]);
   }
@@ -2622,7 +2706,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     final end = (offset + rows.length).clamp(0, total);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _surface(Wrap(spacing: 10, runSpacing: 9, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_eye('SELECTED DATASET'), const SizedBox(height: 3), Text(_name(d), style: const TextStyle(color: TechColors.textPrimary, fontSize: 17, fontWeight: FontWeight.w700))]),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_eye('SELECTED DATASET'), const SizedBox(height: 3), Text(_name(d), style: const TextStyle(color: _figmaText, fontSize: 17, fontWeight: FontWeight.w700))]),
         _stat('ROWS', (d['row_count'] ?? '—').toString()), _stat('COLUMNS', (d['column_count'] ?? '—').toString()), _stat('VERSION', (d['current_version'] ?? '—').toString()), _stat('STATUS', _displayStatus(d)),
         if (canCopy) _action('COPY DATASET', Icons.copy_outlined, _startWorking, active: true),
         if (canViewOriginal) ...[
@@ -2638,14 +2722,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       ])),
       const SizedBox(height: 12),
       if (canViewOriginal) _surface(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _eye('DATASET PREVIEW'), const SizedBox(height: 5), Text(total == 0 ? 'EMPTY DATASET' : 'SHOWING ' + (offset + 1).toString() + '–' + end.toString() + ' OF ' + total.toString(), style: const TextStyle(color: TechColors.textMuted, fontSize: 9, fontFamily: 'monospace')), const SizedBox(height: 8),
-        if (rowsLoading) const SizedBox(height: 220, child: Center(child: CircularProgressIndicator(strokeWidth: 1.7, color: TechColors.borderActive)))
+        _eye('DATASET PREVIEW'), const SizedBox(height: 5), Text(total == 0 ? 'EMPTY DATASET' : 'SHOWING ' + (offset + 1).toString() + '–' + end.toString() + ' OF ' + total.toString(), style: const TextStyle(color: _figmaMuted, fontSize: 9, fontFamily: 'monospace')), const SizedBox(height: 8),
+        if (rowsLoading) const SizedBox(height: 220, child: Center(child: CircularProgressIndicator(strokeWidth: 1.7, color: _figmaViolet)))
         else if (rowsError != null) Column(children: [Text(rowsError!, style: const TextStyle(color: TechColors.statusRed)), const SizedBox(height: 8), _action('RETRY', Icons.refresh, _loadRows, active: true)])
         else if (cols.isEmpty || total == 0) _eye('NO ROWS / NO COLUMNS')
         else SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
           headingRowHeight: 36, dataRowMinHeight: 32, dataRowMaxHeight: 44, columnSpacing: 20,
-          headingTextStyle: const TextStyle(color: TechColors.borderActive, fontSize: 8, fontFamily: 'monospace', fontWeight: FontWeight.w700),
-          dataTextStyle: const TextStyle(color: TechColors.textPrimary, fontSize: 9),
+          headingTextStyle: const TextStyle(color: _figmaViolet, fontSize: 8, fontFamily: 'monospace', fontWeight: FontWeight.w700),
+          dataTextStyle: const TextStyle(color: _figmaText, fontSize: 9),
           columns: cols.map((c) => DataColumn(label: Text(c))).toList(),
           rows: rows.map((r) {
             final data = r['row_data'] is Map ? Map<String,dynamic>.from(r['row_data']) : <String,dynamic>{};
@@ -2654,17 +2738,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         )),
         if (!rowsLoading && rowsError == null && total > 0) Padding(padding: const EdgeInsets.only(top: 9), child: Row(children: [
           _action('PREVIOUS', Icons.chevron_left, offset == 0 ? () {} : () { setState(() => offset = (offset - pageSize).clamp(0, total)); _loadRows(); }),
-          const Spacer(), Text('PAGE ' + ((offset ~/ pageSize) + 1).toString() + ' / ' + (total / pageSize).ceil().toString(), style: const TextStyle(color: TechColors.textMuted, fontSize: 8, fontFamily: 'monospace')), const Spacer(),
+          const Spacer(), Text('PAGE ' + ((offset ~/ pageSize) + 1).toString() + ' / ' + (total / pageSize).ceil().toString(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')), const Spacer(),
           _action('NEXT', Icons.chevron_right, offset + pageSize >= total ? () {} : () { setState(() => offset += pageSize); _loadRows(); }),
         ])),
       ])),
-      if (!widget.readOnly && (_can('dataset.copy.request') ||
-          _can('dataset.copy_requests.review') ||
-          _can('dataset.upload_grants.manage'))) ...[
-        const SizedBox(height: 12),
-        _accessPanel(),
-        const SizedBox(height: 12),
-      ],
+
       _surface(Wrap(spacing: 8, runSpacing: 8, children: [
         _action('BACK TO DATASETS', Icons.arrow_back, () {
           RefreshNavigation.write('dataset_selection', null);
@@ -2679,12 +2757,12 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   }
 
   Widget _proposalPanel() => _surface(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    const Text('Original dataset proposals', style: TextStyle(color: TechColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w700)),
+    const Text('Original dataset proposals', style: TextStyle(color: _figmaText, fontSize: 15, fontWeight: FontWeight.w700)),
     const SizedBox(height: 4),
-    Text(_can('dataset.proposal.review') ? 'Review proposals only for branches currently assigned to you.' : 'Your proposals remain private until the assigned Branch Head reviews them.', style: const TextStyle(color: TechColors.textMuted, fontSize: 10, height: 1.4)),
+    Text(_can('dataset.proposal.review') ? 'Review proposals only for branches currently assigned to you.' : 'Your proposals remain private until the assigned Branch Head reviews them.', style: const TextStyle(color: _figmaMuted, fontSize: 10, height: 1.4)),
     const SizedBox(height: 9),
     if (proposalsError != null) Text(proposalsError!, style: const TextStyle(color: TechColors.statusRed, fontSize: 10)),
-    if (proposals.isEmpty && proposalsError == null) const Text('No proposals in your authorized scope.', style: TextStyle(color: TechColors.textMuted, fontSize: 10)),
+    if (proposals.isEmpty && proposalsError == null) const Text('No proposals in your authorized scope.', style: TextStyle(color: _figmaMuted, fontSize: 10)),
     ...proposals.map((p) {
       final status = (p['status']?.toString() ?? 'pending').toLowerCase();
       final pending = status == 'pending' || status == 'submitted';
@@ -2703,11 +2781,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         shape: const LiquidRoundedSuperellipse(borderRadius: 11), padding: const EdgeInsets.all(10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            const Icon(Icons.fact_check_outlined, color: Color(0xFF43C8F3), size: 17), const SizedBox(width: 8),
+            const Icon(Icons.fact_check_outlined, color: _figmaViolet, size: 17), const SizedBox(width: 8),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((p['original_filename'] ?? p['dataset_id'] ?? 'Dataset proposal').toString(), style: const TextStyle(color: TechColors.textPrimary, fontSize: 10, fontWeight: FontWeight.w700)),
+              Text((p['original_filename'] ?? p['dataset_id'] ?? 'Dataset proposal').toString(), style: const TextStyle(color: _figmaText, fontSize: 10, fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
-              Text('STATUS: ' + statusLabel + ' · BASE: ' + (p['base_version_id'] ?? '—').toString(), style: const TextStyle(color: TechColors.textMuted, fontSize: 8, fontFamily: 'monospace')),
+              Text('STATUS: ' + statusLabel + ' · BASE: ' + (p['base_version_id'] ?? '—').toString(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),
             ])),
             if (canReview) ...[
               _action('APPROVE', Icons.check, () => _decideProposal(p['proposal_id'].toString(), true), active: true),
@@ -2715,22 +2793,22 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               _action('REJECT', Icons.close, () => _decideProposal(p['proposal_id'].toString(), false)),
             ],
           ]),
-          if (rejection != null && rejection.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Review note: ' + rejection, style: const TextStyle(color: TechColors.textMuted, fontSize: 10))),
+          if (rejection != null && rejection.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Review note: ' + rejection, style: const TextStyle(color: _figmaMuted, fontSize: 10))),
         ]),
       ));
     }),
     Align(alignment: Alignment.centerRight, child: _action('REFRESH PROPOSALS', Icons.refresh, _loadProposals)),
   ]));
 
-  Widget _stat(String label, String value) => GlassContainer(useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass, shape: const LiquidRoundedSuperellipse(borderRadius: 11), padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_eye(label), const SizedBox(height: 2), Text(value, style: const TextStyle(color: TechColors.textPrimary, fontSize: 10, fontWeight: FontWeight.w700, fontFamily: 'monospace'))]));
+  Widget _stat(String label, String value) => GlassContainer(useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass, shape: const LiquidRoundedSuperellipse(borderRadius: 11), padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_eye(label), const SizedBox(height: 2), Text(value, style: const TextStyle(color: _figmaText, fontSize: 10, fontWeight: FontWeight.w700, fontFamily: 'monospace'))]));
 
   Widget _accessPanel() => _surface(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    const Text('Dataset authorization workflow', style: TextStyle(color: TechColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w700)),
+    const Text('Dataset authorization workflow', style: TextStyle(color: _figmaText, fontSize: 15, fontWeight: FontWeight.w700)),
     const SizedBox(height: 5),
-    const Text('The assigned Branch Head manages the trusted branch original. Managers may publish only when they hold an active explicit upload grant for the exact branch; otherwise changes remain proposals. Organization Owners have organization-wide read and oversight access, not branch master-data write authority. Team Leads and employees work only on individually authorized copies.', style: TextStyle(color: TechColors.textMuted, fontSize: 11, height: 1.4)),
+    const Text('The assigned Branch Head manages the trusted branch original. Managers may publish only when they hold an active explicit upload grant for the exact branch; otherwise changes remain proposals. Organization Owners have organization-wide read and oversight access, not branch master-data write authority. Team Leads and employees work only on individually authorized copies.', style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.4)),
     const SizedBox(height: 10),
     if (_can('dataset.copy.request')) ...[
-      const Text('BRANCH DATA CATALOG', style: TextStyle(color: TechColors.borderActive, fontSize: 9, fontWeight: FontWeight.w700, fontFamily: 'monospace')),
+      const Text('BRANCH DATA CATALOG', style: TextStyle(color: _figmaViolet, fontSize: 9, fontWeight: FontWeight.w700, fontFamily: 'monospace')),
       const SizedBox(height: 6),
       if (catalogError != null)
         Row(children: [
@@ -2738,16 +2816,16 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           _action('RETRY', Icons.refresh, _loadCatalog, active: true),
         ])
       else if (catalog.isEmpty)
-        const Text('No copyable datasets are available in your authorized scope.', style: TextStyle(color: TechColors.textMuted, fontSize: 10)),
+        const Text('No copyable datasets are available in your authorized scope.', style: TextStyle(color: _figmaMuted, fontSize: 10)),
       ...catalog.map((d) => Padding(
         padding: const EdgeInsets.only(bottom: 5),
         child: GlassContainer(useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass,
           shape: const LiquidRoundedSuperellipse(borderRadius: 11), padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
           child: Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(d['dataset_name']?.toString() ?? d['dataset_id']?.toString() ?? 'Dataset', style: const TextStyle(color: TechColors.textPrimary, fontSize: 10, fontWeight: FontWeight.w700)),
+              Text(d['dataset_name']?.toString() ?? d['dataset_id']?.toString() ?? 'Dataset', style: const TextStyle(color: _figmaText, fontSize: 10, fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
-              Text(d['location_name']?.toString() ?? 'Branch', style: const TextStyle(color: TechColors.textMuted, fontSize: 8, fontFamily: 'monospace')),
+              Text(d['location_name']?.toString() ?? 'Branch', style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),
             ])),
             _action('REQUEST COPY', Icons.lock_open_outlined, () => _requestCopy(d['dataset_id'].toString()), active: true),
           ]),
@@ -2755,7 +2833,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       )),
     ],
     if (_can('dataset.copy_requests.review')) ...[
-      const Text('PENDING / RECENT REQUESTS', style: TextStyle(color: TechColors.borderActive, fontSize: 9, fontWeight: FontWeight.w700, fontFamily: 'monospace')),
+      const Text('PENDING / RECENT REQUESTS', style: TextStyle(color: _figmaViolet, fontSize: 9, fontWeight: FontWeight.w700, fontFamily: 'monospace')),
       const SizedBox(height: 6),
       if (requestsError != null)
         Row(children: [
@@ -2763,16 +2841,16 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           _action('RETRY', Icons.refresh, _loadCopyRequests, active: true),
         ])
       else if (requests.isEmpty)
-        const Text('No copy authorization requests.', style: TextStyle(color: TechColors.textMuted, fontSize: 10)),
+        const Text('No copy authorization requests.', style: TextStyle(color: _figmaMuted, fontSize: 10)),
       ...requests.map((r) => Padding(
         padding: const EdgeInsets.only(bottom: 5),
         child: GlassContainer(useOwnLayer: true, quality: GlassQuality.minimal, settings: TechColors.panelGlass,
           shape: const LiquidRoundedSuperellipse(borderRadius: 11), padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
           child: Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((r['requester_name']?.toString() ?? r['requester_employee_id']?.toString() ?? 'Employee') + ' · ' + (r['dataset_id']?.toString() ?? 'dataset'), style: const TextStyle(color: TechColors.textPrimary, fontSize: 10, fontWeight: FontWeight.w700)),
+              Text((r['requester_name']?.toString() ?? r['requester_employee_id']?.toString() ?? 'Employee') + ' · ' + (r['dataset_id']?.toString() ?? 'dataset'), style: const TextStyle(color: _figmaText, fontSize: 10, fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
-              Text((r['status']?.toString() ?? 'pending').toUpperCase(), style: const TextStyle(color: TechColors.textMuted, fontSize: 8, fontFamily: 'monospace')),
+              Text((r['status']?.toString() ?? 'pending').toUpperCase(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),
             ])),
             if (r['status']?.toString() == 'pending') ...[
               _action('APPROVE', Icons.check, () => _decideRequest(r['request_id'].toString(), true), active: true),
