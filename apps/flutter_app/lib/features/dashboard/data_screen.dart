@@ -3113,6 +3113,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   Future<Map<String, dynamic>> _writeAuthorizedQualityReportWorksheet(
     Map<String, dynamic> payload,
   ) async {
+    return _withWorksheetCreationAuthorization(
+      () => writeQualityReportWorksheet(json.encode(payload)),
+    );
+  }
+
+  Future<Map<String, dynamic>> _withWorksheetCreationAuthorization(
+    Future<Map<String, dynamic>> Function() write,
+  ) async {
     final authorized = await authorizeExcelWorksheetCreation(
       backendBaseUrl: _backendBaseUrl,
     );
@@ -3121,7 +3129,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     }
 
     try {
-      return await writeQualityReportWorksheet(json.encode(payload));
+      return await write();
     } finally {
       clearExcelMutationAuthorization();
     }
@@ -3331,14 +3339,16 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           ).hasMatch(userText);
           try {
             if (!chartRequested) {
-              final qaResult = await appendInsightFlowQaEntry(
-                json.encode({
-                  "question": userText,
-                  "answer": localResult['message'] ?? 'Here is what I found:',
-                  "result": tableText,
-                  "sourceWorksheet": selectedSourceSheet ?? activeSheetName ?? '',
-                  "privacyMode": "Local only",
-                }),
+              final qaResult = await _withWorksheetCreationAuthorization(
+                () => appendInsightFlowQaEntry(
+                  json.encode({
+                    "question": userText,
+                    "answer": localResult['message'] ?? 'Here is what I found:',
+                    "result": tableText,
+                    "sourceWorksheet": selectedSourceSheet ?? activeSheetName ?? '',
+                    "privacyMode": "Local only",
+                  }),
+                ),
               );
               if (qaResult["success"] == true) {
                 sheetNote = "\n\n📝 Saved this Q&A to the 'InsightFlow_QA' sheet.";
