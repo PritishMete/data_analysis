@@ -7,7 +7,7 @@ import '../services/diagnostic_telemetry_service.dart';
 
 @JS('window.InsightFlowAuthCaptcha.requestOutcome')
 external JSPromise<JSString> _requestOutcome(
-  JSString siteKey, JSString action, JSFunction onDiagnostic,
+  JSString siteKey, JSString action, JSFunction onDiagnostic, JSString fallbackKey,
 );
 
 @JS('window.InsightFlowAuthCaptcha.preload')
@@ -65,6 +65,7 @@ Future<String> requestAuthCaptcha(String siteKey, String action) async {
       ((JSString code) {
         report('captcha_provider_event', 'warning', _safeCode(code.toDart));
       }).toJS,
+      const String.fromEnvironment('INSIGHTFLOW_HCAPTCHA_SITE_KEY').toJS,
     ).toDart;
     outcome = jsonDecode(raw.toDart);
   } catch (_) {

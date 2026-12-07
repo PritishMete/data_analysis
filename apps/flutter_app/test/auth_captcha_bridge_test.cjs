@@ -65,6 +65,7 @@ function setup({width = 1440, preload = true, renderThrows = false, synchronousT
     focused: () => focused,
     timers: () => timers.size,
     scripts: () => document.head.children,
+    installHCaptcha: () => { window.hcaptcha = provider; },
     installProvider: () => { window.turnstile = provider; },
     expire: delay => {
       for (const [id, timer] of [...timers]) {
@@ -324,4 +325,20 @@ test("cancel while provider is loading does not reopen an old dialog", async () 
   assert.equal(await retry, "fresh-google-token");
   assert.equal(env.removed(), 1);
   assert.equal(env.timers(), 0);
+});
+
+test("Google sign-in switches provider once after a Turnstile failure", async () => {
+  const env = setup();
+  env.installHCaptcha();
+  const result = env.requestOutcome("primary", "google_sign_in", null, "fallback");
+  await flush();
+  const primary = env.options();
+  assert.equal(primary.retry, "never");
+  primary["error-callback"]("300010");
+  await flush();
+  assert.equal(env.options().sitekey, "fallback");
+  primary.callback("stale");
+  env.options().callback("verified");
+  assert.deepEqual(JSON.parse(await result), {token: "hcaptcha:verified"});
+  assert.equal(env.renders(), 2);
 });
