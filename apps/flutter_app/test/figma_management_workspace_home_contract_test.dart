@@ -129,4 +129,62 @@ void main() {
     expect(source, contains('_buildFigmaMobileViewport(viewport)'));
   });
 
+  test('Management navigation outer edges are square at every breakpoint', () {
+    final source =
+        File('lib/features/auth/management_shell.dart').readAsStringSync();
+
+    String region(String start, String end) {
+      final first = source.indexOf(start);
+      final last = source.indexOf(end, first + start.length);
+      expect(first, greaterThanOrEqualTo(0));
+      expect(last, greaterThan(first));
+      return source.substring(first, last);
+    }
+
+    final desktopFrame = region(
+      'Widget _buildFigmaDesktopFrame(',
+      'Widget _figmaRailButton(',
+    );
+    expect(desktopFrame, contains('return ClipRect('));
+    expect(desktopFrame, isNot(contains('ClipRRect(')));
+
+    final desktopSidebar = region(
+      'Widget _buildFigmaDesktopSidebar(',
+      'child: Stack(',
+    );
+    expect(desktopSidebar, contains('borderRadius: BorderRadius.zero'));
+    expect(desktopSidebar, isNot(contains('BorderRadius.circular(')));
+
+    final desktopNavbar = region(
+      'Widget _buildFigmaDesktopTopBar(',
+      'child: Stack(',
+    );
+    expect(desktopNavbar, isNot(contains('borderRadius:')));
+
+    final tabletRail = region(
+      'Widget _buildFigmaTabletRail(',
+      'child: Stack(',
+    );
+    expect(tabletRail, isNot(contains('borderRadius:')));
+
+    final tabletNavbar = region(
+      'Widget _buildFigmaTabletViewport(',
+      'child: Row(',
+    );
+    expect(tabletNavbar, isNot(contains('borderRadius:')));
+
+    final mobileDrawer = region(
+      'Widget _buildFigmaMobileDrawer(',
+      'child: SafeArea(',
+    );
+    expect(mobileDrawer, contains('borderRadius: BorderRadius.zero'));
+    expect(mobileDrawer, isNot(contains('Radius.circular(')));
+
+    final mobileNavbar = region(
+      'Widget _buildFigmaMobileViewport(',
+      'child: Row(',
+    );
+    expect(mobileNavbar, isNot(contains('borderRadius:')));
+  });
+
 }

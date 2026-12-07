@@ -4703,7 +4703,7 @@ class _ManagementShellState extends State<ManagementShell> {
       child: Container(
         decoration: BoxDecoration(
           color: _figmaPanel,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.zero,
           border: Border.all(color: _figmaLine),
         ),
         child: Stack(
@@ -5514,8 +5514,8 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _buildFigmaDesktopFrame(BoxConstraints viewport) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
+    // Clip overflow at the viewport edge without rounding the navigation chrome.
+    return ClipRect(
       child: ColoredBox(
         color: _figmaBackground,
         child: Stack(
@@ -5715,10 +5715,7 @@ class _ManagementShellState extends State<ManagementShell> {
       width: 216,
       backgroundColor: _figmaPanel,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(
-          topRight: Radius.circular(16),
-          bottomRight: Radius.circular(16),
-        ),
+        borderRadius: BorderRadius.zero,
       ),
       child: SafeArea(
         child: Column(
