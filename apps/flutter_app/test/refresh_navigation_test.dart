@@ -12,6 +12,7 @@ void main() {
     final saved = <String, String>{
       'management_section': 'dataAccess',
       'dataset_selection': 'dataset_123',
+      'dataset_panel': 'access',
       'analysis_route': 'analysis',
       'analysis_view': 'PREVIEW',
       'analysis_working_copy': 'copy_123',
@@ -34,6 +35,7 @@ void main() {
       snapshot({
         'management_section': 'unknown-admin-page',
         'analysis_view': 'UNKNOWN',
+        'dataset_panel': 'unknown',
         'analysis_route': 'https://example.invalid',
         'analysis_working_copy': '../private',
         'account_page': true,
