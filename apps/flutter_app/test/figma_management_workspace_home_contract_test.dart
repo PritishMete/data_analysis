@@ -227,8 +227,8 @@ void main() {
       expect(last, greaterThan(first));
       final view = source.substring(first, last);
       expect(view, contains('final navigation = _figmaNavigationItems();'));
-      expect(view, contains('_figmaNavigationTap(item.$1)'));
-      expect(view, contains('_figmaNavigationActive(item.$1)'));
+      expect(view, contains(r'_figmaNavigationTap(item.$1)'));
+      expect(view, contains(r'_figmaNavigationActive(item.$1)'));
       expect(view, contains('ListView'));
       expect(view, isNot(contains('insightsActive')));
     }
