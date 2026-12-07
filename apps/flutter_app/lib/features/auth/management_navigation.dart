@@ -31,16 +31,17 @@ void openInsightFlowAnalysis(
   RefreshNavigation.write('analysis_working_copy', managedWorkingCopyId);
   RefreshNavigation.write('analysis_view', initialView);
   if (!restoreAccount) RefreshNavigation.write('account_page', null);
-  Navigator.of(context).push(
+  final navigator = Navigator.of(context);
+  navigator.push(
     MaterialPageRoute(
-      builder: (routeContext) => DataScreen(
+      builder: (_) => DataScreen(
         managedDatasetId: managedDatasetId,
         managedVersionId: managedVersionId,
         managedWorkingCopyId: managedWorkingCopyId,
         initialView: initialView,
         analysisAuthorized: authorized,
         restoreAccountPage: restoreAccount,
-        onBackToManagement: () => Navigator.of(routeContext).maybePop(),
+        onBackToManagement: () => navigator.maybePop(),
       ),
     ),
   ).whenComplete(() {
