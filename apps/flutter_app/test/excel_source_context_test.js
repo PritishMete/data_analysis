@@ -44,6 +44,18 @@ async function main(){
   assert.strictEqual(await context.window.establishInsightFlowSourceFromActiveWorksheet(),'Restaurants');
   const storedRange=JSON.parse(state.settings['InsightFlow.SourceWorksheet']);
   assert.strictEqual(storedRange.rangeAddress,'Restaurants!A1:B2');
+
+  // Non-cell Excel selections (for example a chart or shape) must fall back
+  // to the active worksheet instead of throwing from the catch path.
+  const originalGetSelectedRange = workbook.getSelectedRange;
+  workbook.getSelectedRange = () => { throw new Error('The current selection is invalid for this operation.'); };
+  state.settings = {};
+  assert.strictEqual(await context.window.establishInsightFlowSourceFromActiveWorksheet(),'Restaurants');
+  const nonCellSource = JSON.parse(state.settings['InsightFlow.SourceWorksheet']);
+  assert.strictEqual(nonCellSource.name,'Restaurants');
+  assert.strictEqual(nonCellSource.rangeAddress,null);
+  workbook.getSelectedRange = originalGetSelectedRange;
+
   state.active='Quality_Report';
   assert.strictEqual(await context.window.getInsightFlowSourceWorksheetName(),'Restaurants');
 
