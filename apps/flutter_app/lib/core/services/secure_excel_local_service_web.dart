@@ -27,6 +27,10 @@ class SecureExcelLocalService {
     final hasIdentifierReference = RegExp(r'\b(?:restaurant\s*ids?|restaurant[_ ]?identifier|duplicates?\s+[a-z0-9_]+\s+(?:values?|ids?))\b').hasMatch(lower);
     if (hasCheckVerb && (hasMissing || hasDuplicate) && (hasMissing || hasIdentifierReference)) return true;
     final hasCount = RegExp(r'\b(?:count|how many|number of)\b').hasMatch(lower);
+    final hasFilteredCount = hasCount &&
+        RegExp(r'\b(?:male|female|man|woman|men|women)\b').hasMatch(lower) &&
+        RegExp(r'\b(?:age|aged|older|younger)\b').hasMatch(lower);
+    if (hasFilteredCount) return true;
     final hasGrouping = RegExp(r'\b(?:each|per|by|group(?:ed)?\s+by)\b').hasMatch(lower);
     if (hasCount && hasGrouping) return true;
 

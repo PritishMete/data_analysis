@@ -26,6 +26,19 @@ async function run() {
   ];
   const original = clone(source);
 
+  const customerSource = [
+    ['Customer ID', 'Gender', 'Age', 'Spend'],
+    [1, 'Male', 35, 100],
+    [2, 'Female', 40, 200],
+    [3, 'Male', 34, 150],
+    [4, 'Male', 52, 175],
+  ];
+  const filteredCount = await execute(customerSource, 'how many male customers over 34 age');
+  assert.strictEqual(filteredCount.success, true);
+  assert.strictEqual(filteredCount.operation.rows[0].Count, 2);
+  assert.strictEqual(filteredCount.local_secure, true);
+  assert.match(filteredCount.message, /locally on this PC/i);
+
   const cuisineSource = [['cuisine','cost'],['North Indian',3226910],['Chinese',1990023],['Indian',1722723],['Biryani',1470121],['South Indian',1064058],['Italian',900000]];
   const cuisineResult = await execute(cuisineSource, 'Create a bar chart of the top 5 cuisines by cost.');
   assert.strictEqual(cuisineResult.success, true);
