@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:js_interop';
 
+import 'captcha_timeout.dart';
+
 import '../services/diagnostic_telemetry_service.dart';
 
 @JS('window.InsightFlowAuthCaptcha.requestOutcome')
@@ -97,7 +99,9 @@ Future<String> requestAuthCaptcha(String siteKey, String action) async {
     '200500' || 'provider_unavailable' || 'script_load_failed' || 'render_failed' =>
       'CAPTCHA could not connect. Check your internet connection and try again.',
     '110600' || '110620' || 'challenge_timeout' || 'challenge_expired' ||
-    'interactive_timeout' => 'CAPTCHA timed out. Please try again.',
+    'interactive_timeout' => throw CaptchaTimeout(
+        code.startsWith('110') ? code : _safeCode(outcome is Map ? outcome['lastProviderCode'] : null),
+      ),
     'unsupported_browser' =>
       'CAPTCHA is not supported in this browser. Try an updated browser.',
     _ => 'CAPTCHA could not be completed. Please try again.',

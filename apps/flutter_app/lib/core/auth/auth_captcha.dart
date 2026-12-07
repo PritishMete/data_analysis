@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/backend_origin.dart';
 import '../services/diagnostic_telemetry_service.dart';
+import 'captcha_timeout.dart';
 import 'auth_captcha_bridge_stub.dart'
     if (dart.library.js_interop) 'auth_captcha_bridge_web.dart' as bridge;
 
@@ -23,6 +24,8 @@ Future<String?> resolveAuthCaptchaToken({
   String token;
   try {
     token = (await challenge(siteKey, action)).trim();
+  } on CaptchaTimeout {
+    rethrow;
   } on StateError catch (error) {
     const safeMessages = {
       'CAPTCHA configuration is unavailable for this website. Please contact support.',

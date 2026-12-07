@@ -5,8 +5,22 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../lib/core/auth/auth_captcha.dart';
+import '../lib/core/auth/captcha_timeout.dart';
 
 void main() {
+  test('timeout preserves the provider code and ignores nonnumeric details', () async {
+    for (final code in ['300010', 'untrusted payload']) {
+      final timeout = CaptchaTimeout(code);
+      await expectLater(resolveAuthCaptchaToken(
+        enabled: true, siteKey: 'test', action: 'google_sign_in',
+        challenge: (_, __) async => throw timeout,
+      ), throwsA(same(timeout)));
+      expect(timeout.message, code == '300010'
+          ? 'CAPTCHA timed out. Cloudflare code: 300010.'
+          : 'CAPTCHA timed out. Please try again.');
+    }
+  });
+
   test('disabled rollout never opens a challenge', () async {
     expect(await resolveAuthCaptchaToken(
       enabled: false, siteKey: '', action: 'sign_up',
