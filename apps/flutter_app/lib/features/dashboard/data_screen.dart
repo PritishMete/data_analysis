@@ -13,7 +13,6 @@ import '../../core/interop/excel_mutation_authorization.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../auth/account_management_screen.dart';
 import '../auth/management_navigation.dart';
-import '../../widgets/insightflow_floating_brand.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../app_colors.dart';
@@ -169,6 +168,7 @@ class DataScreen extends StatefulWidget {
     this.initialView = "ALL_SYSTEMS",
     this.analysisAuthorized = false,
     this.restoreAccountPage = false,
+    this.onBackToManagement,
   });
 
   final String? managedDatasetId;
@@ -177,6 +177,7 @@ class DataScreen extends StatefulWidget {
   final String initialView;
   final bool analysisAuthorized;
   final bool restoreAccountPage;
+  final VoidCallback? onBackToManagement;
 
   @override
   State<DataScreen> createState() => DataScreenState();
@@ -6527,8 +6528,21 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
               child: SafeArea(
                 child: Column(
                   children: [
-                    // Leave room for the floating InsightFlow brand control.
-                    const SizedBox(height: 56),
+                    if (widget.onBackToManagement != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 18, 4),
+                          child: TextButton.icon(
+                            onPressed: widget.onBackToManagement,
+                            style: TextButton.styleFrom(
+                              foregroundColor: TechColors.textPrimary,
+                            ),
+                            icon: const Icon(Icons.arrow_back),
+                            label: const Text('Back to Management Cell'),
+                          ),
+                        ),
+                      ),
 
                     // ── Navigation tabs (only when data is loaded) ─────────
                     // Keep navigation visible before the first scan so users
@@ -6539,16 +6553,6 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                     Expanded(child: _buildBody()),
                   ],
                 ),
-              ),
-            ),
-
-            // Persistent authenticated-app brand. Login/signup never build
-            // DataScreen, so the auth surface remains unchanged.
-            Positioned(
-              top: 12,
-              right: 18,
-              child: SafeArea(
-                child: InsightFlowFloatingBrand(),
               ),
             ),
 

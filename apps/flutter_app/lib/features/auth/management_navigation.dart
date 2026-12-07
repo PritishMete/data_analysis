@@ -33,13 +33,14 @@ void openInsightFlowAnalysis(
   if (!restoreAccount) RefreshNavigation.write('account_page', null);
   Navigator.of(context).push(
     MaterialPageRoute(
-      builder: (_) => DataScreen(
+      builder: (routeContext) => DataScreen(
         managedDatasetId: managedDatasetId,
         managedVersionId: managedVersionId,
         managedWorkingCopyId: managedWorkingCopyId,
         initialView: initialView,
         analysisAuthorized: authorized,
         restoreAccountPage: restoreAccount,
+        onBackToManagement: () => Navigator.of(routeContext).maybePop(),
       ),
     ),
   ).whenComplete(() {
