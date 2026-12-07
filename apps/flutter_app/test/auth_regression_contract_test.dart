@@ -79,12 +79,12 @@ void main() {
     expect(access, contains('Workspace authorization context could not be restored.'));
   });
 
-  test('CAPTCHA uses native recovery and preloads only when enabled', () {
+  test('CAPTCHA uses native recovery without a fallback and preloads only when enabled', () {
     final browser = File('web/auth_captcha.js').readAsStringSync();
     final bridge = File('lib/core/auth/auth_captcha_bridge_web.dart').readAsStringSync();
     final captcha = File('lib/core/auth/auth_captcha.dart').readAsStringSync();
     final signIn = File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
-    expect(browser, contains('retry: "auto"'));
+    expect(browser, contains('retry: fallbackEnabled ? "never" : "auto"'));
     expect(browser, contains('"refresh-expired": "auto"'));
     expect(browser, contains('"refresh-timeout": "auto"'));
     expect(browser, isNot(contains('25000')));
