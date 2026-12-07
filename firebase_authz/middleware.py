@@ -9,7 +9,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .service import (
     AuthenticationRequired,
-    PermissionDenied,
+    AuthzError,
+    PermissionDenied as PermissionDenied,  # compatibility export
     authorization,  # noqa: F401 - retained for middleware compatibility tests.
 )
 from .schema import validate_id
@@ -166,7 +167,12 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
             # checks in their service layer. Generic resource policy here would
             # misclassify fixed route names as resource IDs.
             return await call_next(request)
-        if managed_policy is not None:
+        schema_metadata = request.url.path.startswith("/v2/schema-intelligence/")
+        if schema_metadata:
+            # FastAPI binds the dataset path parameter. The router authorizes that
+            # dataset and any linked originals after this workspace capability check.
+            policy = ("analysis.run", False)
+        elif managed_policy is not None:
             policy = managed_policy
         elif request.url.path == "/v1/managed-datasets" and request.method == "GET":
             policy = None
@@ -214,7 +220,7 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
             validate_id(workspace_id, "workspace ID")
 
             action, requires_resource = policy
-            resource_id = request.headers.get("x-insightflow-resource-id", "").strip()
+            resource_id = "" if schema_metadata else request.headers.get("x-insightflow-resource-id", "").strip()
             if requires_resource and not resource_id and managed_policy is not None:
                 # For managed-dataset endpoints the dataset ID is the resource
                 # identifier by definition. Resolve it from the route rather
@@ -244,6 +250,8 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
             decision = provider_authorize(claims, workspace_id, action, resource_id or None)
             if is_multipart_upload:
                 provider_authorize(claims, workspace_id, "dataset.upload", None)
+            if schema_metadata:
+                request.state.verified_claims = claims
             request.state.firebase_uid = uid
             request.state.workspace_id = workspace_id
             request.state.resource_id = resource_id or None
@@ -254,7 +262,7 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
                 status_code=503,
                 content={"detail": "Authentication service temporarily unavailable."},
             )
-        except (AuthenticationRequired, PermissionDenied, ValueError):
+        except (AuthzError, ValueError):
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Permission denied."},

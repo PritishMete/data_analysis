@@ -709,3 +709,35 @@ def test_diagnostic_http_claim_is_single_winner_under_concurrency(postgres_engin
         assert row["claimed_at"] is not None
         event_row = conn.execute(text("SELECT organization_id,user_principal_id,session_id FROM diagnostic_events WHERE session_id=:session AND correlation_id='concurrent-event'"), {"session": created["support_reference"]}).mappings().one()
         assert dict(event_row) == {"organization_id": "concurrent-org", "user_principal_id": "concurrent-principal", "session_id": created["support_reference"]}
+
+
+def test_dataset_control_table_migration_removes_only_client_truncate(postgres_engine):
+    runner.apply_pending(postgres_engine)
+    tables = (
+        "identity_bindings",
+        "organization_members",
+        "member_roles",
+        "organizational_assignments",
+        "dataset_authorization",
+        "resource_grants",
+        "working_copy_authorization",
+        "working_copy_assignments",
+        "manager_dataset_upload_grants",
+        "dataset_change_proposals",
+    )
+    migration = (MIGRATIONS / "0046_restrict_dataset_control_table_privileges.sql").read_text(encoding="utf-8")
+    with postgres_engine.begin() as conn:
+        # Recreate broad historical grants on these disposable, migrated tables.
+        for name in tables:
+            conn.exec_driver_sql(f"GRANT TRUNCATE ON public.{name} TO PUBLIC, anon, authenticated, service_role")
+            conn.exec_driver_sql(f"GRANT SELECT ON public.{name} TO authenticated")
+        conn.exec_driver_sql(migration)
+        conn.exec_driver_sql(migration)
+        for name in tables:
+            row = conn.execute(text("""
+                SELECT has_table_privilege('anon', :target, 'TRUNCATE'),
+                       has_table_privilege('authenticated', :target, 'TRUNCATE'),
+                       has_table_privilege('service_role', :target, 'TRUNCATE'),
+                       has_table_privilege('authenticated', :target, 'SELECT')
+            """), {"target": f"public.{name}"}).one()
+            assert tuple(row) == (False, False, True, True), name

@@ -12,6 +12,8 @@ Flutter authentication services and backend provider adapters establish and veri
 
 Authorization is server-side and resource-scoped. Organization, workspace, role, dataset, working-copy, grant, and management operations are implemented under `firebase_authz/` and `dataset_storage/`. Database RLS and migration verification are defense-in-depth controls.
 
+Schema-intelligence reads require workspace analysis access and original-read permission for the dataset named in the route. Linked datasets must also be visible before their relationship or foreign-key evidence can be returned. Migration 0046 removes client roles’ whole-table truncation privilege on the ten audited dataset and identity control tables.
+
 ## Privacy
 
 The secure Excel path keeps raw workbook content local by default. `apps/flutter_app/lib/core/security/outbound_privacy_guard.dart`, privacy-mode settings, and backend policy controls limit outbound data. Do not log raw workbook values, identifiers, tokens, cookies, credentials, or response bodies.
