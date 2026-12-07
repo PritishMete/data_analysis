@@ -4604,7 +4604,9 @@ class _ManagementShellState extends State<ManagementShell> {
 
   VoidCallback? _figmaSectionTap(ManagementSection target) {
     if (!_sectionAllowed(target)) return null;
-    return () => setState(() => section = target);
+    return () {
+      if (_sectionAllowed(target)) setState(() => section = target);
+    };
   }
 
   Widget _figmaButton({
@@ -4645,16 +4647,49 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
+  // The November 23 destinations share one authoritative, role-filtered
+  // navigation model across desktop, tablet and mobile. Analytics remains a
+  // separate route rather than an invented management permission.
+  static const _figmaNavigation = <(ManagementSection?, String, String)>[
+    (ManagementSection.overview, 'Overview', '⌂'),
+    (ManagementSection.people, 'People', '♙'),
+    (ManagementSection.organization, 'Organization', '▥'),
+    (ManagementSection.dataAccess, 'Datasets & Access', '▤'),
+    (ManagementSection.invitations, 'Invitations', '✉'),
+    (ManagementSection.audit, 'Audit Activity', '↗'),
+    (null, 'AI Analytics', '✦'),
+  ];
+
+  List<(ManagementSection?, String, String)> _figmaNavigationItems() =>
+      _figmaNavigation.where((item) {
+        final target = item.$1;
+        return target == null
+            ? _canUi('analysis.run')
+            : _sectionAllowed(target);
+      }).toList(growable: false);
+
+  bool _figmaNavigationActive(ManagementSection? target) =>
+      target != null && section == target;
+
+  VoidCallback? _figmaNavigationTap(ManagementSection? target) {
+    if (target != null) return _figmaSectionTap(target);
+    if (!_canUi('analysis.run')) return null;
+    return () {
+      if (!_canUi('analysis.run')) return;
+      openInsightFlowAnalysis(
+        context,
+        authorized: true,
+        initialView: 'AI_ANALYTICS',
+      );
+    };
+  }
+
   Widget _figmaSidebarNavItem({
-    required double top,
     required String label,
     required bool active,
     required VoidCallback? onTap,
   }) {
-    return Positioned(
-      left: 12,
-      top: top,
-      width: 192,
+    return SizedBox(
       height: 48,
       child: Material(
         color: Colors.transparent,
@@ -4691,10 +4726,7 @@ class _ManagementShellState extends State<ManagementShell> {
   Widget _buildFigmaDesktopSidebar() {
     final organizationLabel = '${_figmaOrganizationName().toUpperCase()} WORKSPACE';
     final datasetCount = workspaceDatasets.isEmpty ? 8 : workspaceDatasets.length;
-    final insightsActive = section == ManagementSection.people ||
-        section == ManagementSection.organization ||
-        section == ManagementSection.invitations;
-    final reportsActive = section == ManagementSection.audit;
+    final navigation = _figmaNavigationItems();
     return Positioned(
       left: 0,
       top: 0,
@@ -4737,43 +4769,25 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
               ),
             ),
-            _figmaSidebarNavItem(
+            Positioned(
+              left: 12,
+              right: 12,
               top: 128,
-              label: '⌂ Overview',
-              active: section == ManagementSection.overview,
-              onTap: _figmaSectionTap(ManagementSection.overview),
-            ),
-            _figmaSidebarNavItem(
-              top: 184,
-              label: '▤ Datasets',
-              active: section == ManagementSection.dataAccess,
-              onTap: _figmaSectionTap(ManagementSection.dataAccess),
-            ),
-            _figmaSidebarNavItem(
-              top: 240,
-              label: '✦ AI analyst',
-              active: false,
-              onTap: _canUi('analysis.run')
-                  ? () => openInsightFlowAnalysis(
-                        context,
-                        authorized: true,
-                        initialView: 'AI_ANALYTICS',
-                      )
-                  : null,
-            ),
-            _figmaSidebarNavItem(
-              top: 296,
-              label: '▥ Insights',
-              active: insightsActive,
-              onTap: _sectionAllowed(ManagementSection.people)
-                  ? _figmaSectionTap(ManagementSection.people)
-                  : _figmaSectionTap(ManagementSection.organization),
-            ),
-            _figmaSidebarNavItem(
-              top: 352,
-              label: '↗ Reports',
-              active: reportsActive,
-              onTap: _figmaSectionTap(ManagementSection.audit),
+              bottom: 241,
+              child: ListView.separated(
+                padding: EdgeInsets.zero,
+                primary: false,
+                itemCount: navigation.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final item = navigation[index];
+                  return _figmaSidebarNavItem(
+                    label: '${item.$3} ${item.$2}',
+                    active: _figmaNavigationActive(item.$1),
+                    onTap: _figmaNavigationTap(item.$1),
+                  );
+                },
+              ),
             ),
             Positioned(
               left: 15,
@@ -4910,7 +4924,7 @@ class _ManagementShellState extends State<ManagementShell> {
       ManagementSection.organization => 'Organization',
       ManagementSection.people => 'People',
       ManagementSection.invitations => 'Invitations',
-      ManagementSection.dataAccess => 'Datasets / Upload',
+      ManagementSection.dataAccess => 'Datasets & Access',
       ManagementSection.audit => 'Reports',
     };
     final organization = _figmaOrganizationName().toUpperCase();
@@ -5527,12 +5541,21 @@ class _ManagementShellState extends State<ManagementShell> {
                 top: 72,
                 left: 216,
                 child: SingleChildScrollView(
-                  child: SizedBox(
-                    height: math.max(_figmaWorkspaceHeight, viewport.maxHeight) - 72,
-                    child: Stack(children: [
-                      Positioned(left: -216, right: 0, top: -72, bottom: 0,
-                        child: _buildFigmaWorkspaceOverview(viewport.maxWidth)),
-                    ]),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: math.max(_figmaWorkspaceHeight, viewport.maxHeight) - 72,
+                        child: Stack(children: [
+                          Positioned(left: -216, right: 0, top: -72, bottom: 0,
+                            child: _buildFigmaWorkspaceOverview(viewport.maxWidth)),
+                        ]),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                        child: _figmaManagementOverviewDetails(),
+                      ),
+                    ],
                   ),
                 ),
               )
@@ -5547,15 +5570,12 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _figmaRailButton({
-    required double top,
     required String glyph,
     required String tooltip,
     required bool active,
     required VoidCallback? onTap,
   }) {
-    return Positioned(
-      left: 12,
-      top: top,
+    return SizedBox(
       width: 48,
       height: 48,
       child: Tooltip(
@@ -5590,9 +5610,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _buildFigmaTabletRail() {
-    final insightsActive = section == ManagementSection.people ||
-        section == ManagementSection.organization ||
-        section == ManagementSection.invitations;
+    final navigation = _figmaNavigationItems();
     return SizedBox(
       width: 72,
       child: Container(
@@ -5615,48 +5633,26 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
               ),
             ),
-            _figmaRailButton(
+            Positioned(
               top: 128,
-              glyph: '⌂',
-              tooltip: 'Overview',
-              active: section == ManagementSection.overview,
-              onTap: _figmaSectionTap(ManagementSection.overview),
-            ),
-            _figmaRailButton(
-              top: 184,
-              glyph: '▤',
-              tooltip: 'Datasets',
-              active: section == ManagementSection.dataAccess,
-              onTap: _figmaSectionTap(ManagementSection.dataAccess),
-            ),
-            _figmaRailButton(
-              top: 240,
-              glyph: '✦',
-              tooltip: 'AI analyst',
-              active: false,
-              onTap: _canUi('analysis.run')
-                  ? () => openInsightFlowAnalysis(
-                        context,
-                        authorized: true,
-                        initialView: 'AI_ANALYTICS',
-                      )
-                  : null,
-            ),
-            _figmaRailButton(
-              top: 296,
-              glyph: '▥',
-              tooltip: 'Insights',
-              active: insightsActive,
-              onTap: _sectionAllowed(ManagementSection.people)
-                  ? _figmaSectionTap(ManagementSection.people)
-                  : _figmaSectionTap(ManagementSection.organization),
-            ),
-            _figmaRailButton(
-              top: 352,
-              glyph: '↗',
-              tooltip: 'Reports',
-              active: section == ManagementSection.audit,
-              onTap: _figmaSectionTap(ManagementSection.audit),
+              bottom: 12,
+              left: 12,
+              right: 12,
+              child: ListView.separated(
+                padding: EdgeInsets.zero,
+                primary: false,
+                itemCount: navigation.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final item = navigation[index];
+                  return _figmaRailButton(
+                    glyph: item.$3,
+                    tooltip: item.$2,
+                    active: _figmaNavigationActive(item.$1),
+                    onTap: _figmaNavigationTap(item.$1),
+                  );
+                },
+              ),
             ),
           ],
         ),
@@ -5677,7 +5673,7 @@ class _ManagementShellState extends State<ManagementShell> {
           onTap: onTap == null
               ? null
               : () {
-                  Navigator.of(context).maybePop();
+                  Navigator.of(context).pop();
                   onTap();
                 },
           borderRadius: BorderRadius.circular(10),
@@ -5708,9 +5704,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _buildFigmaMobileDrawer() {
-    final insightsActive = section == ManagementSection.people ||
-        section == ManagementSection.organization ||
-        section == ManagementSection.invitations;
+    final navigation = _figmaNavigationItems();
     return Drawer(
       width: 216,
       backgroundColor: _figmaPanel,
@@ -5733,40 +5727,20 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
               ),
             ),
-            _figmaMobileDrawerItem(
-              label: '⌂ Overview',
-              active: section == ManagementSection.overview,
-              onTap: _figmaSectionTap(ManagementSection.overview),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                primary: false,
+                children: [
+                  for (final item in navigation)
+                    _figmaMobileDrawerItem(
+                      label: '${item.$3} ${item.$2}',
+                      active: _figmaNavigationActive(item.$1),
+                      onTap: _figmaNavigationTap(item.$1),
+                    ),
+                ],
+              ),
             ),
-            _figmaMobileDrawerItem(
-              label: '▤ Datasets',
-              active: section == ManagementSection.dataAccess,
-              onTap: _figmaSectionTap(ManagementSection.dataAccess),
-            ),
-            _figmaMobileDrawerItem(
-              label: '✦ AI analyst',
-              active: false,
-              onTap: _canUi('analysis.run')
-                  ? () => openInsightFlowAnalysis(
-                        context,
-                        authorized: true,
-                        initialView: 'AI_ANALYTICS',
-                      )
-                  : null,
-            ),
-            _figmaMobileDrawerItem(
-              label: '▥ Insights',
-              active: insightsActive,
-              onTap: _sectionAllowed(ManagementSection.people)
-                  ? _figmaSectionTap(ManagementSection.people)
-                  : _figmaSectionTap(ManagementSection.organization),
-            ),
-            _figmaMobileDrawerItem(
-              label: '↗ Reports',
-              active: section == ManagementSection.audit,
-              onTap: _figmaSectionTap(ManagementSection.audit),
-            ),
-            const Spacer(),
             Padding(
               padding: const EdgeInsets.fromLTRB(23, 0, 16, 24),
               child: Text(
@@ -5913,10 +5887,29 @@ class _ManagementShellState extends State<ManagementShell> {
             scrollDirection: Axis.horizontal,
             child: _figmaRecentAnalyses(),
           ),
+          const SizedBox(height: 32),
+          _figmaManagementOverviewDetails(),
         ],
       ),
     );
   }
+
+  Widget _figmaManagementOverviewDetails() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Management overview',
+            style: TextStyle(
+              color: _figmaText,
+              fontSize: 20,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          overviewView(),
+        ],
+      );
 
   Widget _figmaSectionContent({double maxWidth = 920}) {
     if (loading) {
