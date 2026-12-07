@@ -1,16 +1,16 @@
 /* Preload the provider on sign-in; render a fresh challenge only on an auth action. */
 (() => {
   "use strict";
-  let scriptPromise;
+  const scripts = new Map();
   let pending = false;
   const retryable = code => /^(110600|110620|200500|300\d{3}|600\d{3})$/.test(code);
   const safeCode = code => /^(110100|110110|110200|110600|110620|200100|200500|300\d{3}|400020|400070|600\d{3})$/.test(String(code)) ? String(code) : "provider_unavailable";
 
-  function loadTurnstile() {
-    if (window.turnstile && typeof window.turnstile.render === "function") {
-      return Promise.resolve(window.turnstile);
+  function loadProvider(name = "turnstile") {
+    if (window[name] && typeof window[name].render === "function") {
+      return Promise.resolve(window[name]);
     }
-    if (scriptPromise) return scriptPromise;
+    if (scripts.has(name)) return scripts.get(name);
     const attempt = new Promise((resolve, reject) => {
       const script = document.createElement("script");
       let finished = false;
@@ -27,13 +27,16 @@
           reject(new Error("CAPTCHA provider unavailable"));
           return;
         }
-        resolve(window.turnstile);
+        resolve(window[name]);
       }
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      if (name === "hcaptcha") window.insightFlowHCaptchaReady = () => finish(true);
+      script.src = name === "hcaptcha"
+        ? "https://js.hcaptcha.com/1/api.js?render=explicit&recaptchacompat=off&onload=insightFlowHCaptchaReady"
+        : "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       script.async = true;
       script.onerror = () => finish(false);
-      script.onload = () => finish(
-        !!window.turnstile && typeof window.turnstile.render === "function"
+      script.onload = name === "hcaptcha" ? null : () => finish(
+        !!window[name] && typeof window[name].render === "function"
       );
       try {
         document.head.appendChild(script);
@@ -41,16 +44,16 @@
         finish(false);
       }
     });
-    scriptPromise = attempt;
+    scripts.set(name, attempt);
     // Only the attempt that owns the cache may clear it. A later retry must
     // never be invalidated by a delayed callback from an older script.
     attempt.catch(() => {
-      if (scriptPromise === attempt) scriptPromise = undefined;
+      if (scripts.get(name) === attempt) scripts.delete(name);
     });
     return attempt;
   }
 
-  function request(siteKey, action, onDiagnostic) {
+  function request(siteKey, action, onDiagnostic, providerName = "turnstile", fallbackEnabled = false) {
     if (pending || typeof siteKey !== "string" || !siteKey.trim() ||
         typeof action !== "string" || !/^[a-z_]{1,32}$/.test(action)) {
       return Promise.reject(new Error("CAPTCHA request unavailable"));
@@ -149,19 +152,20 @@
         report("challenge_slow");
       }, 30000);
 
-      loadTurnstile().then(turnstile => {
+      loadProvider(providerName).then(turnstile => {
         if (settled) return;
         provider = turnstile;
         host.textContent = "";
-        description.textContent = "Complete the security check to continue.";
-        const id = turnstile.render(host, {
+        description.textContent = providerName === "hcaptcha"
+          ? "Complete this alternative challenge to continue." : "Complete the security check to continue.";
+        const options = {
           sitekey: siteKey,
           action,
           theme: "dark",
           size: window.innerWidth < 390 ? "compact" : "normal",
           appearance: "always",
           execution: "render",
-          retry: "auto",
+          retry: fallbackEnabled ? "never" : "auto",
           "retry-interval": 8000,
           "refresh-expired": "auto",
           "refresh-timeout": "auto",
@@ -185,7 +189,7 @@
             const code = safeCode(errorCode);
             lastProviderCode = code;
             report(code);
-            if (!retryable(code)) {
+            if (fallbackEnabled || !retryable(code)) {
               finish("", code);
             } else {
               // Do not remove, recreate or reset a live provider challenge.
@@ -204,7 +208,13 @@
             description.textContent = "Refreshing the security check…";
           },
           "unsupported-callback": () => finish("", "unsupported_browser"),
-        });
+        };
+        const id = turnstile.render(host, providerName === "hcaptcha" ? {
+          sitekey: siteKey, theme: "dark", size: options.size,
+          callback: options.callback,
+          "error-callback": () => finish("", "provider_unavailable"),
+          "expired-callback": () => finish("", "challenge_expired"),
+        } : options);
         // Handle synchronous callbacks as well as stale callbacks after close.
         if (!settled) widgetId = id;
         else if (id !== undefined) {
@@ -217,8 +227,14 @@
 
   // A structured boundary gives Flutter a safe reason for a failed attempt.
   // Keep the existing request API for other callers and regression tests.
-  function requestOutcome(siteKey, action, onDiagnostic) {
-    return request(siteKey, action, onDiagnostic).then(
+  function requestOutcome(siteKey, action, onDiagnostic, fallbackKey) {
+    const enabled = action === "google_sign_in" && typeof fallbackKey === "string" && !!fallbackKey.trim();
+    return request(siteKey, action, onDiagnostic, "turnstile", enabled).catch(async error => {
+      if (!enabled || !(retryable(error.captchaCode) ||
+          ["challenge_timeout", "script_load_failed", "render_failed", "unsupported_browser"].includes(error.captchaCode))) throw error;
+      const token = await request(fallbackKey, action, onDiagnostic, "hcaptcha");
+      return token ? "hcaptcha:" + token : "";
+    }).then(
       token => JSON.stringify({token}),
       error => JSON.stringify({
         error: error.captchaCode || "provider_unavailable",
@@ -230,7 +246,7 @@
   // Fetch only the public provider script, not a widget or token, before use.
   // A failed preload clears the shared promise so the actual request can retry.
   function preload() {
-    return loadTurnstile().then(() => true, () => false);
+    return loadProvider().then(() => true, () => false);
   }
 
   window.InsightFlowAuthCaptcha = Object.freeze({request, requestOutcome, preload});
