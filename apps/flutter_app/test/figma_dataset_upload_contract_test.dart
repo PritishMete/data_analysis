@@ -10,7 +10,7 @@ void main() {
     final shell =
         File('lib/features/auth/management_shell.dart').readAsStringSync();
 
-    expect(shell, contains("ManagementSection.dataAccess => 'Datasets / Upload'"));
+    expect(shell, contains("ManagementSection.dataAccess => 'Datasets & Access'"));
     expect(shell, contains('figmaWorkspaceUpload: true'));
 
     expect(access, contains('width: width,\n      height: 872'));
@@ -80,7 +80,9 @@ void main() {
     expect(source, contains("'/profile?preview_limit=5'"));
     expect(source, contains("'/rows?'"));
     expect(source, contains('unawaited(_select(ds.first))'));
-    expect(source, contains('if (widget.figmaWorkspaceUpload) return _buildFigmaDatasetUpload();'));
+    expect(source, contains('if (!_showAccessControls && error == null)'));
+    expect(source, contains('_buildFigmaDatasetUpload()'));
+    expect(source, contains('_buildManagedAccessControls()'));
   });
 
   test('dataset upload preserves Management Cell responsive breakpoints', () {
@@ -99,5 +101,34 @@ void main() {
     expect(access, contains('final leftWidth = width - 432 - 24;'));
     expect(access, contains('_figmaPreviewPanel(dataset, width: width)'));
     expect(access, contains('final tablet = constraints.maxWidth >= 720;'));
+  });
+  test('current upload design exposes the original dataset and access workflows', () {
+    final source = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
+    expect(source, contains("'Upload & preview'"));
+    expect(source, contains("'Manage datasets & access'"));
+    expect(source, contains("RefreshNavigation.read('dataset_panel')"));
+    expect(source, contains("RefreshNavigation.write('dataset_panel', access ? 'access' : 'upload')"));
+    final controlsStart = source.indexOf('Widget _buildManagedAccessControls()');
+    final detailsStart = source.indexOf('Widget _detail()', controlsStart);
+    expect(controlsStart, greaterThanOrEqualTo(0));
+    expect(detailsStart, greaterThan(controlsStart));
+    final controls = source.substring(controlsStart, detailsStart);
+    expect(controls, contains("_can('dataset.upload_grants.manage')"));
+    expect(controls, contains("_can('dataset.copy.request')"));
+    expect(controls, contains("_can('dataset.copy_requests.review')"));
+    expect(controls, contains("_can('dataset.proposal.review')"));
+    expect(controls, contains('_proposalPanel()'));
+    expect(controls, contains('_accessPanel()'));
+    expect(controls.indexOf('_accessPanel()'),
+        lessThan(controls.indexOf('if (selected != null)')));
+    for (final action in <String>[
+      'MANAGER UPLOAD GRANTS', 'REVOKE MANAGER UPLOAD', 'IMPORT CSV',
+      'COPY DATASET', 'DOWNLOAD CSV', 'NEW VERSION', 'SUBMIT PROPOSAL',
+      'DELETE', 'REQUEST COPY', 'APPROVE', 'REJECT', 'Search managed resources',
+    ]) {
+      expect(source, contains(action));
+    }
+    expect(source, contains('Widget _resourcePanel('));
+    expect(source, contains('Border.all(color: _figmaLine)'));
   });
 }

@@ -111,7 +111,7 @@ void main() {
     expect(source, isNot(contains('TechAnimatedBackground')));
     expect(source, contains('ColoredBox(color: _figmaBackground)'));
     expect(source, contains('backgroundColor: kAppBackgroundColor'));
-    expect(source, contains('GlassCard'));
+    expect(source, contains('Widget _managementPanel('));
     expect(source, contains('child: Wrap('));
     expect(source, contains('runSpacing: 8'));
     expect(source, contains('labelText: label,'));
@@ -393,7 +393,7 @@ void main() {
     expect(source, contains('Widget panelContent({int rows = 3})'));
     expect(source, contains('Widget _auditSkeleton()'));
     expect(source, contains('Widget _invitationSkeleton()'));
-    expect(source, contains('Color(0xE8113551)'));
+    expect(source, contains('Color(0xFF2B1F4A)'));
     expect(source, contains('BorderRadius.circular(16)'));
     expect(source, contains('BorderRadius.circular(14)'));
     expect(source, contains("ManagementSection.invitations => _invitationSkeleton()"));

@@ -39,6 +39,7 @@ abstract final class RefreshNavigation {
     'management_section',
     'management_profile',
     'dataset_selection',
+    'dataset_panel',
     'analysis_route',
     'analysis_dataset',
     'analysis_version',
@@ -63,6 +64,7 @@ abstract final class RefreshNavigation {
       'management_section' => managementSections.contains(value),
       'analysis_view' => analysisViews.contains(value),
       'analysis_route' => value == 'analysis',
+      'dataset_panel' => value == 'upload' || value == 'access',
       'account_page' => value == 'account',
       'management_profile' || 'dataset_selection' ||
       'analysis_dataset' || 'analysis_version' || 'analysis_working_copy' =>

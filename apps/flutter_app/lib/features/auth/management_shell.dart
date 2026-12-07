@@ -10,7 +10,6 @@ import '../../app_colors.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
-import '../../widgets/shared/dock_glass_material.dart';
 import 'management_navigation.dart';
 import '../dashboard/navigation_tabs.dart' show kInsightFlowNavigationGlassSettings;
 import 'managed_dataset_access_workspace.dart';
@@ -486,26 +485,38 @@ class _ManagementShellState extends State<ManagementShell> {
 
   InputDecoration input(String label) => InputDecoration(
     labelText: label,
-    labelStyle: const TextStyle(color: TechColors.textMuted, fontSize: 12),
-    floatingLabelStyle: const TextStyle(color: TechColors.borderActive, fontSize: 12),
+    labelStyle: const TextStyle(color: _figmaMuted, fontSize: 12),
+    floatingLabelStyle: const TextStyle(color: _figmaViolet, fontSize: 12),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: TechColors.textMuted.withValues(alpha: 0.28)),
+      borderSide: BorderSide(color: _figmaMuted.withValues(alpha: 0.28)),
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: TechColors.textMuted.withValues(alpha: 0.22)),
+      borderSide: BorderSide(color: _figmaMuted.withValues(alpha: 0.22)),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: TechColors.borderActive.withValues(alpha: 0.65)),
+      borderSide: BorderSide(color: _figmaViolet.withValues(alpha: 0.65)),
     ),
   );
 
-  Widget surface(Widget child) => GlassCard(
-    margin: EdgeInsets.zero,
+  Widget surface(Widget child) => _managementPanel(
     padding: const EdgeInsets.all(16),
-    shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+    child: child,
+  );
+
+  Widget _managementPanel({
+    required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(14),
+    double radius = 16,
+  }) => Container(
+    padding: padding,
+    decoration: BoxDecoration(
+      color: _figmaPanel,
+      border: Border.all(color: _figmaLine),
+      borderRadius: BorderRadius.circular(radius),
+    ),
     child: child,
   );
 
@@ -554,7 +565,7 @@ class _ManagementShellState extends State<ManagementShell> {
               'Send an InsightFlow invitation to an email address. '
               'The server will apply the current workspace authorization and role rules.',
               style: TextStyle(
-                color: TechColors.textMuted,
+                color: _figmaMuted,
                 fontSize: 12,
                 height: 1.4,
               ),
@@ -750,7 +761,7 @@ class _ManagementShellState extends State<ManagementShell> {
           const SizedBox(height: 7),
           const Text(
             'The primary branch identifier and location ID cannot be changed.',
-            style: TextStyle(color: TechColors.textMuted, fontSize: 10),
+            style: TextStyle(color: _figmaMuted, fontSize: 10),
           ),
         ]),
         actions: [
@@ -931,7 +942,7 @@ class _ManagementShellState extends State<ManagementShell> {
 
   Widget _eyebrow(String text) => Text(
     text.toUpperCase(),
-    style: const TextStyle(color: TechColors.textMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0),
+    style: const TextStyle(color: _figmaMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0),
   );
 
   // ignore: unused_element
@@ -939,14 +950,14 @@ class _ManagementShellState extends State<ManagementShell> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       if (icon != null) ...[
-        Icon(icon, size: 18, color: TechColors.borderActive),
+        Icon(icon, size: 18, color: _figmaViolet),
         const SizedBox(width: 10),
       ],
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(text, style: const TextStyle(color: TechColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
+        Text(text, style: const TextStyle(color: _figmaText, fontSize: 18, fontWeight: FontWeight.w700)),
         if (detail != null) ...[
           const SizedBox(height: 4),
-          Text(detail, style: const TextStyle(color: TechColors.textMuted, fontSize: 12, height: 1.4)), 
+          Text(detail, style: const TextStyle(color: _figmaMuted, fontSize: 12, height: 1.4)), 
         ],
       ])),
     ],
@@ -970,76 +981,31 @@ class _ManagementShellState extends State<ManagementShell> {
   Widget _glassRow({
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-    LiquidGlassSettings? settings,
-  }) => GlassCard(
-    margin: EdgeInsets.zero,
+  }) => _managementPanel(
     padding: padding,
-    settings: settings,
+    radius: 12,
     child: child,
   );
 
-  Widget _actionChip(String label, IconData icon, VoidCallback? onPressed, {bool accent = false}) {
-    final fillColor = accent ? TechColors.borderActive : TechColors.panelBg;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: CupertinoColors.black.withValues(alpha: 0.24),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  color: fillColor,
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: GlassButton.custom(
-                onTap: onPressed ?? () {},
-                enabled: onPressed != null,
-                height: 48,
-                width: double.infinity,
-                shape: const LiquidRoundedSuperellipse(borderRadius: 12),
-                useOwnLayer: true,
-                quality: GlassQuality.minimal,
-                settings: dockGlassSettings(glassColor: fillColor.withValues(alpha: 0.85)),
-                glowColor: kDockWhiteGlow.withValues(alpha: kDockGlowAlpha),
-                glowRadius: kDockGlowRadius,
-                interactionScale: 1.02,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: 22, color: CupertinoColors.white),
-                    const SizedBox(width: 8),
-                    Text(label, style: const TextStyle(
-                      color: CupertinoColors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    )),
-                  ],
-                ),
-              ),
-            ),
-          ],
+  Widget _actionChip(String label, IconData icon, VoidCallback? onPressed, {bool accent = false}) =>
+      OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: accent ? _figmaBackground : _figmaText,
+          backgroundColor: accent ? _figmaPrimary : _figmaRaised,
+          side: BorderSide(color: accent ? _figmaPrimary : _figmaLine),
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
-      ),
-    );
-  }
+      );
 
-  Widget metric(String label, dynamic value, {IconData? icon}) => GlassCard(
-    margin: EdgeInsets.zero,
+  Widget metric(String label, dynamic value, {IconData? icon}) => _managementPanel(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-    shape: const LiquidRoundedSuperellipse(borderRadius: 14),
+    radius: 14,
     child: Row(
       children: [
         Container(
@@ -1047,10 +1013,10 @@ class _ManagementShellState extends State<ManagementShell> {
           height: 34,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(6),
-            color: TechColors.borderActive.withValues(alpha: 0.75),
+            color: _figmaViolet.withValues(alpha: 0.75),
             boxShadow: [
               BoxShadow(
-                color: TechColors.borderActive.withValues(alpha: 0.20),
+                color: _figmaViolet.withValues(alpha: 0.20),
                 blurRadius: 10,
               ),
             ],
@@ -1063,13 +1029,13 @@ class _ManagementShellState extends State<ManagementShell> {
             _eyebrow(label),
             const SizedBox(height: 5),
             Text((value ?? 0).toString(), style: const TextStyle(
-              color: TechColors.textPrimary,
+              color: _figmaText,
               fontSize: 20,
               fontWeight: FontWeight.w700,
             )),
           ],
         )),
-        if (icon != null) Icon(icon, size: 15, color: TechColors.textMuted),
+        if (icon != null) Icon(icon, size: 15, color: _figmaMuted),
       ],
     ),
   );
@@ -1121,14 +1087,14 @@ class _ManagementShellState extends State<ManagementShell> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(description, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: TechColors.textPrimary, fontSize: 11, fontWeight: FontWeight.w600)),
+                  Text(description, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _figmaText, fontSize: 11, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 3),
-                  Text(outcome.isEmpty ? 'Management activity' : outcome, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: TechColors.textMuted, fontSize: 10)),
+                  Text(outcome.isEmpty ? 'Management activity' : outcome, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _figmaMuted, fontSize: 10)),
                 ],
               ),
             ),
             const SizedBox(width: 10),
-            Text(_relativeActivityTime(timestamp), style: const TextStyle(color: TechColors.textMuted, fontSize: 9)),
+            Text(_relativeActivityTime(timestamp), style: const TextStyle(color: _figmaMuted, fontSize: 9)),
           ],
         ),
       ),
@@ -1140,18 +1106,18 @@ class _ManagementShellState extends State<ManagementShell> {
       height: height,
       width: width,
       decoration: BoxDecoration(
-        color: TechColors.textMuted.withValues(alpha: 0.12),
+        color: _figmaMuted.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: TechColors.textMuted.withValues(alpha: 0.07)),
+        border: Border.all(color: _figmaMuted.withValues(alpha: 0.07)),
       ),
     );
     Widget panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(15)}) => Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: const Color(0xB8051727),
+        color: const Color(0xFF151922),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF0B4164).withValues(alpha: .88)),
-        boxShadow: const [BoxShadow(color: Color(0x1600BCEB), blurRadius: 18, offset: Offset(0, 4))],
+        border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .88)),
+        boxShadow: const [BoxShadow(color: Color(0x10000000), blurRadius: 18, offset: Offset(0, 4))],
       ),
       child: child,
     );
@@ -1159,12 +1125,12 @@ class _ManagementShellState extends State<ManagementShell> {
       constraints: const BoxConstraints(minHeight: 116),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0x251B8AC0), Color(0xB8041727)]),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0x22A995FF), Color(0xFF151922)]),
         borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: const Color(0x5539BFEF)),
+        border: Border.all(color: const Color(0xFF2B3344)),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(width: 43, height: 43, decoration: BoxDecoration(color: const Color(0x2227C9F4), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0x4439BFEF))), child: Center(child: block(width: 17, height: 17, radius: 5))),
+        Container(width: 43, height: 43, decoration: BoxDecoration(color: const Color(0x22A995FF), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF2B3344))), child: Center(child: block(width: 17, height: 17, radius: 5))),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           block(width: 88, height: 10), const SizedBox(height: 9), block(width: 54, height: 24), const SizedBox(height: 8), block(width: 104, height: 10),
@@ -1186,13 +1152,13 @@ class _ManagementShellState extends State<ManagementShell> {
       Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xE8113551), Color(0xC8061727), Color(0xB8051727)]),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B1F4A), Color(0xFF141F29), Color(0xFF151922)]),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF1374A2).withValues(alpha: .75)),
-          boxShadow: const [BoxShadow(color: Color(0x1800CFFF), blurRadius: 24, offset: Offset(0, 6))],
+          border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .75)),
+          boxShadow: const [BoxShadow(color: Color(0x10000000), blurRadius: 24, offset: Offset(0, 6))],
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFF0D3854), borderRadius: BorderRadius.circular(12)), child: Center(child: block(width: 20, height: 20, radius: 6))),
+          Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFF1C2230), borderRadius: BorderRadius.circular(12)), child: Center(child: block(width: 20, height: 20, radius: 6))),
           const SizedBox(width: 13),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             block(width: 142, height: 10), const SizedBox(height: 10), block(width: 218, height: 23), const SizedBox(height: 8), block(width: 270, height: 12),
@@ -1293,10 +1259,10 @@ class _ManagementShellState extends State<ManagementShell> {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xE8113551), Color(0xB8051727)],
+            colors: [Color(0xFF2B1F4A), Color(0xFF151922)],
           ),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF1374A2).withValues(alpha: .75)),
+          border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .75)),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _eyebrow(readOnly ? 'READ-ONLY WORKSPACE' : _uiRoleLabel().toUpperCase()),
@@ -1306,7 +1272,7 @@ class _ManagementShellState extends State<ManagementShell> {
           )),
           const SizedBox(height: 7),
           Text(subtitle, style: const TextStyle(
-            color: Color(0xFF9DBDDC), fontSize: 12, height: 1.45,
+            color: Color(0xFFA6B0C3), fontSize: 12, height: 1.45,
           )),
           const SizedBox(height: 15),
           Wrap(spacing: 8, runSpacing: 8, children: actions),
@@ -1321,12 +1287,12 @@ class _ManagementShellState extends State<ManagementShell> {
           SizedBox(width: width, child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xB8051727),
+              color: const Color(0xFF151922),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0x5539BFEF)),
+              border: Border.all(color: const Color(0xFF2B3344)),
             ),
             child: Row(children: [
-              Icon(metric.$3, color: const Color(0xFF43C8F3), size: 22),
+              Icon(metric.$3, color: const Color(0xFF66DFE8), size: 22),
               const SizedBox(width: 11),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(metric.$2, maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -1337,7 +1303,7 @@ class _ManagementShellState extends State<ManagementShell> {
                   )),
                 const SizedBox(height: 3),
                 Text(metric.$1, style: const TextStyle(
-                  color: Color(0xFF9DBDDC), fontSize: 10,
+                  color: Color(0xFFA6B0C3), fontSize: 10,
                 )),
               ])),
             ]),
@@ -1349,10 +1315,10 @@ class _ManagementShellState extends State<ManagementShell> {
         padding: const EdgeInsets.all(15),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(readOnly ? Icons.visibility_outlined : Icons.info_outline,
-            color: const Color(0xFF43C8F3), size: 19),
+            color: const Color(0xFF66DFE8), size: 19),
           const SizedBox(width: 10),
           Expanded(child: Text(notice, style: const TextStyle(
-            color: Color(0xFFB8D5EF), fontSize: 11, height: 1.45,
+            color: Color(0xFFA6B0C3), fontSize: 11, height: 1.45,
           ))),
         ]),
       ),
@@ -1362,11 +1328,11 @@ class _ManagementShellState extends State<ManagementShell> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(readOnly ? 'Authorized people' : 'Team members',
-              style: const TextStyle(color: TechColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
+              style: const TextStyle(color: _figmaText, fontSize: 14, fontWeight: FontWeight.w700)),
             const SizedBox(height: 9),
             if (people.isEmpty)
               const Text('No people are currently available in this authorized scope.',
-                style: TextStyle(color: TechColors.textMuted, fontSize: 11))
+                style: TextStyle(color: _figmaMuted, fontSize: 11))
             else
               ...people.take(6).map((person) {
                 final name = person['full_name']?.toString().trim().isNotEmpty == true
@@ -1375,12 +1341,12 @@ class _ManagementShellState extends State<ManagementShell> {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(children: [
-                    const Icon(Icons.person_outline, color: Color(0xFF43C8F3), size: 17),
+                    const Icon(Icons.person_outline, color: Color(0xFF66DFE8), size: 17),
                     const SizedBox(width: 9),
                     Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFFD9ECFF), fontSize: 11))),
+                      style: const TextStyle(color: Color(0xFFF3F5FA), fontSize: 11))),
                     Text(_roleLabel(person['role_id']?.toString() ?? ''),
-                      style: const TextStyle(color: TechColors.textMuted, fontSize: 9)),
+                      style: const TextStyle(color: _figmaMuted, fontSize: 9)),
                   ]),
                 );
               }),
@@ -1468,11 +1434,11 @@ class _ManagementShellState extends State<ManagementShell> {
     Widget panel(String title, IconData icon, Widget child, {Widget? action}) =>
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xB8051727),
+            color: const Color(0xFF151922),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF0B4164).withValues(alpha: .88)),
+            border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .88)),
             boxShadow: const [
-              BoxShadow(color: Color(0x1600BCEB), blurRadius: 18, offset: Offset(0, 4)),
+              BoxShadow(color: Color(0x10000000), blurRadius: 18, offset: Offset(0, 4)),
             ],
           ),
           padding: const EdgeInsets.all(15),
@@ -1480,10 +1446,10 @@ class _ManagementShellState extends State<ManagementShell> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(children: [
-                Icon(icon, color: const Color(0xFF4BCBFF), size: 21),
+                Icon(icon, color: const Color(0xFFA995FF), size: 21),
                 const SizedBox(width: 9),
                 Expanded(child: Text(title, style: const TextStyle(
-                  color: Color(0xFFDCEEFF), fontSize: 14, fontWeight: FontWeight.w700,
+                  color: Color(0xFFF3F5FA), fontSize: 14, fontWeight: FontWeight.w700,
                 ))),
                 ?action,
               ]),
@@ -1501,7 +1467,7 @@ class _ManagementShellState extends State<ManagementShell> {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [accent.withValues(alpha: .13), const Color(0xB8041727)],
+              colors: [accent.withValues(alpha: .13), const Color(0xFF151922)],
             ),
             borderRadius: BorderRadius.circular(11),
             border: Border.all(color: accent.withValues(alpha: .9)),
@@ -1521,7 +1487,7 @@ class _ManagementShellState extends State<ManagementShell> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label, maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Color(0xFFB9D8F6), fontSize: 11)),
+                  style: const TextStyle(color: Color(0xFFA6B0C3), fontSize: 11)),
                 const SizedBox(height: 8),
                 Text(value, style: const TextStyle(
                   color: Colors.white, fontSize: 24, height: 1, fontWeight: FontWeight.w800,
@@ -1546,31 +1512,31 @@ class _ManagementShellState extends State<ManagementShell> {
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 7),
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Color(0x332C6385))),
+          border: Border(bottom: BorderSide(color: Color(0xFF2B3344))),
         ),
         child: Row(children: [
           Container(
             width: 30, height: 30, alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(colors: [Color(0xFF1B6CB2), Color(0xFF0CBACB)]),
+              gradient: const LinearGradient(colors: [Color(0xFFA995FF), Color(0xFF66DFE8)]),
             ),
             child: Text(initials.isEmpty ? '?' : initials,
               style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
           ),
           const SizedBox(width: 9),
           Expanded(flex: 4, child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Color(0xFFD9ECFF), fontSize: 11))),
+            style: const TextStyle(color: Color(0xFFF3F5FA), fontSize: 11))),
           Expanded(flex: 3, child: Text(role, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Color(0xFF9DBDDC), fontSize: 10))),
+            style: const TextStyle(color: Color(0xFFA6B0C3), fontSize: 10))),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: (active ? const Color(0xFF00D5A0) : const Color(0xFFFFBE55)).withValues(alpha: .12),
+              color: (active ? const Color(0xFF78DEAF) : const Color(0xFFFFBE55)).withValues(alpha: .12),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(status, style: TextStyle(
-              color: active ? const Color(0xFF00E6B0) : const Color(0xFFFFC96B),
+              color: active ? const Color(0xFF78DEAF) : const Color(0xFFFFC96B),
               fontSize: 9, fontWeight: FontWeight.w700,
             )),
           ),
@@ -1585,19 +1551,19 @@ class _ManagementShellState extends State<ManagementShell> {
           ? const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Text('No team members are available in your authorized scope.',
-                style: TextStyle(color: Color(0xFF9DBDDC), fontSize: 11)),
+                style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 11)),
             )
           : Column(children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0A2942),
+                  color: const Color(0xFF1C2230),
                   borderRadius: BorderRadius.circular(7),
                 ),
                 child: const Row(children: [
-                  Expanded(flex: 4, child: Text('NAME', style: TextStyle(color: Color(0xFF8FB9DF), fontSize: 9, fontWeight: FontWeight.w700))),
-                  Expanded(flex: 3, child: Text('ROLE', style: TextStyle(color: Color(0xFF8FB9DF), fontSize: 9, fontWeight: FontWeight.w700))),
-                  Text('STATUS', style: TextStyle(color: Color(0xFF8FB9DF), fontSize: 9, fontWeight: FontWeight.w700)),
+                  Expanded(flex: 4, child: Text('NAME', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 9, fontWeight: FontWeight.w700))),
+                  Expanded(flex: 3, child: Text('ROLE', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 9, fontWeight: FontWeight.w700))),
+                  Text('STATUS', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 9, fontWeight: FontWeight.w700)),
                 ]),
               ),
               ...teamRows,
@@ -1605,14 +1571,14 @@ class _ManagementShellState extends State<ManagementShell> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text('Showing ${teamRows.length} of $peopleCount team members',
-                  style: const TextStyle(color: Color(0xFF8CB8DF), fontSize: 10)),
+                  style: const TextStyle(color: Color(0xFFA6B0C3), fontSize: 10)),
               ),
             ]),
       action: TextButton(
         onPressed: _sectionAllowed(ManagementSection.people)
             ? () => setState(() => section = ManagementSection.people)
             : null,
-        child: const Text('View all →', style: TextStyle(color: Color(0xFF12CFF4), fontSize: 11)),
+        child: const Text('View all →', style: TextStyle(color: Color(0xFFA995FF), fontSize: 11)),
       ),
     );
 
@@ -1644,8 +1610,8 @@ class _ManagementShellState extends State<ManagementShell> {
               ? 'Manage Organization Structure'
               : 'Manage Branch Structure'),
           style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFFD4E9FF),
-            side: const BorderSide(color: Color(0xFF2376A7)),
+            foregroundColor: const Color(0xFFF3F5FA),
+            side: const BorderSide(color: Color(0xFF2B3344)),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
         )),
@@ -1665,7 +1631,11 @@ class _ManagementShellState extends State<ManagementShell> {
         const SizedBox(height: 8),
         if (_sectionAllowed(ManagementSection.dataAccess))
           _dashboardAction('Manage Permissions', Icons.shield_outlined,
-            () => setState(() => section = ManagementSection.dataAccess)),
+            () {
+              if (!_sectionAllowed(ManagementSection.dataAccess)) return;
+              RefreshNavigation.write('dataset_panel', 'access');
+              setState(() => section = ManagementSection.dataAccess);
+            }),
         const SizedBox(height: 8),
         if (_sectionAllowed(ManagementSection.audit))
           _dashboardAction('Review Audit Activity', Icons.query_stats_rounded,
@@ -1678,13 +1648,13 @@ class _ManagementShellState extends State<ManagementShell> {
       Icons.schedule_rounded,
       latest.isEmpty
           ? const Text('Recent management activity will appear here when available.',
-              style: TextStyle(color: Color(0xFF9DBDDC), fontSize: 11))
+              style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 11))
           : Column(children: latest.map(_overviewActivityItem).toList()),
       action: TextButton(
         onPressed: _sectionAllowed(ManagementSection.audit)
             ? () => setState(() => section = ManagementSection.audit)
             : null,
-        child: const Text('View all →', style: TextStyle(color: Color(0xFF12CFF4), fontSize: 11)),
+        child: const Text('View all →', style: TextStyle(color: Color(0xFFA995FF), fontSize: 11)),
       ),
     );
 
@@ -1728,7 +1698,7 @@ class _ManagementShellState extends State<ManagementShell> {
               Text(_isOrganizationOwner
                   ? "Here's what's happening across your organization."
                   : "Here's what's happening in your assigned branch.",
-                style: const TextStyle(color: Color(0xFFAED2F4), fontSize: 13)),
+                style: const TextStyle(color: Color(0xFFA6B0C3), fontSize: 13)),
             ],
           );
           final filters = Wrap(
@@ -1743,17 +1713,17 @@ class _ManagementShellState extends State<ManagementShell> {
                         : locations.first['location_id']?.toString(),
                     isExpanded: true,
                     decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.hub_outlined, color: Color(0xFF18D5F3), size: 18),
-                      filled: true, fillColor: const Color(0xB8051727),
+                      prefixIcon: const Icon(Icons.hub_outlined, color: Color(0xFFA995FF), size: 18),
+                      filled: true, fillColor: const Color(0xFF151922),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(9),
-                        borderSide: const BorderSide(color: Color(0xFF0C456B)),
+                        borderSide: const BorderSide(color: Color(0xFF2B3344)),
                       ),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(9)),
                     ),
-                    dropdownColor: const Color(0xFF061727),
-                    style: const TextStyle(color: Color(0xFFD9ECFF), fontSize: 11),
+                    dropdownColor: const Color(0xFF151922),
+                    style: const TextStyle(color: Color(0xFFF3F5FA), fontSize: 11),
                     items: locations.map((item) => DropdownMenuItem<String>(
                       value: item['location_id']?.toString(),
                       child: Text(item['name']?.toString() ?? 'Branch', overflow: TextOverflow.ellipsis),
@@ -1766,8 +1736,8 @@ class _ManagementShellState extends State<ManagementShell> {
                 icon: const Icon(Icons.refresh_rounded, size: 15),
                 label: const Text('Refresh'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFFD9ECFF),
-                  side: const BorderSide(color: Color(0xFF0C456B)),
+                  foregroundColor: const Color(0xFFF3F5FA),
+                  side: const BorderSide(color: Color(0xFF2B3344)),
                 ),
               ),
             ],
@@ -1787,10 +1757,10 @@ class _ManagementShellState extends State<ManagementShell> {
           final columns = constraints.maxWidth < 570 ? 2 : 4;
           final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
           return Wrap(spacing: gap, runSpacing: gap, children: [
-            SizedBox(width: width, child: metric('Team Members', peopleCount.toString(), 'People in your scope', Icons.groups_rounded, const Color(0xFF00CFFF))),
-            SizedBox(width: width, child: metric('Locations', locationCount.toString(), 'Configured branches', Icons.storage_rounded, const Color(0xFF168BFF))),
-            SizedBox(width: width, child: metric('Sections', sectionCount.toString(), 'Operational groups', Icons.article_outlined, const Color(0xFF00DDB7))),
-            SizedBox(width: width, child: metric('Active Access', activeCount.toString(), 'Authorized assignments', Icons.verified_user_outlined, const Color(0xFF00D89A))),
+            SizedBox(width: width, child: metric('Team Members', peopleCount.toString(), 'People in your scope', Icons.groups_rounded, const Color(0xFF66DFE8))),
+            SizedBox(width: width, child: metric('Locations', locationCount.toString(), 'Configured branches', Icons.storage_rounded, const Color(0xFFA995FF))),
+            SizedBox(width: width, child: metric('Sections', sectionCount.toString(), 'Operational groups', Icons.article_outlined, const Color(0xFF78DEAF))),
+            SizedBox(width: width, child: metric('Active Access', activeCount.toString(), 'Authorized assignments', Icons.verified_user_outlined, const Color(0xFF78DEAF))),
           ]);
         }),
         const SizedBox(height: 14),
@@ -1833,16 +1803,16 @@ class _ManagementShellState extends State<ManagementShell> {
           ]);
         }),
         const SizedBox(height: 18),
-        const Divider(color: Color(0x332C6385)),
+        const Divider(color: Color(0xFF2B3344)),
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 9),
           child: Row(children: [
-            Text('InsightFlow', style: TextStyle(color: Color(0xFF5CA4D8), fontSize: 10, fontWeight: FontWeight.w700)),
-            Text('  —  Empowering data-driven decisions', style: TextStyle(color: Color(0xFF8FB9DF), fontSize: 10)),
+            Text('InsightFlow', style: TextStyle(color: Color(0xFFA995FF), fontSize: 10, fontWeight: FontWeight.w700)),
+            Text('  —  Empowering data-driven decisions', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 10)),
             Spacer(),
-            Icon(Icons.circle, color: Color(0xFF00D89A), size: 8),
+            Icon(Icons.circle, color: Color(0xFF78DEAF), size: 8),
             SizedBox(width: 6),
-            Text('Management data loaded', style: TextStyle(color: Color(0xFF8FB9DF), fontSize: 9)),
+            Text('Management data loaded', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 9)),
           ]),
         ),
       ],
@@ -1858,9 +1828,9 @@ class _ManagementShellState extends State<ManagementShell> {
           label: Align(alignment: Alignment.centerLeft, child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
           style: OutlinedButton.styleFrom(
             alignment: Alignment.centerLeft,
-            foregroundColor: primary ? const Color(0xFF001522) : const Color(0xFFD7EBFF),
-            backgroundColor: primary ? const Color(0xFF00D4E8) : const Color(0x44105A82),
-            side: BorderSide(color: primary ? const Color(0xFF00D4E8) : const Color(0xFF1D6086)),
+            foregroundColor: primary ? const Color(0xFF0B0D12) : const Color(0xFFF3F5FA),
+            backgroundColor: primary ? const Color(0xFF78DEAF) : const Color(0xFF1C2230),
+            side: BorderSide(color: primary ? const Color(0xFF78DEAF) : const Color(0xFF2B3344)),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
@@ -1870,10 +1840,10 @@ class _ManagementShellState extends State<ManagementShell> {
   Widget _overviewDetailLine(String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
     child: Row(children: [
-      Expanded(child: Text(label, style: const TextStyle(color: TechColors.textMuted, fontSize: 11))),
+      Expanded(child: Text(label, style: const TextStyle(color: _figmaMuted, fontSize: 11))),
       const SizedBox(width: 10),
       Flexible(child: Text(value.isEmpty ? '—' : value, textAlign: TextAlign.end, maxLines: 2, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: TechColors.textPrimary, fontSize: 11, fontWeight: FontWeight.w700))),
+        style: const TextStyle(color: _figmaText, fontSize: 11, fontWeight: FontWeight.w700))),
     ]),
   );
 
@@ -1881,17 +1851,17 @@ class _ManagementShellState extends State<ManagementShell> {
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     child: Row(
       children: [
-        Icon(icon, size: 16, color: TechColors.borderActive),
+        Icon(icon, size: 16, color: _figmaViolet),
         const SizedBox(width: 9),
-        Expanded(child: Text(label, style: const TextStyle(color: TechColors.textPrimary, fontSize: 11, fontWeight: FontWeight.w700))),
-        Text(detail, style: const TextStyle(color: TechColors.textMuted, fontSize: 10)),
+        Expanded(child: Text(label, style: const TextStyle(color: _figmaText, fontSize: 11, fontWeight: FontWeight.w700))),
+        Text(detail, style: const TextStyle(color: _figmaMuted, fontSize: 10)),
       ],
     ),
   );
 
   Widget _overviewStructureConnector() => const Padding(
     padding: EdgeInsets.symmetric(vertical: 3),
-    child: Center(child: Icon(Icons.arrow_downward_rounded, size: 13, color: TechColors.textMuted)),
+    child: Center(child: Icon(Icons.arrow_downward_rounded, size: 13, color: _figmaMuted)),
   );
 
   Widget organizationView() {
@@ -1911,7 +1881,7 @@ class _ManagementShellState extends State<ManagementShell> {
       return _glassRow(
         child: Row(
           children: [
-            Icon(icon, size: 15, color: TechColors.textMuted),
+            Icon(icon, size: 15, color: _figmaMuted),
             const SizedBox(width: 8),
             Text(
               label,
@@ -1919,7 +1889,7 @@ class _ManagementShellState extends State<ManagementShell> {
               softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: TechColors.textMuted,
+                color: _figmaMuted,
                 fontSize: 10,
                 fontFamily: 'monospace',
               ),
@@ -1949,17 +1919,17 @@ class _ManagementShellState extends State<ManagementShell> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xE8113551), Color(0xC8061727), Color(0xB8051727)]),
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B1F4A), Color(0xFF141F29), Color(0xFF151922)]),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFF1374A2).withValues(alpha: .75)),
-            boxShadow: const [BoxShadow(color: Color(0x1800CFFF), blurRadius: 24, offset: Offset(0, 6))],
+            border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .75)),
+            boxShadow: const [BoxShadow(color: Color(0x10000000), blurRadius: 24, offset: Offset(0, 6))],
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _eyebrow('ORGANIZATION / STRUCTURE'),
             const SizedBox(height: 8),
             const Text('Organization structure', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -.4)),
             const SizedBox(height: 6),
-            const Text('Map branches, leadership, and operational sections from one clear workspace.', style: TextStyle(color: Color(0xFF9DBDDC), fontSize: 12, height: 1.45)),
+            const Text('Map branches, leadership, and operational sections from one clear workspace.', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 12, height: 1.45)),
             const SizedBox(height: 16),
             Align(alignment: Alignment.centerLeft, child: Wrap(spacing: 8, runSpacing: 8, children: [
               if (_canUi('organization.structure.manage')) _actionChip('CREATE LOCATION', Icons.add_location_alt_outlined, createLocation),
@@ -1974,26 +1944,26 @@ class _ManagementShellState extends State<ManagementShell> {
           final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
           Widget stat(String label, int value, IconData icon, Color accent) => Container(
             width: width, padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(color: const Color(0xB8051727), borderRadius: BorderRadius.circular(12), border: Border.all(color: accent.withValues(alpha: .4))),
+            decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(12), border: Border.all(color: accent.withValues(alpha: .4))),
             child: Row(children: [
               Icon(icon, color: accent, size: 19), const SizedBox(width: 9),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(value.toString(), style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 3), Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF9DBDDC), fontSize: 10)),
+                const SizedBox(height: 3), Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFA6B0C3), fontSize: 10)),
               ])),
             ]),
           );
           return Wrap(spacing: gap, runSpacing: gap, children: [
-            stat('Branches / locations', locations.length, Icons.apartment_rounded, const Color(0xFF00CFFF)),
-            stat('Operational sections', sections.length, Icons.account_tree_outlined, const Color(0xFF168BFF)),
-            stat('Active assignments', assignments.where((a) => a['status'] == 'active').length, Icons.verified_user_outlined, const Color(0xFF00D89A)),
-            stat('Team members', people.length, Icons.groups_2_outlined, const Color(0xFF00DDB7)),
+            stat('Branches / locations', locations.length, Icons.apartment_rounded, const Color(0xFF66DFE8)),
+            stat('Operational sections', sections.length, Icons.account_tree_outlined, const Color(0xFFA995FF)),
+            stat('Active assignments', assignments.where((a) => a['status'] == 'active').length, Icons.verified_user_outlined, const Color(0xFF78DEAF)),
+            stat('Team members', people.length, Icons.groups_2_outlined, const Color(0xFF78DEAF)),
           ]);
         }),
         const SizedBox(height: 16),
         Row(children: [
-          const Expanded(child: Text('Branches and teams', style: TextStyle(color: Color(0xFFE5F2FF), fontSize: 16, fontWeight: FontWeight.w800))),
-          Text('${locations.length} locations', style: const TextStyle(color: Color(0xFF8FB9DF), fontSize: 10)),
+          const Expanded(child: Text('Branches and teams', style: TextStyle(color: Color(0xFFF3F5FA), fontSize: 16, fontWeight: FontWeight.w800))),
+          Text('${locations.length} locations', style: const TextStyle(color: Color(0xFFA6B0C3), fontSize: 10)),
         ]),
         const SizedBox(height: 9),
         // Keep the heading and actions in separate rows at every width.
@@ -2008,7 +1978,7 @@ class _ManagementShellState extends State<ManagementShell> {
               child: Center(
                 child: Text(
                   'No organizational structure is configured yet.',
-                  style: TextStyle(color: TechColors.textMuted),
+                  style: TextStyle(color: _figmaMuted),
                 ),
               ),
             ),
@@ -2030,10 +2000,7 @@ class _ManagementShellState extends State<ManagementShell> {
             asg.where((a) => a['role_id'] == 'branch_head').toList();
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: GlassCard(
-            margin: EdgeInsets.zero,
-            padding: const EdgeInsets.all(14),
-            shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+          child: _managementPanel(
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => setState(() {
@@ -2048,7 +2015,7 @@ class _ManagementShellState extends State<ManagementShell> {
                     const Icon(
                       Icons.location_on_outlined,
                       size: 17,
-                      color: TechColors.borderActive,
+                      color: _figmaViolet,
                     ),
                     const SizedBox(width: 9),
                     Expanded(
@@ -2069,7 +2036,7 @@ class _ManagementShellState extends State<ManagementShell> {
                             softWrap: false,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: TechColors.textMuted,
+                              color: _figmaMuted,
                               fontSize: 10,
                               fontFamily: 'monospace',
                             ),
@@ -2083,7 +2050,7 @@ class _ManagementShellState extends State<ManagementShell> {
                         child: Icon(
                           Icons.check_circle_outline,
                           size: 15,
-                          color: TechColors.borderActive,
+                          color: _figmaViolet,
                         ),
                       ),
                     _statusDot(l['status']?.toString() ?? 'active'),
@@ -2096,7 +2063,7 @@ class _ManagementShellState extends State<ManagementShell> {
                         icon: const Icon(
                           Icons.edit_outlined,
                           size: 17,
-                          color: TechColors.borderActive,
+                          color: _figmaViolet,
                         ),
                       ),
                   ],
@@ -2182,7 +2149,7 @@ class _ManagementShellState extends State<ManagementShell> {
                                   Text(
                                     '${s['member_count'] ?? 0} members',
                                     style: const TextStyle(
-                                      color: TechColors.textMuted,
+                                      color: _figmaMuted,
                                       fontSize: 10,
                                       fontFamily: 'monospace',
                                     ),
@@ -2196,14 +2163,14 @@ class _ManagementShellState extends State<ManagementShell> {
                                 child: Icon(
                                   Icons.check_circle_outline,
                                   size: 15,
-                                  color: TechColors.borderActive,
+                                  color: _figmaViolet,
                                 ),
                               ),
                             if (members.isNotEmpty)
                               Text(
                                 members.length.toString(),
                                 style: const TextStyle(
-                                  color: TechColors.textMuted,
+                                  color: _figmaMuted,
                                   fontFamily: 'monospace',
                                   fontSize: 10,
                                 ),
@@ -2251,13 +2218,13 @@ class _ManagementShellState extends State<ManagementShell> {
 
     Widget metric(String label, int value, IconData icon, Color accent) => Container(
       constraints: const BoxConstraints(minHeight: 88), padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(gradient: LinearGradient(colors: [accent.withValues(alpha: .14), const Color(0xB8051727)]), borderRadius: BorderRadius.circular(12), border: Border.all(color: accent.withValues(alpha: .48))),
+      decoration: BoxDecoration(gradient: LinearGradient(colors: [accent.withValues(alpha: .14), const Color(0xFF151922)]), borderRadius: BorderRadius.circular(12), border: Border.all(color: accent.withValues(alpha: .48))),
       child: Row(children: [
         Container(width: 38,height:38,alignment:Alignment.center,decoration:BoxDecoration(color:accent.withValues(alpha:.14),borderRadius:BorderRadius.circular(11)),child:Icon(icon,color:accent,size:20)),
         const SizedBox(width:10),
         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.center,children:[
           Text(value.toString(),style:const TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.w800)),
-          const SizedBox(height:4),Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFF9DBDDC),fontSize:10,fontWeight:FontWeight.w600)),
+          const SizedBox(height:4),Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:10,fontWeight:FontWeight.w600)),
         ])),
       ]),
     );
@@ -2274,21 +2241,21 @@ class _ManagementShellState extends State<ManagementShell> {
       final active=status.toLowerCase()=='active';
       return Container(
         padding:const EdgeInsets.all(14),
-        decoration:BoxDecoration(color:const Color(0xA8061B2C),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF164564).withValues(alpha:.8))),
+        decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.8))),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Container(width:44,height:44,alignment:Alignment.center,decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF176CB3),Color(0xFF08AFC3)]),borderRadius:BorderRadius.circular(13)),child:Text(initials.isEmpty?'?':initials,style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w800))),
+            Container(width:44,height:44,alignment:Alignment.center,decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFFA995FF),Color(0xFF66DFE8)]),borderRadius:BorderRadius.circular(13)),child:Text(initials.isEmpty?'?':initials,style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w800))),
             const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text(displayName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFE5F2FF),fontSize:14,fontWeight:FontWeight.w700)),
-              const SizedBox(height:4),Text(email.isEmpty?'Email not available':email,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFF9DBDDC),fontSize:11)),
-              if(employeeId.isNotEmpty)...[const SizedBox(height:4),Text(employeeId,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFF76A9D0),fontSize:10,fontFamily:'monospace'))],
+              Text(displayName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:14,fontWeight:FontWeight.w700)),
+              const SizedBox(height:4),Text(email.isEmpty?'Email not available':email,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11)),
+              if(employeeId.isNotEmpty)...[const SizedBox(height:4),Text(employeeId,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:10,fontFamily:'monospace'))],
             ])),const SizedBox(width:8),_statusDot(status),
           ]),
           const SizedBox(height:12),Wrap(spacing:7,runSpacing:7,children:[_verificationBadge(role,true),_verificationBadge(status,active)]),
           const SizedBox(height:11),
-          Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:const Color(0xFF061522),borderRadius:BorderRadius.circular(10)),child:Column(children:[
-            Row(children:[const Icon(Icons.location_on_outlined,size:15,color:Color(0xFF43C8F3)),const SizedBox(width:7),Expanded(child:Text(location.isEmpty?'Unassigned location':location,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFB8D5EF),fontSize:11)))]),
-            const SizedBox(height:7),Row(children:[const Icon(Icons.account_tree_outlined,size:15,color:Color(0xFF43C8F3)),const SizedBox(width:7),Expanded(child:Text(sectionName.isEmpty?'Unassigned section':sectionName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFB8D5EF),fontSize:11)))]),
+          Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(10)),child:Column(children:[
+            Row(children:[const Icon(Icons.location_on_outlined,size:15,color:Color(0xFF66DFE8)),const SizedBox(width:7),Expanded(child:Text(location.isEmpty?'Unassigned location':location,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11)))]),
+            const SizedBox(height:7),Row(children:[const Icon(Icons.account_tree_outlined,size:15,color:Color(0xFF66DFE8)),const SizedBox(width:7),Expanded(child:Text(sectionName.isEmpty?'Unassigned section':sectionName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11)))]),
           ])),
           if(target!=null)...[const SizedBox(height:7),Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_showAssignmentProfile(target),icon:const Icon(Icons.open_in_new_rounded,size:15),label:const Text('View profile')))],
         ]),
@@ -2300,13 +2267,13 @@ class _ManagementShellState extends State<ManagementShell> {
         final compact=c.maxWidth<640;
         final heading=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           _eyebrow('PEOPLE DIRECTORY'),const SizedBox(height:7),
-          const Text('People',style:TextStyle(color:Color(0xFFE8F4FF),fontSize:25,fontWeight:FontWeight.w800,letterSpacing:-.4)),
-          const SizedBox(height:5),const Text('A clear view of your team, roles, and branch assignments.',style:TextStyle(color:Color(0xFF9DBDDC),fontSize:12,height:1.45)),
+          const Text('People',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:25,fontWeight:FontWeight.w800,letterSpacing:-.4)),
+          const SizedBox(height:5),const Text('A clear view of your team, roles, and branch assignments.',style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12,height:1.45)),
         ]);
         final actions=Wrap(spacing:8,runSpacing:8,children:[
-          OutlinedButton.icon(onPressed:loadAll,icon:const Icon(Icons.refresh_rounded,size:16),label:const Text('Refresh'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFD8ECFF),side:const BorderSide(color:Color(0xFF1D6086)))),
+          OutlinedButton.icon(onPressed:loadAll,icon:const Icon(Icons.refresh_rounded,size:16),label:const Text('Refresh'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side:const BorderSide(color:Color(0xFF2B3344)))),
           if(_canUi('invitation.manage')||_canUi('invitation.create')||_canUi('people.invite'))
-            FilledButton.icon(onPressed:_inviteEmployee,icon:const Icon(Icons.person_add_alt_1_rounded,size:17),label:const Text('Invite member'),style:FilledButton.styleFrom(backgroundColor:const Color(0xFF00CFE8),foregroundColor:const Color(0xFF001522))),
+            FilledButton.icon(onPressed:_inviteEmployee,icon:const Icon(Icons.person_add_alt_1_rounded,size:17),label:const Text('Invite member'),style:FilledButton.styleFrom(backgroundColor:const Color(0xFF66DFE8),foregroundColor:const Color(0xFF0B0D12))),
         ]);
         if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[heading,const SizedBox(height:14),Align(alignment:Alignment.centerLeft,child:actions)]);
         return Row(crossAxisAlignment:CrossAxisAlignment.end,children:[Expanded(child:heading),const SizedBox(width:16),actions]);
@@ -2315,32 +2282,32 @@ class _ManagementShellState extends State<ManagementShell> {
       LayoutBuilder(builder:(context,c){
         final columns=c.maxWidth<520?2:4,gap=10.0,width=(c.maxWidth-gap*(columns-1))/columns;
         return Wrap(spacing:gap,runSpacing:gap,children:[
-          SizedBox(width:width,child:metric('Total people',people.length,Icons.groups_2_outlined,const Color(0xFF00CFFF))),
-          SizedBox(width:width,child:metric('Active members',activeCount,Icons.verified_user_outlined,const Color(0xFF00D89A))),
-          SizedBox(width:width,child:metric('Assigned',assignedCount,Icons.account_tree_outlined,const Color(0xFF168BFF))),
-          SizedBox(width:width,child:metric('Pending invitations',pendingCount,Icons.mark_email_unread_outlined,const Color(0xFF00DDB7))),
+          SizedBox(width:width,child:metric('Total people',people.length,Icons.groups_2_outlined,const Color(0xFF66DFE8))),
+          SizedBox(width:width,child:metric('Active members',activeCount,Icons.verified_user_outlined,const Color(0xFF78DEAF))),
+          SizedBox(width:width,child:metric('Assigned',assignedCount,Icons.account_tree_outlined,const Color(0xFFA995FF))),
+          SizedBox(width:width,child:metric('Pending invitations',pendingCount,Icons.mark_email_unread_outlined,const Color(0xFF78DEAF))),
         ]);
       }),
       const SizedBox(height:15),
-      Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xB8051727),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF164564).withValues(alpha:.9))),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        TextField(onChanged:(v)=>setState(()=>search=v),style:const TextStyle(color:Color(0xFFE5F2FF),fontSize:13),decoration:InputDecoration(hintText:'Search name, email, employee ID, or role',hintStyle:const TextStyle(color:Color(0xFF7399B8),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF43C8F3)),suffixIcon:search.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>search=''),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor:const Color(0xFF061522),isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(11)))),
+      Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.9))),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        TextField(onChanged:(v)=>setState(()=>search=v),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search name, email, employee ID, or role',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:search.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>search=''),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor:const Color(0xFF151922),isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(11)))),
         const SizedBox(height:11),
         LayoutBuilder(builder:(context,c){
           final narrow=c.maxWidth<680;
           final filters=<Widget>[
             if (_isOrganizationOwner)
-              DropdownButtonFormField<String?>(key:ValueKey('people-location-$selectedLocation'),initialValue:selectedLocation,isExpanded:true,decoration:input('Branch / location').copyWith(isDense:true),dropdownColor:const Color(0xFF061727),items:[const DropdownMenuItem<String?>(value:null,child:Text('All locations')),...locationOptions.map((v)=>DropdownMenuItem<String?>(value:v['location_id']?.toString(),child:Text(v['name']?.toString()??'Unnamed location',overflow:TextOverflow.ellipsis)))],onChanged:(v) => setState(() { selectedLocation = v; if (selectedSection != null && !sections.any((item) => item['section_id']?.toString() == selectedSection && (v == null || item['location_id']?.toString() == v))) { selectedSection = null; } })),
-            DropdownButtonFormField<String?>(key:ValueKey('people-section-$selectedSection'),initialValue:selectedSection,isExpanded:true,decoration:input('Section').copyWith(isDense:true),dropdownColor:const Color(0xFF061727),items:[const DropdownMenuItem<String?>(value:null,child:Text('All sections')),...sectionOptions.map((v)=>DropdownMenuItem<String?>(value:v['section_id']?.toString(),child:Text(v['name']?.toString()??'Unnamed section',overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>selectedSection=v)),
-            DropdownButtonFormField<String?>(key:ValueKey('people-role-$selectedRole'),initialValue:selectedRole,isExpanded:true,decoration:input('Role').copyWith(isDense:true),dropdownColor:const Color(0xFF061727),items:[const DropdownMenuItem<String?>(value:null,child:Text('All roles')),...roleOptions.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(_roleLabel(v),overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>selectedRole=v)),
+              DropdownButtonFormField<String?>(key:ValueKey('people-location-$selectedLocation'),initialValue:selectedLocation,isExpanded:true,decoration:input('Branch / location').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[const DropdownMenuItem<String?>(value:null,child:Text('All locations')),...locationOptions.map((v)=>DropdownMenuItem<String?>(value:v['location_id']?.toString(),child:Text(v['name']?.toString()??'Unnamed location',overflow:TextOverflow.ellipsis)))],onChanged:(v) => setState(() { selectedLocation = v; if (selectedSection != null && !sections.any((item) => item['section_id']?.toString() == selectedSection && (v == null || item['location_id']?.toString() == v))) { selectedSection = null; } })),
+            DropdownButtonFormField<String?>(key:ValueKey('people-section-$selectedSection'),initialValue:selectedSection,isExpanded:true,decoration:input('Section').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[const DropdownMenuItem<String?>(value:null,child:Text('All sections')),...sectionOptions.map((v)=>DropdownMenuItem<String?>(value:v['section_id']?.toString(),child:Text(v['name']?.toString()??'Unnamed section',overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>selectedSection=v)),
+            DropdownButtonFormField<String?>(key:ValueKey('people-role-$selectedRole'),initialValue:selectedRole,isExpanded:true,decoration:input('Role').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[const DropdownMenuItem<String?>(value:null,child:Text('All roles')),...roleOptions.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(_roleLabel(v),overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>selectedRole=v)),
           ];
           if(narrow)return Column(children:[for(var i=0;i<filters.length;i++)... [filters[i],if(i+1<filters.length)const SizedBox(height:9)]]);
           return Row(children:[for(var i=0;i<filters.length;i++)...[Expanded(child:filters[i]),if(i+1<filters.length)const SizedBox(width:10)]]);
         }),
         if(hasFilters)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed: () => setState(() { search = ''; selectedLocation = null; selectedSection = null; selectedRole = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))),
       ])),
-      const SizedBox(height:14),Row(children:[const Expanded(child:Text('Team members',style:TextStyle(color:Color(0xFFE0F0FF),fontSize:15,fontWeight:FontWeight.w700))),Text('\${filtered.length} shown',style:const TextStyle(color:Color(0xFF8FB9DF),fontSize:11))]),const SizedBox(height:10),
-      if(people.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:32,horizontal:16),child:Column(children:[Icon(Icons.groups_outlined,size:32,color:Color(0xFF43C8F3)),SizedBox(height:11),Text('No people yet',style:TextStyle(color:Color(0xFFE5F2FF),fontWeight:FontWeight.w700)),SizedBox(height:6),Text('Invited team members will appear here after they join your workspace.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF9DBDDC),fontSize:12,height:1.5))])))
-      else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(28),child:Column(children:[const Icon(Icons.search_off_rounded,size:29,color:Color(0xFF43C8F3)),const SizedBox(height:10),Text(query.isNotEmpty?'No people match your search':'No people match these filters',style:const TextStyle(color:Color(0xFFE5F2FF),fontWeight:FontWeight.w700)),const SizedBox(height:6),const Text('Try a different search or update your branch, section, and role filters.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF9DBDDC),fontSize:12),),TextButton.icon(onPressed: () => setState(() { search = ''; selectedLocation = null; selectedSection = null; selectedRole = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))])))
+      const SizedBox(height:14),Row(children:[const Expanded(child:Text('Team members',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:15,fontWeight:FontWeight.w700))),Text('\${filtered.length} shown',style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11))]),const SizedBox(height:10),
+      if(people.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:32,horizontal:16),child:Column(children:[Icon(Icons.groups_outlined,size:32,color:Color(0xFF66DFE8)),SizedBox(height:11),Text('No people yet',style:TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),SizedBox(height:6),Text('Invited team members will appear here after they join your workspace.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12,height:1.5))])))
+      else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(28),child:Column(children:[const Icon(Icons.search_off_rounded,size:29,color:Color(0xFF66DFE8)),const SizedBox(height:10),Text(query.isNotEmpty?'No people match your search':'No people match these filters',style:const TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),const SizedBox(height:6),const Text('Try a different search or update your branch, section, and role filters.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12),),TextButton.icon(onPressed: () => setState(() { search = ''; selectedLocation = null; selectedSection = null; selectedRole = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))])))
       else LayoutBuilder(builder:(context,c){
         final columns=c.maxWidth<900?1:2;
         if(columns==1)return Column(children:filtered.map((p)=>Padding(padding:const EdgeInsets.only(bottom:9),child:personCard(p))).toList());
@@ -2386,18 +2353,18 @@ class _ManagementShellState extends State<ManagementShell> {
     final filtered=audit.where((e){if(auditCategory!=null&&_auditCategory(e)!=auditCategory)return false;if(query.isEmpty)return true;return [_auditActionLabel(e['action']?.toString()??'Activity'),_auditActor(e),_auditContext(e),e['outcome']?.toString()??'',e['action']?.toString()??''].join(' ').toLowerCase().contains(query);}).toList();
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xE8113551), Color(0xB8051727)]),
-        borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF164F70)),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B1F4A), Color(0xFF151922)]),
+        borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF2B3344)),
       ), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFF0D3854), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.history_rounded, color: Color(0xFF43C8F3), size: 23)),
+        Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFF1C2230), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.history_rounded, color: Color(0xFF66DFE8), size: 23)),
         const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _eyebrow('GOVERNANCE / TRACEABILITY'),
           const SizedBox(height: 7),
           const Text('Audit Activity', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -.4)),
           const SizedBox(height: 5),
-          const Text('Review who changed what, when it happened, and the outcome of each management action.', style: TextStyle(color: Color(0xFF9DBDDC), fontSize: 12, height: 1.45)),
+          const Text('Review who changed what, when it happened, and the outcome of each management action.', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 12, height: 1.45)),
         ])),
-        IconButton(tooltip: 'Refresh activity', onPressed: loadAll, icon: const Icon(Icons.refresh_rounded, color: Color(0xFFBFEAFF))),
+        IconButton(tooltip: 'Refresh activity', onPressed: loadAll, icon: const Icon(Icons.refresh_rounded, color: Color(0xFFF3F5FA))),
       ])),
       const SizedBox(height: 12),
       LayoutBuilder(builder: (context, constraints) {
@@ -2405,43 +2372,43 @@ class _ManagementShellState extends State<ManagementShell> {
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         Widget stat(String label, int value, IconData icon, Color accent) => Container(
           width: width, padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(color: const Color(0xB8051727), borderRadius: BorderRadius.circular(12), border: Border.all(color: accent.withValues(alpha: .4))),
+          decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(12), border: Border.all(color: accent.withValues(alpha: .4))),
           child: Row(children: [Icon(icon, color: accent, size: 19), const SizedBox(width: 9), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(value.toString(), style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 3), Text(label, style: const TextStyle(color: Color(0xFF9DBDDC), fontSize: 10)),
+            const SizedBox(height: 3), Text(label, style: const TextStyle(color: Color(0xFFA6B0C3), fontSize: 10)),
           ]))]),
         );
         final successful = audit.where((e) => ['success', 'succeeded'].contains(e['outcome']?.toString().toLowerCase())).length;
         final peopleEvents = audit.where((e) => _auditCategory(e) == 'People').length;
         return Wrap(spacing: gap, runSpacing: gap, children: [
-          stat('Recorded activities', audit.length, Icons.receipt_long_outlined, const Color(0xFF00CFFF)),
-          stat('People & role events', peopleEvents, Icons.groups_outlined, const Color(0xFF168BFF)),
-          stat('Successful outcomes', successful, Icons.verified_outlined, const Color(0xFF00D89A)),
+          stat('Recorded activities', audit.length, Icons.receipt_long_outlined, const Color(0xFF66DFE8)),
+          stat('People & role events', peopleEvents, Icons.groups_outlined, const Color(0xFFA995FF)),
+          stat('Successful outcomes', successful, Icons.verified_outlined, const Color(0xFF78DEAF)),
         ]);
       }),
       const SizedBox(height: 14),
-      LayoutBuilder(builder:(context,c){final search=TextField(key:const ValueKey('audit-search'),onChanged:(v)=>setState(()=>auditSearch=v),decoration:input('Search activity').copyWith(prefixIcon:const Icon(Icons.search_rounded,color:TechColors.textMuted),suffixIcon:auditSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>auditSearch=''),icon:const Icon(Icons.close_rounded))));final filter=DropdownButtonFormField<String?>(key:ValueKey('audit-category-$auditCategory'),initialValue:auditCategory,decoration:input('Activity area'),items:[const DropdownMenuItem<String?>(value:null,child:Text('All activity')),...categories.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(v)))],onChanged:(v)=>setState(()=>auditCategory=v));return c.maxWidth<560?Column(children:[search,const SizedBox(height:10),filter]):Row(children:[Expanded(flex:3,child:search),const SizedBox(width:10),Expanded(flex:2,child:filter)]);}),
+      LayoutBuilder(builder:(context,c){final search=TextField(key:const ValueKey('audit-search'),onChanged:(v)=>setState(()=>auditSearch=v),decoration:input('Search activity').copyWith(prefixIcon:const Icon(Icons.search_rounded,color:_figmaMuted),suffixIcon:auditSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>auditSearch=''),icon:const Icon(Icons.close_rounded))));final filter=DropdownButtonFormField<String?>(key:ValueKey('audit-category-$auditCategory'),initialValue:auditCategory,decoration:input('Activity area'),items:[const DropdownMenuItem<String?>(value:null,child:Text('All activity')),...categories.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(v)))],onChanged:(v)=>setState(()=>auditCategory=v));return c.maxWidth<560?Column(children:[search,const SizedBox(height:10),filter]):Row(children:[Expanded(flex:3,child:search),const SizedBox(width:10),Expanded(flex:2,child:filter)]);}),
       if(auditSearch.isNotEmpty||auditCategory!=null)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(() { auditSearch = ''; auditCategory = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))),
       const SizedBox(height:8),
-      if(audit.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:22,horizontal:12),child:Column(children:[Icon(Icons.history_toggle_off_rounded,color:TechColors.textMuted,size:30),SizedBox(height:10),Text('No activity to show yet',style:TextStyle(color:TechColors.textPrimary,fontWeight:FontWeight.w700)),SizedBox(height:5),Text('Important organization activity will appear here when available.',textAlign:TextAlign.center,style:TextStyle(color:TechColors.textMuted,fontSize:12))])))
-      else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(22),child:Column(children:[const Text('No activity matches your search or filters.',textAlign:TextAlign.center,style:TextStyle(color:TechColors.textMuted)),TextButton(onPressed:()=>setState(() { auditSearch = ''; auditCategory = null; }),child:const Text('Clear search and filters'))])))
-      else Column(children:filtered.map((e){final action=e['action']?.toString()??'Activity';final outcome=e['outcome']?.toString().trim()??'';final contextLabel=_auditContext(e);return Padding(padding:const EdgeInsets.only(bottom:9),child:Material(color:Colors.transparent,child:InkWell(borderRadius:BorderRadius.circular(15),onTap:()=>_showAuditDetails(e),child:_glassRow(padding:const EdgeInsets.all(14),child:LayoutBuilder(builder:(context,c){final primary=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(_auditActionLabel(action),style:const TextStyle(color:TechColors.textPrimary,fontSize:14,fontWeight:FontWeight.w700)),const SizedBox(height:6),Text('By \${_auditActor(e)}',style:const TextStyle(color:TechColors.textMuted,fontSize:12)),if(contextLabel.isNotEmpty)...[const SizedBox(height:4),Text(contextLabel,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:TechColors.textMuted,fontSize:11))]]);final time=Text(_auditTimestamp(e['created_at']),style:const TextStyle(color:TechColors.textMuted,fontSize:11));final result=Text(outcome.isEmpty?'Result unavailable':_auditActionLabel(outcome),style:TextStyle(color:outcome.toLowerCase()=='succeeded'?TechColors.statusGreen:TechColors.textMuted,fontSize:11,fontWeight:FontWeight.w600));return c.maxWidth<480?Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[primary,const SizedBox(height:9),time,const SizedBox(height:4),result,const SizedBox(height:5),const Align(alignment:Alignment.centerRight,child:Icon(Icons.chevron_right_rounded,color:TechColors.textMuted))]):Row(children:[Expanded(child:primary),const SizedBox(width:14),SizedBox(width:145,child:Column(crossAxisAlignment:CrossAxisAlignment.end,children:[time,const SizedBox(height:5),result]))]);})))));}).toList()),
-      const SizedBox(height:4),Text('\${filtered.length} of \${audit.length} activities',textAlign:TextAlign.end,style:const TextStyle(color:TechColors.textMuted,fontSize:10)),
+      if(audit.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:22,horizontal:12),child:Column(children:[Icon(Icons.history_toggle_off_rounded,color:_figmaMuted,size:30),SizedBox(height:10),Text('No activity to show yet',style:TextStyle(color:_figmaText,fontWeight:FontWeight.w700)),SizedBox(height:5),Text('Important organization activity will appear here when available.',textAlign:TextAlign.center,style:TextStyle(color:_figmaMuted,fontSize:12))])))
+      else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(22),child:Column(children:[const Text('No activity matches your search or filters.',textAlign:TextAlign.center,style:TextStyle(color:_figmaMuted)),TextButton(onPressed:()=>setState(() { auditSearch = ''; auditCategory = null; }),child:const Text('Clear search and filters'))])))
+      else Column(children:filtered.map((e){final action=e['action']?.toString()??'Activity';final outcome=e['outcome']?.toString().trim()??'';final contextLabel=_auditContext(e);return Padding(padding:const EdgeInsets.only(bottom:9),child:Material(color:Colors.transparent,child:InkWell(borderRadius:BorderRadius.circular(15),onTap:()=>_showAuditDetails(e),child:_glassRow(padding:const EdgeInsets.all(14),child:LayoutBuilder(builder:(context,c){final primary=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(_auditActionLabel(action),style:const TextStyle(color:_figmaText,fontSize:14,fontWeight:FontWeight.w700)),const SizedBox(height:6),Text('By \${_auditActor(e)}',style:const TextStyle(color:_figmaMuted,fontSize:12)),if(contextLabel.isNotEmpty)...[const SizedBox(height:4),Text(contextLabel,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:_figmaMuted,fontSize:11))]]);final time=Text(_auditTimestamp(e['created_at']),style:const TextStyle(color:_figmaMuted,fontSize:11));final result=Text(outcome.isEmpty?'Result unavailable':_auditActionLabel(outcome),style:TextStyle(color:outcome.toLowerCase()=='succeeded'?TechColors.statusGreen:_figmaMuted,fontSize:11,fontWeight:FontWeight.w600));return c.maxWidth<480?Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[primary,const SizedBox(height:9),time,const SizedBox(height:4),result,const SizedBox(height:5),const Align(alignment:Alignment.centerRight,child:Icon(Icons.chevron_right_rounded,color:_figmaMuted))]):Row(children:[Expanded(child:primary),const SizedBox(width:14),SizedBox(width:145,child:Column(crossAxisAlignment:CrossAxisAlignment.end,children:[time,const SizedBox(height:5),result]))]);})))));}).toList()),
+      const SizedBox(height:4),Text('\${filtered.length} of \${audit.length} activities',textAlign:TextAlign.end,style:const TextStyle(color:_figmaMuted,fontSize:10)),
     ]);
   }
     Widget _auditSkeleton() {
     Widget block({double height = 12, double? width, double radius = 7}) => Container(
       height: height, width: width,
-      decoration: BoxDecoration(color: TechColors.textMuted.withValues(alpha: .12), borderRadius: BorderRadius.circular(radius)),
+      decoration: BoxDecoration(color: _figmaMuted.withValues(alpha: .12), borderRadius: BorderRadius.circular(radius)),
     );
     Widget hero() => Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xE8113551), Color(0xB8051727)]),
-        borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF164F70)),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B1F4A), Color(0xFF151922)]),
+        borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF2B3344)),
       ),
       child: Row(children: [
-        Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFF0D3854), borderRadius: BorderRadius.circular(12)), child: Center(child: block(width: 20, height: 20, radius: 6))),
+        Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFF1C2230), borderRadius: BorderRadius.circular(12)), child: Center(child: block(width: 20, height: 20, radius: 6))),
         const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           block(width: 150, height: 10), const SizedBox(height: 9), block(width: 190, height: 23), const SizedBox(height: 7), block(width: 290, height: 12),
         ])),
@@ -2449,7 +2416,7 @@ class _ManagementShellState extends State<ManagementShell> {
     );
     Widget metric(double width) => Container(
       width: width, padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(color: const Color(0xB8051727), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0x5539BFEF))),
+      decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF2B3344))),
       child: Row(children: [block(width: 20, height: 20, radius: 6), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 45, height: 21), const SizedBox(height: 5), block(width: 105, height: 10)]))]),
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2461,7 +2428,7 @@ class _ManagementShellState extends State<ManagementShell> {
         return Wrap(spacing: gap, runSpacing: gap, children: List.generate(3, (_) => metric(width)));
       }),
       const SizedBox(height: 14),
-      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xB8051727), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF164564))),
+      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF2B3344))),
         child: LayoutBuilder(builder: (context, constraints) {
           final search = block(height: 46);
           final filter = block(height: 46);
@@ -2484,9 +2451,9 @@ class _ManagementShellState extends State<ManagementShell> {
 
   void _showAuditDetails(Map<String,dynamic> event){
     final eventId=event['event_id']?.toString()??'';
-    showDialog<void>(context:context,builder:(context)=>_ManagementGlassDialog(title:const Text('Activity details'),content:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(_auditActionLabel(event['action']?.toString()??'Activity'),style:const TextStyle(fontSize:16,fontWeight:FontWeight.w700)),const SizedBox(height:12),_detailLine('Actor',_auditActor(event)),_detailLine('When',_auditTimestamp(event['created_at'])),_detailLine('Result',event['outcome']?.toString()??'—'),if(_auditContext(event).isNotEmpty)_detailLine('Context',_auditContext(event)),const SizedBox(height:8),const Text('Reference details',style:TextStyle(color:TechColors.textMuted,fontSize:11,fontWeight:FontWeight.w700)),if(eventId.isNotEmpty)_detailLine('Event reference',eventId),if(event['actor_principal_id']!=null)_detailLine('Actor reference',event['actor_principal_id'].toString()),]),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))]));
+    showDialog<void>(context:context,builder:(context)=>_ManagementGlassDialog(title:const Text('Activity details'),content:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(_auditActionLabel(event['action']?.toString()??'Activity'),style:const TextStyle(fontSize:16,fontWeight:FontWeight.w700)),const SizedBox(height:12),_detailLine('Actor',_auditActor(event)),_detailLine('When',_auditTimestamp(event['created_at'])),_detailLine('Result',event['outcome']?.toString()??'—'),if(_auditContext(event).isNotEmpty)_detailLine('Context',_auditContext(event)),const SizedBox(height:8),const Text('Reference details',style:TextStyle(color:_figmaMuted,fontSize:11,fontWeight:FontWeight.w700)),if(eventId.isNotEmpty)_detailLine('Event reference',eventId),if(event['actor_principal_id']!=null)_detailLine('Actor reference',event['actor_principal_id'].toString()),]),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))]));
   }
-  Widget _detailLine(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[SizedBox(width:112,child:Text(label,style:const TextStyle(color:TechColors.textMuted,fontSize:11))),Expanded(child:SelectableText(value,style:const TextStyle(color:TechColors.textPrimary,fontSize:12)))]));
+  Widget _detailLine(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[SizedBox(width:112,child:Text(label,style:const TextStyle(color:_figmaMuted,fontSize:11))),Expanded(child:SelectableText(value,style:const TextStyle(color:_figmaText,fontSize:12)))]));
 
   // Dataset and access management have one authoritative entry point: the
   // Branch Data & Access section rendered by ManagedDatasetAccessWorkspace.
@@ -2533,7 +2500,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ? TechColors.statusBlue
             : normalized == 'expired' || normalized == 'revoked'
                 ? TechColors.statusRed
-                : TechColors.textPrimary;
+                : _figmaText;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
@@ -2552,9 +2519,9 @@ class _ManagementShellState extends State<ManagementShell> {
         height: height,
         width: width,
         decoration: BoxDecoration(
-          color: TechColors.textMuted.withValues(alpha: .12),
+          color: _figmaMuted.withValues(alpha: .12),
           borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: TechColors.textMuted.withValues(alpha: .07)),
+          border: Border.all(color: _figmaMuted.withValues(alpha: .07)),
         ),
       );
 
@@ -2562,9 +2529,9 @@ class _ManagementShellState extends State<ManagementShell> {
       Container(
         padding: padding,
         decoration: BoxDecoration(
-          color: const Color(0xB8051727),
+          color: const Color(0xFF151922),
           borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: const Color(0xFF164564).withValues(alpha: .9)),
+          border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .9)),
         ),
         child: child,
       );
@@ -2851,19 +2818,19 @@ class _ManagementShellState extends State<ManagementShell> {
     Widget _invitationSkeleton() {
     Widget block({double height = 12, double? width, double radius = 7}) => Container(
       height: height, width: width,
-      decoration: BoxDecoration(color: TechColors.textMuted.withValues(alpha: .12), borderRadius: BorderRadius.circular(radius)),
+      decoration: BoxDecoration(color: _figmaMuted.withValues(alpha: .12), borderRadius: BorderRadius.circular(radius)),
     );
     Widget metric(double width) => Container(
       width: width, constraints: const BoxConstraints(minHeight: 86), padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0x221B8AC0), Color(0xB8051727)]), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0x5539BFEF))),
-      child: Row(children: [Container(width: 36, height: 36, decoration: BoxDecoration(color: const Color(0x2227C9F4), borderRadius: BorderRadius.circular(10)), child: Center(child: block(width: 18, height: 18, radius: 5))), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [block(width: 48, height: 22), const SizedBox(height: 5), block(width: 98, height: 10)]))]),
+      decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0x22A995FF), Color(0xFF151922)]), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF2B3344))),
+      child: Row(children: [Container(width: 36, height: 36, decoration: BoxDecoration(color: const Color(0x22A995FF), borderRadius: BorderRadius.circular(10)), child: Center(child: block(width: 18, height: 18, radius: 5))), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [block(width: 48, height: 22), const SizedBox(height: 5), block(width: 98, height: 10)]))]),
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.all(17),
-        decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xE8113551), Color(0xB8051727)]), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF164F70))),
+        decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B1F4A), Color(0xFF151922)]), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF2B3344))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 40, height: 40, decoration: BoxDecoration(color: const Color(0xFF0D3854), borderRadius: BorderRadius.circular(11)), child: Center(child: block(width: 19, height: 19, radius: 5))),
+          Container(width: 40, height: 40, decoration: BoxDecoration(color: const Color(0xFF1C2230), borderRadius: BorderRadius.circular(11)), child: Center(child: block(width: 19, height: 19, radius: 5))),
           const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 118, height: 10), const SizedBox(height: 9), block(width: 160, height: 25), const SizedBox(height: 7), block(width: 265, height: 12)])),
         ]),
       ),
@@ -2874,7 +2841,7 @@ class _ManagementShellState extends State<ManagementShell> {
         return Wrap(spacing: gap, runSpacing: gap, children: List.generate(4, (_) => metric(width)));
       }),
       const SizedBox(height: 15),
-      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xB8051727), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF164564).withValues(alpha: .9))),
+      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .9))),
         child: LayoutBuilder(builder: (context, constraints) {
           final search = block(height: 46), status = block(height: 46);
           return constraints.maxWidth < 620 ? Column(children: [search, const SizedBox(height: 9), status]) : Row(children: [Expanded(flex: 3, child: search), const SizedBox(width: 10), Expanded(flex: 2, child: status)]);
@@ -2887,9 +2854,9 @@ class _ManagementShellState extends State<ManagementShell> {
         padding: const EdgeInsets.only(bottom: 9),
         child: Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: const Color(0xA8061B2C), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF164564).withValues(alpha: .8))),
+          decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .8))),
           child: LayoutBuilder(builder: (context, constraints) {
-            final identity = Row(children: [Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0x2227C9F4), borderRadius: BorderRadius.circular(12)), child: Center(child: block(width: 19, height: 19, radius: 5))), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 180, height: 13), const SizedBox(height: 7), block(width: 215, height: 10), const SizedBox(height: 7), Row(children: [block(width: 68, height: 19, radius: 20), const SizedBox(width: 7), block(width: 86, height: 19, radius: 20)])]))]);
+            final identity = Row(children: [Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0x22A995FF), borderRadius: BorderRadius.circular(12)), child: Center(child: block(width: 19, height: 19, radius: 5))), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 180, height: 13), const SizedBox(height: 7), block(width: 215, height: 10), const SizedBox(height: 7), Row(children: [block(width: 68, height: 19, radius: 20), const SizedBox(width: 7), block(width: 86, height: 19, radius: 20)])]))]);
             final metadata = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 95, height: 10), const SizedBox(height: 7), block(width: 150, height: 12), const SizedBox(height: 8), block(width: 110, height: 10)]);
             return constraints.maxWidth < 650 ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [identity, const SizedBox(height: 13), metadata, const SizedBox(height: 10), Align(alignment: Alignment.centerLeft, child: block(width: 150, height: 34, radius: 8))]) : Row(children: [Expanded(flex: 5, child: identity), const SizedBox(width: 14), Expanded(flex: 4, child: metadata), const SizedBox(width: 10), block(width: 150, height: 34, radius: 8)]);
           }),
@@ -2959,23 +2926,23 @@ class _ManagementShellState extends State<ManagementShell> {
       return query.isEmpty||searchable.contains(query);
     }).toList();
     final cards=< (String,int,IconData,Color) >[
-      ('Total invitations',invitations.length,Icons.mail_outline_rounded,const Color(0xFF00CFFF)),
-      ('Pending',pending,Icons.schedule_rounded,const Color(0xFF168BFF)),
-      ('Accepted',accepted,Icons.check_circle_outline_rounded,const Color(0xFF00D89A)),
+      ('Total invitations',invitations.length,Icons.mail_outline_rounded,const Color(0xFF66DFE8)),
+      ('Pending',pending,Icons.schedule_rounded,const Color(0xFFA995FF)),
+      ('Accepted',accepted,Icons.check_circle_outline_rounded,const Color(0xFF78DEAF)),
       ('Expired / revoked',expired+revoked,Icons.timer_off_outlined,const Color(0xFFFFB454)),
     ];
     Widget metric(String label,int value,IconData icon,Color accent)=>Container(
       constraints:const BoxConstraints(minHeight:86),padding:const EdgeInsets.all(13),
-      decoration:BoxDecoration(gradient:LinearGradient(colors:[accent.withValues(alpha:.13),const Color(0xB8051727)]),borderRadius:BorderRadius.circular(12),border:Border.all(color:accent.withValues(alpha:.48))),
-      child:Row(children:[Container(width:36,height:36,alignment:Alignment.center,decoration:BoxDecoration(color:accent.withValues(alpha:.13),borderRadius:BorderRadius.circular(10)),child:Icon(icon,color:accent,size:19)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.center,children:[Text(value.toString(),style:const TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.w800)),const SizedBox(height:3),Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFF9DBDDC),fontSize:10,fontWeight:FontWeight.w600))]))]),
+      decoration:BoxDecoration(gradient:LinearGradient(colors:[accent.withValues(alpha:.13),const Color(0xFF151922)]),borderRadius:BorderRadius.circular(12),border:Border.all(color:accent.withValues(alpha:.48))),
+      child:Row(children:[Container(width:36,height:36,alignment:Alignment.center,decoration:BoxDecoration(color:accent.withValues(alpha:.13),borderRadius:BorderRadius.circular(10)),child:Icon(icon,color:accent,size:19)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.center,children:[Text(value.toString(),style:const TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.w800)),const SizedBox(height:3),Text(label,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:10,fontWeight:FontWeight.w600))]))]),
     );
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       LayoutBuilder(builder:(context,c){
         final compact=c.maxWidth<640;
-        final heading=Container(padding:const EdgeInsets.all(17),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xE8113551),Color(0xB8051727)]),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF164F70))),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Container(width:40,height:40,alignment:Alignment.center,decoration:BoxDecoration(color:const Color(0xFF0D3854),borderRadius:BorderRadius.circular(11)),child:const Icon(Icons.mark_email_unread_outlined,color:Color(0xFF43C8F3),size:21)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[_eyebrow('TEAM ONBOARDING'),const SizedBox(height:7),const Text('Invitations',style:TextStyle(color:Color(0xFFE8F4FF),fontSize:25,fontWeight:FontWeight.w800,letterSpacing:-.4)),const SizedBox(height:5),const Text('Track every invitation from send to acceptance, with clear status and expiry details.',style:TextStyle(color:Color(0xFF9DBDDC),fontSize:12,height:1.45))]))]));
+        final heading=Container(padding:const EdgeInsets.all(17),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xFF2B1F4A),Color(0xFF151922)]),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344))),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Container(width:40,height:40,alignment:Alignment.center,decoration:BoxDecoration(color:const Color(0xFF1C2230),borderRadius:BorderRadius.circular(11)),child:const Icon(Icons.mark_email_unread_outlined,color:Color(0xFF66DFE8),size:21)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[_eyebrow('TEAM ONBOARDING'),const SizedBox(height:7),const Text('Invitations',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:25,fontWeight:FontWeight.w800,letterSpacing:-.4)),const SizedBox(height:5),const Text('Track every invitation from send to acceptance, with clear status and expiry details.',style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12,height:1.45))]))]));
         final actions=Wrap(spacing:8,runSpacing:8,children:[
-          OutlinedButton.icon(onPressed:loadAll,icon:const Icon(Icons.refresh_rounded,size:16),label:const Text('Refresh'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFD8ECFF),side:const BorderSide(color:Color(0xFF1D6086)))),
-          if(_canUi('invitation.manage')||_canUi('invitation.create')||_canUi('people.invite'))FilledButton.icon(onPressed:_inviteEmployee,icon:const Icon(Icons.send_rounded,size:16),label:const Text('Send invitation'),style:FilledButton.styleFrom(backgroundColor:const Color(0xFF00CFE8),foregroundColor:const Color(0xFF001522))),
+          OutlinedButton.icon(onPressed:loadAll,icon:const Icon(Icons.refresh_rounded,size:16),label:const Text('Refresh'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side:const BorderSide(color:Color(0xFF2B3344)))),
+          if(_canUi('invitation.manage')||_canUi('invitation.create')||_canUi('people.invite'))FilledButton.icon(onPressed:_inviteEmployee,icon:const Icon(Icons.send_rounded,size:16),label:const Text('Send invitation'),style:FilledButton.styleFrom(backgroundColor:const Color(0xFF66DFE8),foregroundColor:const Color(0xFF0B0D12))),
         ]);
         if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[heading,const SizedBox(height:14),Align(alignment:Alignment.centerLeft,child:actions)]);
         return Row(crossAxisAlignment:CrossAxisAlignment.end,children:[Expanded(child:heading),const SizedBox(width:16),actions]);
@@ -2983,10 +2950,10 @@ class _ManagementShellState extends State<ManagementShell> {
       const SizedBox(height:17),
       LayoutBuilder(builder:(context,c){final gap=10.0,columns=c.maxWidth<520?2:4,width=(c.maxWidth-gap*(columns-1))/columns;return Wrap(spacing:gap,runSpacing:gap,children:cards.map((v)=>SizedBox(width:width,child:metric(v.$1,v.$2,v.$3,v.$4))).toList());}),
       const SizedBox(height:15),
-      Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xB8051727),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF164564).withValues(alpha:.9))),child:LayoutBuilder(builder:(context,c){
+      Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.9))),child:LayoutBuilder(builder:(context,c){
         final compact=c.maxWidth<620;
-        final searchField=TextField(onChanged:(v)=>setState(()=>invitationSearch=v),style:const TextStyle(color:Color(0xFFE5F2FF),fontSize:13),decoration:InputDecoration(hintText:'Search email, person, role, or branch',hintStyle:const TextStyle(color:Color(0xFF7399B8),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF43C8F3)),suffixIcon:invitationSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>invitationSearch=''),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor:const Color(0xFF061522),isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(11))));
-        final statusFilter=DropdownButtonFormField<String?>(key:ValueKey('invitation-status-$invitationStatus'),initialValue:invitationStatus,isExpanded:true,decoration:input('Invitation status').copyWith(isDense:true),dropdownColor:const Color(0xFF061727),items:[
+        final searchField=TextField(onChanged:(v)=>setState(()=>invitationSearch=v),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search email, person, role, or branch',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:invitationSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>invitationSearch=''),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor:const Color(0xFF151922),isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(11))));
+        final statusFilter=DropdownButtonFormField<String?>(key:ValueKey('invitation-status-$invitationStatus'),initialValue:invitationStatus,isExpanded:true,decoration:input('Invitation status').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[
           const DropdownMenuItem<String?>(value:null,child:Text('All statuses')),const DropdownMenuItem<String?>(value:'invited',child:Text('Pending')),const DropdownMenuItem<String?>(value:'accepted',child:Text('Accepted')),
           if(observedStatuses.contains('expired')||expired>0)const DropdownMenuItem<String?>(value:'expired',child:Text('Expired')),
           if(observedStatuses.contains('revoked'))const DropdownMenuItem<String?>(value:'revoked',child:Text('Revoked')),
@@ -2996,23 +2963,23 @@ class _ManagementShellState extends State<ManagementShell> {
           if(invitationSearch.isNotEmpty||invitationStatus!=null)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed: () => setState(() { invitationSearch = ''; invitationStatus = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))),
         ]);
       })),
-      const SizedBox(height:14),Row(children:[const Expanded(child:Text('Invitation activity',style:TextStyle(color:Color(0xFFE0F0FF),fontSize:15,fontWeight:FontWeight.w700))),Text('\${filtered.length} shown',style:const TextStyle(color:Color(0xFF8FB9DF),fontSize:11))]),const SizedBox(height:10),
-      if(invitations.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:32,horizontal:16),child:Column(children:[Icon(Icons.mark_email_unread_outlined,size:32,color:Color(0xFF43C8F3)),SizedBox(height:11),Text('No invitations yet',style:TextStyle(color:Color(0xFFE5F2FF),fontWeight:FontWeight.w700)),SizedBox(height:6),Text('New invitations will appear here with their role, sender, and expiry details.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF9DBDDC),fontSize:12,height:1.5))])))
-      else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(28),child:Column(children:[const Icon(Icons.search_off_rounded,size:29,color:Color(0xFF43C8F3)),const SizedBox(height:10),Text(invitationSearch.isNotEmpty?'No invitations match your search':'No invitations match the selected status',style:const TextStyle(color:Color(0xFFE5F2FF),fontWeight:FontWeight.w700)),const SizedBox(height:6),const Text('Try a different search or clear the selected filters.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFF9DBDDC),fontSize:12),),TextButton.icon(onPressed: () => setState(() { invitationSearch = ''; invitationStatus = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))])))
+      const SizedBox(height:14),Row(children:[const Expanded(child:Text('Invitation activity',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:15,fontWeight:FontWeight.w700))),Text('\${filtered.length} shown',style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11))]),const SizedBox(height:10),
+      if(invitations.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:32,horizontal:16),child:Column(children:[Icon(Icons.mark_email_unread_outlined,size:32,color:Color(0xFF66DFE8)),SizedBox(height:11),Text('No invitations yet',style:TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),SizedBox(height:6),Text('New invitations will appear here with their role, sender, and expiry details.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12,height:1.5))])))
+      else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(28),child:Column(children:[const Icon(Icons.search_off_rounded,size:29,color:Color(0xFF66DFE8)),const SizedBox(height:10),Text(invitationSearch.isNotEmpty?'No invitations match your search':'No invitations match the selected status',style:const TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),const SizedBox(height:6),const Text('Try a different search or clear the selected filters.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12),),TextButton.icon(onPressed: () => setState(() { invitationSearch = ''; invitationStatus = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters'))])))
       else ...filtered.map((item){
         final raw=item['status']?.toString()??'',status=raw.trim().toLowerCase(),expiry=item['expires_at']?.toString()??'',expiryDate=DateTime.tryParse(expiry);
         final expiredByDate=status=='invited'&&expiryDate!=null&&expiryDate.isBefore(now),label=_invitationStatusLabel(raw,expiredByDate:expiredByDate),person=_invitationPerson(item);
         final recipient=item['recipient_display']?.toString().trim().isNotEmpty==true?item['recipient_display']!.toString().trim():(person?['full_name']?.toString().trim()??'');
         final email=item['email']?.toString().trim()??'',role=item['recipient_role_id']?.toString()??item['role_id']?.toString()??'',sender=item['sender_name']?.toString().trim()??'',senderRole=item['sender_role_id']?.toString().trim()??'',branch=item['location_name']?.toString().trim()??'';
         final displayName=recipient.isEmpty?(email.isEmpty?'Invitee details unavailable':email):recipient;
-        final stateColor=expiredByDate||status=='expired'||status=='revoked'?const Color(0xFFFF8A8A):status=='accepted'?const Color(0xFF00D89A):const Color(0xFF54C8FF);
-        return Padding(padding:const EdgeInsets.only(bottom:9),child:Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xA8061B2C),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF164564).withValues(alpha:.8))),child:LayoutBuilder(builder:(context,c){
+        final stateColor=expiredByDate||status=='expired'||status=='revoked'?const Color(0xFFFF8A8A):status=='accepted'?const Color(0xFF78DEAF):const Color(0xFF66DFE8);
+        return Padding(padding:const EdgeInsets.only(bottom:9),child:Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.8))),child:LayoutBuilder(builder:(context,c){
           final compact=c.maxWidth<650;
           final identity=Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Container(width:42,height:42,alignment:Alignment.center,decoration:BoxDecoration(color:stateColor.withValues(alpha:.14),borderRadius:BorderRadius.circular(12),border:Border.all(color:stateColor.withValues(alpha:.3))),child:Icon(Icons.mail_outline_rounded,color:stateColor,size:20)),
             const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text(displayName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFE5F2FF),fontSize:13,fontWeight:FontWeight.w700)),
-              const SizedBox(height:4),Text(email.isEmpty?'Email unavailable':email,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFF9DBDDC),fontSize:11)),
+              Text(displayName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13,fontWeight:FontWeight.w700)),
+              const SizedBox(height:4),Text(email.isEmpty?'Email unavailable':email,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11)),
               const SizedBox(height:6),Wrap(spacing:7,runSpacing:6,children:[_invitationStatusChip(label,expiredByDate?'expired':raw),if(role.isNotEmpty)_verificationBadge(_roleLabel(role),true)]),
             ])),
           ]);
@@ -3021,7 +2988,7 @@ class _ManagementShellState extends State<ManagementShell> {
             if(sender.isNotEmpty)...[const SizedBox(height:7),_invitationMeta(Icons.person_outline_rounded,'SENT BY','$sender${senderRole.isEmpty ? '' : ' · ${_roleLabel(senderRole)}'}')],
             const SizedBox(height:7),_invitationMeta(Icons.schedule_rounded,'EXPIRES',_formatInvitationExpiry(expiry)),
           ]);
-          final details=OutlinedButton.icon(onPressed:()=>_showInvitationDetails(item),icon:const Icon(Icons.info_outline_rounded,size:15),label:const Text('View invitation details'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFD8ECFF),side:const BorderSide(color:Color(0xFF1D6086))));
+          final details=OutlinedButton.icon(onPressed:()=>_showInvitationDetails(item),icon:const Icon(Icons.info_outline_rounded,size:15),label:const Text('View invitation details'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side:const BorderSide(color:Color(0xFF2B3344))));
           if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[identity,const SizedBox(height:13),metadata,const SizedBox(height:10),Align(alignment:Alignment.centerLeft,child:details)]);
           return Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(flex:5,child:identity),const SizedBox(width:14),Expanded(flex:4,child:metadata),const SizedBox(width:10),details]);
         })));
@@ -3030,7 +2997,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _invitationMeta(IconData icon,String label,String value)=>Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Icon(icon,size:14,color:const Color(0xFF43C8F3)),const SizedBox(width:7),SizedBox(width:62,child:Text(label,style:const TextStyle(color:Color(0xFF6FA3C9),fontSize:9,fontWeight:FontWeight.w700,letterSpacing:.4))),const SizedBox(width:6),Expanded(child:Text(value.isEmpty?'—':value,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFB8D5EF),fontSize:10))),
+    Icon(icon,size:14,color:const Color(0xFF66DFE8)),const SizedBox(width:7),SizedBox(width:62,child:Text(label,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:9,fontWeight:FontWeight.w700,letterSpacing:.4))),const SizedBox(width:6),Expanded(child:Text(value.isEmpty?'—':value,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:10))),
   ]);
 
   String _sectionLabel(ManagementSection value) => switch (value) {
@@ -3038,7 +3005,7 @@ class _ManagementShellState extends State<ManagementShell> {
     ManagementSection.organization => 'Organization',
     ManagementSection.people => 'People Registry',
     ManagementSection.invitations => 'Invitations',
-    ManagementSection.dataAccess => 'Access',
+    ManagementSection.dataAccess => 'Datasets & Access',
     ManagementSection.audit => 'Audit',
   };
 
@@ -3089,9 +3056,7 @@ class _ManagementShellState extends State<ManagementShell> {
         _canUi('team_lead.request');
     if (!canManagePeople) return const SizedBox.shrink();
     final canManageManagers = _canUi('manager.assign') || _canUi('manager.replace');
-    return GlassCard(
-      margin: EdgeInsets.zero, padding: const EdgeInsets.all(14),
-      shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+    return _managementPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _eyebrow('Contextual controls'), const SizedBox(height: 9),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -3132,7 +3097,7 @@ class _ManagementShellState extends State<ManagementShell> {
               Text('SECTION  ${item['section_name'] ?? '—'}'),
               const SizedBox(height: 12),
               const Text('Approving this request creates the Team Lead assignment in this branch.',
-                style: TextStyle(color: TechColors.textMuted, height: 1.4)),
+                style: TextStyle(color: _figmaMuted, height: 1.4)),
             ]),
             actions: [
               TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Reject')),
@@ -3177,7 +3142,7 @@ class _ManagementShellState extends State<ManagementShell> {
         softWrap: false,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          color: verified ? TechColors.statusGreen : TechColors.textMuted,
+          color: verified ? TechColors.statusGreen : _figmaMuted,
           fontSize: 8,
           fontWeight: FontWeight.w700,
           fontFamily: 'monospace',
@@ -3398,7 +3363,7 @@ class _ManagementShellState extends State<ManagementShell> {
               softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: TechColors.textMuted,
+                color: _figmaMuted,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.2,
@@ -3414,7 +3379,7 @@ class _ManagementShellState extends State<ManagementShell> {
                   softWrap: true,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: TechColors.textPrimary,
+                    color: _figmaText,
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                     height: 1.2,
@@ -3485,14 +3450,14 @@ class _ManagementShellState extends State<ManagementShell> {
                                   height: 22,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: TechColors.borderActive,
+                                    color: _figmaViolet,
                                   ),
                                 ),
                                 SizedBox(height: 14),
                                 Text(
                                   'Loading profile…',
                                   style: TextStyle(
-                                    color: TechColors.textPrimary,
+                                    color: _figmaText,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                     fontFamily: 'monospace',
@@ -3521,7 +3486,7 @@ class _ManagementShellState extends State<ManagementShell> {
                                   profileError ?? 'Profile data is unavailable.',
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
-                                    color: TechColors.textPrimary,
+                                    color: _figmaText,
                                     fontSize: 12,
                                     height: 1.4,
                                   ),
@@ -3747,7 +3712,7 @@ class _ManagementShellState extends State<ManagementShell> {
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        color: TechColors.textPrimary,
+                                        color: _figmaText,
                                         fontSize: 19,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -3761,7 +3726,7 @@ class _ManagementShellState extends State<ManagementShell> {
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.right,
                                       style: const TextStyle(
-                                        color: TechColors.textPrimary,
+                                        color: _figmaText,
                                         fontSize: 13,
                                         fontWeight: FontWeight.w700,
                                         fontFamily: 'monospace',
@@ -3774,7 +3739,7 @@ class _ManagementShellState extends State<ManagementShell> {
                               Divider(
                                 height: 1,
                                 thickness: 1,
-                                color: TechColors.textMuted.withValues(alpha: 0.22),
+                                color: _figmaMuted.withValues(alpha: 0.22),
                               ),
                               const SizedBox(height: 8),
                               Expanded(child: body()),
@@ -3821,7 +3786,7 @@ class _ManagementShellState extends State<ManagementShell> {
   Widget _assignmentRegistryValue(
     String value, {
     TextStyle style = const TextStyle(
-      color: TechColors.textPrimary,
+      color: _figmaText,
       fontSize: 11,
       fontWeight: FontWeight.w600,
       fontFamily: 'monospace',
@@ -3845,7 +3810,7 @@ class _ManagementShellState extends State<ManagementShell> {
           softWrap: false,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            color: TechColors.textMuted,
+            color: _figmaMuted,
             fontSize: 9,
             fontWeight: FontWeight.w700,
             fontFamily: 'monospace',
@@ -3895,7 +3860,7 @@ class _ManagementShellState extends State<ManagementShell> {
           _assignmentRegistryValue(
             employeeId,
             style: const TextStyle(
-              color: TechColors.textMuted,
+              color: _figmaMuted,
               fontSize: 9,
               fontFamily: 'monospace',
             ),
@@ -3923,7 +3888,7 @@ class _ManagementShellState extends State<ManagementShell> {
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
                     style: const TextStyle(
-                      color: TechColors.textMuted,
+                      color: _figmaMuted,
                       fontSize: 9,
                       fontWeight: FontWeight.w700,
                       fontFamily: 'monospace',
@@ -3992,13 +3957,13 @@ class _ManagementShellState extends State<ManagementShell> {
           SizedBox(width: 92, child: _assignmentRegistryValue(_roleLabel(role))),
           const SizedBox(width: 10),
           Expanded(flex: 2, child: _assignmentRegistryValue(location, style: const TextStyle(
-            color: TechColors.textMuted,
+            color: _figmaMuted,
             fontSize: 10,
             fontFamily: 'monospace',
           ))),
           const SizedBox(width: 10),
           Expanded(flex: 2, child: _assignmentRegistryValue(section, style: const TextStyle(
-            color: TechColors.textMuted,
+            color: _figmaMuted,
             fontSize: 10,
             fontFamily: 'monospace',
           ))),
@@ -4024,7 +3989,7 @@ class _ManagementShellState extends State<ManagementShell> {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: TechColors.textMuted,
+                color: _figmaMuted,
                 fontSize: 9,
                 fontWeight: FontWeight.w700,
                 fontFamily: 'monospace',
@@ -4040,17 +4005,14 @@ class _ManagementShellState extends State<ManagementShell> {
     },
   );
 
-  Widget assignmentList() => GlassCard(
-    margin: EdgeInsets.zero,
-    padding: const EdgeInsets.all(14),
-    shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+  Widget assignmentList() => _managementPanel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _eyebrow('Assignment registry'),
         const SizedBox(height: 9),
         if (assignments.isEmpty)
-          const Text('NO ASSIGNMENTS', style: TextStyle(color: TechColors.textMuted, fontFamily: 'monospace', fontSize: 11)),
+          const Text('NO ASSIGNMENTS', style: TextStyle(color: _figmaMuted, fontFamily: 'monospace', fontSize: 11)),
         ...assignments.map((a) {
           return Padding(
             padding: const EdgeInsets.only(bottom: 6),
@@ -4604,7 +4566,9 @@ class _ManagementShellState extends State<ManagementShell> {
 
   VoidCallback? _figmaSectionTap(ManagementSection target) {
     if (!_sectionAllowed(target)) return null;
-    return () => setState(() => section = target);
+    return () {
+      if (_sectionAllowed(target)) setState(() => section = target);
+    };
   }
 
   Widget _figmaButton({
@@ -4645,16 +4609,49 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
+  // The November 23 destinations share one authoritative, role-filtered
+  // navigation model across desktop, tablet and mobile. Analytics remains a
+  // separate route rather than an invented management permission.
+  static const _figmaNavigation = <(ManagementSection?, String, String)>[
+    (ManagementSection.overview, 'Overview', '⌂'),
+    (ManagementSection.people, 'People', '♙'),
+    (ManagementSection.organization, 'Organization', '▥'),
+    (ManagementSection.dataAccess, 'Datasets & Access', '▤'),
+    (ManagementSection.invitations, 'Invitations', '✉'),
+    (ManagementSection.audit, 'Audit Activity', '↗'),
+    (null, 'AI Analytics', '✦'),
+  ];
+
+  List<(ManagementSection?, String, String)> _figmaNavigationItems() =>
+      _figmaNavigation.where((item) {
+        final target = item.$1;
+        return target == null
+            ? _canUi('analysis.run')
+            : _sectionAllowed(target);
+      }).toList(growable: false);
+
+  bool _figmaNavigationActive(ManagementSection? target) =>
+      target != null && section == target;
+
+  VoidCallback? _figmaNavigationTap(ManagementSection? target) {
+    if (target != null) return _figmaSectionTap(target);
+    if (!_canUi('analysis.run')) return null;
+    return () {
+      if (!_canUi('analysis.run')) return;
+      openInsightFlowAnalysis(
+        context,
+        authorized: true,
+        initialView: 'AI_ANALYTICS',
+      );
+    };
+  }
+
   Widget _figmaSidebarNavItem({
-    required double top,
     required String label,
     required bool active,
     required VoidCallback? onTap,
   }) {
-    return Positioned(
-      left: 12,
-      top: top,
-      width: 192,
+    return SizedBox(
       height: 48,
       child: Material(
         color: Colors.transparent,
@@ -4691,10 +4688,7 @@ class _ManagementShellState extends State<ManagementShell> {
   Widget _buildFigmaDesktopSidebar() {
     final organizationLabel = '${_figmaOrganizationName().toUpperCase()} WORKSPACE';
     final datasetCount = workspaceDatasets.isEmpty ? 8 : workspaceDatasets.length;
-    final insightsActive = section == ManagementSection.people ||
-        section == ManagementSection.organization ||
-        section == ManagementSection.invitations;
-    final reportsActive = section == ManagementSection.audit;
+    final navigation = _figmaNavigationItems();
     return Positioned(
       left: 0,
       top: 0,
@@ -4737,43 +4731,25 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
               ),
             ),
-            _figmaSidebarNavItem(
+            Positioned(
+              left: 12,
+              right: 12,
               top: 128,
-              label: '⌂ Overview',
-              active: section == ManagementSection.overview,
-              onTap: _figmaSectionTap(ManagementSection.overview),
-            ),
-            _figmaSidebarNavItem(
-              top: 184,
-              label: '▤ Datasets',
-              active: section == ManagementSection.dataAccess,
-              onTap: _figmaSectionTap(ManagementSection.dataAccess),
-            ),
-            _figmaSidebarNavItem(
-              top: 240,
-              label: '✦ AI analyst',
-              active: false,
-              onTap: _canUi('analysis.run')
-                  ? () => openInsightFlowAnalysis(
-                        context,
-                        authorized: true,
-                        initialView: 'AI_ANALYTICS',
-                      )
-                  : null,
-            ),
-            _figmaSidebarNavItem(
-              top: 296,
-              label: '▥ Insights',
-              active: insightsActive,
-              onTap: _sectionAllowed(ManagementSection.people)
-                  ? _figmaSectionTap(ManagementSection.people)
-                  : _figmaSectionTap(ManagementSection.organization),
-            ),
-            _figmaSidebarNavItem(
-              top: 352,
-              label: '↗ Reports',
-              active: reportsActive,
-              onTap: _figmaSectionTap(ManagementSection.audit),
+              bottom: 241,
+              child: ListView.separated(
+                padding: EdgeInsets.zero,
+                primary: false,
+                itemCount: navigation.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final item = navigation[index];
+                  return _figmaSidebarNavItem(
+                    label: '${item.$3} ${item.$2}',
+                    active: _figmaNavigationActive(item.$1),
+                    onTap: _figmaNavigationTap(item.$1),
+                  );
+                },
+              ),
             ),
             Positioned(
               left: 15,
@@ -4910,7 +4886,7 @@ class _ManagementShellState extends State<ManagementShell> {
       ManagementSection.organization => 'Organization',
       ManagementSection.people => 'People',
       ManagementSection.invitations => 'Invitations',
-      ManagementSection.dataAccess => 'Datasets / Upload',
+      ManagementSection.dataAccess => 'Datasets & Access',
       ManagementSection.audit => 'Reports',
     };
     final organization = _figmaOrganizationName().toUpperCase();
@@ -5527,19 +5503,26 @@ class _ManagementShellState extends State<ManagementShell> {
                 top: 72,
                 left: 216,
                 child: SingleChildScrollView(
-                  child: SizedBox(
-                    height: math.max(_figmaWorkspaceHeight, viewport.maxHeight) - 72,
-                    child: Stack(children: [
-                      Positioned(left: -216, right: 0, top: -72, bottom: 0,
-                        child: _buildFigmaWorkspaceOverview(viewport.maxWidth)),
-                    ]),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: math.max(_figmaWorkspaceHeight, viewport.maxHeight) - 72,
+                        child: Stack(children: [
+                          Positioned(left: -216, right: 0, top: -72, bottom: 0,
+                            child: _buildFigmaWorkspaceOverview(viewport.maxWidth)),
+                        ]),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                        child: _figmaManagementOverviewDetails(),
+                      ),
+                    ],
                   ),
                 ),
               )
             else
               _buildFigmaDesktopSection(),
-            if (_selectedAssignmentProfile != null)
-              _buildAssignmentProfileOverlay(),
           ],
         ),
       ),
@@ -5547,15 +5530,12 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _figmaRailButton({
-    required double top,
     required String glyph,
     required String tooltip,
     required bool active,
     required VoidCallback? onTap,
   }) {
-    return Positioned(
-      left: 12,
-      top: top,
+    return SizedBox(
       width: 48,
       height: 48,
       child: Tooltip(
@@ -5590,9 +5570,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _buildFigmaTabletRail() {
-    final insightsActive = section == ManagementSection.people ||
-        section == ManagementSection.organization ||
-        section == ManagementSection.invitations;
+    final navigation = _figmaNavigationItems();
     return SizedBox(
       width: 72,
       child: Container(
@@ -5615,48 +5593,26 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
               ),
             ),
-            _figmaRailButton(
+            Positioned(
               top: 128,
-              glyph: '⌂',
-              tooltip: 'Overview',
-              active: section == ManagementSection.overview,
-              onTap: _figmaSectionTap(ManagementSection.overview),
-            ),
-            _figmaRailButton(
-              top: 184,
-              glyph: '▤',
-              tooltip: 'Datasets',
-              active: section == ManagementSection.dataAccess,
-              onTap: _figmaSectionTap(ManagementSection.dataAccess),
-            ),
-            _figmaRailButton(
-              top: 240,
-              glyph: '✦',
-              tooltip: 'AI analyst',
-              active: false,
-              onTap: _canUi('analysis.run')
-                  ? () => openInsightFlowAnalysis(
-                        context,
-                        authorized: true,
-                        initialView: 'AI_ANALYTICS',
-                      )
-                  : null,
-            ),
-            _figmaRailButton(
-              top: 296,
-              glyph: '▥',
-              tooltip: 'Insights',
-              active: insightsActive,
-              onTap: _sectionAllowed(ManagementSection.people)
-                  ? _figmaSectionTap(ManagementSection.people)
-                  : _figmaSectionTap(ManagementSection.organization),
-            ),
-            _figmaRailButton(
-              top: 352,
-              glyph: '↗',
-              tooltip: 'Reports',
-              active: section == ManagementSection.audit,
-              onTap: _figmaSectionTap(ManagementSection.audit),
+              bottom: 12,
+              left: 12,
+              right: 12,
+              child: ListView.separated(
+                padding: EdgeInsets.zero,
+                primary: false,
+                itemCount: navigation.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final item = navigation[index];
+                  return _figmaRailButton(
+                    glyph: item.$3,
+                    tooltip: item.$2,
+                    active: _figmaNavigationActive(item.$1),
+                    onTap: _figmaNavigationTap(item.$1),
+                  );
+                },
+              ),
             ),
           ],
         ),
@@ -5677,7 +5633,7 @@ class _ManagementShellState extends State<ManagementShell> {
           onTap: onTap == null
               ? null
               : () {
-                  Navigator.of(context).maybePop();
+                  Navigator.of(context).pop();
                   onTap();
                 },
           borderRadius: BorderRadius.circular(10),
@@ -5708,9 +5664,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _buildFigmaMobileDrawer() {
-    final insightsActive = section == ManagementSection.people ||
-        section == ManagementSection.organization ||
-        section == ManagementSection.invitations;
+    final navigation = _figmaNavigationItems();
     return Drawer(
       width: 216,
       backgroundColor: _figmaPanel,
@@ -5733,40 +5687,20 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
               ),
             ),
-            _figmaMobileDrawerItem(
-              label: '⌂ Overview',
-              active: section == ManagementSection.overview,
-              onTap: _figmaSectionTap(ManagementSection.overview),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                primary: false,
+                children: [
+                  for (final item in navigation)
+                    _figmaMobileDrawerItem(
+                      label: '${item.$3} ${item.$2}',
+                      active: _figmaNavigationActive(item.$1),
+                      onTap: _figmaNavigationTap(item.$1),
+                    ),
+                ],
+              ),
             ),
-            _figmaMobileDrawerItem(
-              label: '▤ Datasets',
-              active: section == ManagementSection.dataAccess,
-              onTap: _figmaSectionTap(ManagementSection.dataAccess),
-            ),
-            _figmaMobileDrawerItem(
-              label: '✦ AI analyst',
-              active: false,
-              onTap: _canUi('analysis.run')
-                  ? () => openInsightFlowAnalysis(
-                        context,
-                        authorized: true,
-                        initialView: 'AI_ANALYTICS',
-                      )
-                  : null,
-            ),
-            _figmaMobileDrawerItem(
-              label: '▥ Insights',
-              active: insightsActive,
-              onTap: _sectionAllowed(ManagementSection.people)
-                  ? _figmaSectionTap(ManagementSection.people)
-                  : _figmaSectionTap(ManagementSection.organization),
-            ),
-            _figmaMobileDrawerItem(
-              label: '↗ Reports',
-              active: section == ManagementSection.audit,
-              onTap: _figmaSectionTap(ManagementSection.audit),
-            ),
-            const Spacer(),
             Padding(
               padding: const EdgeInsets.fromLTRB(23, 0, 16, 24),
               child: Text(
@@ -5913,10 +5847,29 @@ class _ManagementShellState extends State<ManagementShell> {
             scrollDirection: Axis.horizontal,
             child: _figmaRecentAnalyses(),
           ),
+          const SizedBox(height: 32),
+          _figmaManagementOverviewDetails(),
         ],
       ),
     );
   }
+
+  Widget _figmaManagementOverviewDetails() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Management overview',
+            style: TextStyle(
+              color: _figmaText,
+              fontSize: 20,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          overviewView(),
+        ],
+      );
 
   Widget _figmaSectionContent({double maxWidth = 920}) {
     if (loading) {
@@ -6088,6 +6041,15 @@ class _ManagementShellState extends State<ManagementShell> {
     return Theme(
       data: baseTheme.copyWith(
         scaffoldBackgroundColor: _figmaBackground,
+        colorScheme: baseTheme.colorScheme.copyWith(
+          primary: _figmaPrimary,
+          onPrimary: _figmaBackground,
+          secondary: _figmaViolet,
+          surface: _figmaPanel,
+          onSurface: _figmaText,
+          onSurfaceVariant: _figmaMuted,
+          outline: _figmaLine,
+        ),
         textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
         primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
       ),
@@ -6122,6 +6084,8 @@ class _ManagementShellState extends State<ManagementShell> {
                   ),
                 ),
               ),
+              if (_selectedAssignmentProfile != null)
+                _buildAssignmentProfileOverlay(),
             ],
           ),
         ),
