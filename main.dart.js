@@ -41657,7 +41657,7 @@ else s=""
 b.$1(p.e+o+s)
 return!0},
 blZ(){return A.eA("https://data-analysis-oajs.onrender.com",!1)},
-eA(a,b){var s,r,q,p=null,o="https://data-analysis-oajs.onrender.com",n=B.d.D(a)
+eA(a,b){var s,r,q,p=null,o="https://waicgx6cdisw2ahaxka4yb2kfu0tlxau.lambda-url.ap-southeast-2.on.aws",n=B.d.D(a)
 if(n.length===0)return o
 s=A.aU3(n)
 r=!0
