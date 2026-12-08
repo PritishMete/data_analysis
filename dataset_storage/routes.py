@@ -119,6 +119,35 @@ def _map_error(exc: Exception) -> HTTPException:
     return HTTPException(500, "Managed dataset operation failed.")
 
 
+@router.post("/oracle/uploads")
+def reserve_oracle_dataset_upload(
+    size: int = Body(..., embed=True, gt=0, le=104857600),
+    authorization: str | None = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+    location_id: str | None = Header(default=None, alias="X-InsightFlow-Location-ID"),
+):
+    from core.db import SessionLocal
+    from .oracle_objects import OracleDatasetObjects
+    from .oracle_reservations import reserve_upload
+    from .service import _authorize_upload, _claims
+
+    try:
+        workspace = _workspace(workspace_id, authorization)
+        claims = _claims(_token(authorization))
+        scope = _authorize_upload(claims, workspace, location_id=location_id)
+        organization = str(scope["organization_id"])
+        objects = OracleDatasetObjects.from_environment()
+        with SessionLocal() as db:
+            upload_id = reserve_upload(
+                db, organization_id=organization, workspace_id=workspace,
+                principal_id=str(claims["uid"]), location_id=str(scope["location_id"]),
+                size=size,
+            )
+        return {"upload_id": upload_id, "upload_url": objects.sign_upload(organization, upload_id, size)}
+    except Exception as exc:
+        raise _map_error(exc)
+
+
 @router.get("")
 def managed_dataset_list(
     authorization: str = Header(default=None),
