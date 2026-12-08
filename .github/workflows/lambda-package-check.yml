@@ -15,4 +15,10 @@ jobs:
       - name: Check runtime and measure compressed package
         run: |
           docker run --rm --read-only --tmpfs /tmp --entrypoint python insightflow-check -c 'import fastapi, uvicorn, duckdb, pandas, pyarrow, psycopg'
-          docker save insightflow-check | gzip -1 | wc -c
+          docker save insightflow-check -o /tmp/backend.tar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: insightflow-backend-image
+          path: /tmp/backend.tar
+          retention-days: 1
