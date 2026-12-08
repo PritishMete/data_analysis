@@ -1,5 +1,5 @@
 const String insightFlowDefaultBackendOrigin =
-    'https://data-analysis-oajs.onrender.com';
+    'https://waicgx6cdisw2ahaxka4yb2kfu0tlxau.lambda-url.ap-southeast-2.on.aws';
 
 const bool insightFlowStagingBuild = bool.fromEnvironment('INSIGHTFLOW_STAGING_BUILD');
 
@@ -41,6 +41,7 @@ String normalizeInsightFlowBackendOrigin(
             'insightflowdashboard.pages.dev',
             'insightflow-api.jaiphotoshoot.workers.dev',
             'zfdgwnipdyrpbardqoql.supabase.co',
+            'waicgx6cdisw2ahaxka4yb2kfu0tlxau.lambda-url.ap-southeast-2.on.aws',
             'localhost',
             '::1',
           }.contains(host) ||
