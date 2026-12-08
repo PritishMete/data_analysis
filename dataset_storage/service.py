@@ -744,6 +744,34 @@ def stream_managed_dataset_csv(
         repo.db.close()
         raise FileNotFoundError("Dataset version not found.")
 
+    if version.storage_provider == "oracle_object_storage":
+        # Capture scalars before releasing the DB session. The authorization checks
+        # above bind both the organization and version to the caller.
+        upload_id = version.storage_object_id
+        download_info = {
+            "version_id": version.version_id,
+            "original_filename": version.original_filename,
+            "dataset_id": dataset.dataset_id,
+        }
+        repo.db.close()
+        from .oracle_objects import OracleDatasetObjects
+
+        objects = OracleDatasetObjects.from_environment()
+
+        def oracle_chunks() -> Iterator[bytes]:
+            body = objects.open_version(organization_id, upload_id)
+            try:
+                yield from body.iter_chunks(chunk_size=256 * 1024)
+            finally:
+                body.close()
+            _audit_safely(
+                workspace_id, str(claims["uid"]), "dataset.download", "succeeded",
+                resource_id=dataset_id,
+                metadata={"version_id": download_info["version_id"], "mode": "oracle_csv"},
+            )
+
+        return oracle_chunks(), download_info
+
     columns = repo.get_columns_for_version(version.version_pk)
     if not columns:
         columns = repo.get_columns(dataset_id)
