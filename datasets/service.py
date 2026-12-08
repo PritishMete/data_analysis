@@ -273,6 +273,7 @@ class DatasetRegistryService:
         max_bytes: int,
         chunk_rows: int = DEFAULT_CHUNK_ROWS,
         candidate_version_id: str | None = None,
+        oracle_metadata_only: bool = False,
     ) -> StreamingDatasetRegistration:
         safe_name = os.path.basename(str(filename or "").replace("\\", "/")).strip()
         if (
@@ -432,58 +433,61 @@ class DatasetRegistryService:
             )
             self.repository.add_version(version, commit=False)
 
-            connection = self.repository.db.connection()
-            table_name = resolve_dataset_table_name(
-                connection,
-                dataset_name=dataset.dataset_name or display_name,
-                dataset_id=dataset.dataset_id,
-                version_number=version_number,
-                version_pk=version.version_pk,
-            )
-            create_physical_table(
-                connection,
-                table_name,
-                physical_columns,
-            )
-            version.data_table_name = table_name
-
-            # Second pass: stream chunks into PostgreSQL using COPY (production)
-            # or executemany (test dialects). No full DataFrame is retained.
-            file_obj.seek(0)
-            insert_chunks = pd.read_csv(
-                file_obj,
-                chunksize=max(1, chunk_rows),
-                encoding="utf-8-sig",
-                on_bad_lines="error",
-                header=0,
-                names=expected_columns,
-            )
-            inserted_rows = 0
-            for chunk in insert_chunks:
-                records = []
-                for row_offset, record in enumerate(
-                    chunk.to_dict(orient="records"),
-                    start=1,
-                ):
-                    records.append({
-                        "row_number": inserted_rows + row_offset,
-                        "row_data": {
-                            str(key): _json_value(value) for key, value in record.items()
-                        },
-                    })
-                self.repository.bulk_add_rows(
-                    version.version_pk,
-                    records,
-                    table_name=table_name,
-                    columns=physical_columns,
+            if oracle_metadata_only:
+                distinct_counts = self._csv_distinct_counts(file_obj, expected_columns, chunk_rows)
+            else:
+                connection = self.repository.db.connection()
+                table_name = resolve_dataset_table_name(
+                    connection,
+                    dataset_name=dataset.dataset_name or display_name,
+                    dataset_id=dataset.dataset_id,
+                    version_number=version_number,
+                    version_pk=version.version_pk,
                 )
-                inserted_rows += len(records)
-
-            if inserted_rows != row_count:
-                raise ValueError(
-                    f"CSV row count changed during ingestion: expected {row_count}, "
-                    f"inserted {inserted_rows}."
+                create_physical_table(
+                    connection,
+                    table_name,
+                    physical_columns,
                 )
+                version.data_table_name = table_name
+
+                # Second pass: stream chunks into PostgreSQL using COPY (production)
+                # or executemany (test dialects). No full DataFrame is retained.
+                file_obj.seek(0)
+                insert_chunks = pd.read_csv(
+                    file_obj,
+                    chunksize=max(1, chunk_rows),
+                    encoding="utf-8-sig",
+                    on_bad_lines="error",
+                    header=0,
+                    names=expected_columns,
+                )
+                inserted_rows = 0
+                for chunk in insert_chunks:
+                    records = []
+                    for row_offset, record in enumerate(
+                        chunk.to_dict(orient="records"),
+                        start=1,
+                    ):
+                        records.append({
+                            "row_number": inserted_rows + row_offset,
+                            "row_data": {
+                                str(key): _json_value(value) for key, value in record.items()
+                            },
+                        })
+                    self.repository.bulk_add_rows(
+                        version.version_pk,
+                        records,
+                        table_name=table_name,
+                        columns=physical_columns,
+                    )
+                    inserted_rows += len(records)
+
+                if inserted_rows != row_count:
+                    raise ValueError(
+                        f"CSV row count changed during ingestion: expected {row_count}, "
+                        f"inserted {inserted_rows}."
+                    )
 
             column_rows = [
                 DatasetColumn(
@@ -492,7 +496,7 @@ class DatasetRegistryService:
                     column_name=column,
                     detected_type=type_map.get(column, "text"),
                     nullable=missing[column] > 0,
-                    unique_count=self.repository.count_distinct_physical_value(
+                    unique_count=distinct_counts[column] if oracle_metadata_only else self.repository.count_distinct_physical_value(
                         table_name,
                         column,
                         physical_columns,
@@ -529,6 +533,25 @@ class DatasetRegistryService:
             version,
             sample,
         )
+
+    @staticmethod
+    def _csv_distinct_counts(file_obj, columns, chunk_rows):
+        """Count values with a disk-backed temporary index, discarded on close."""
+        import sqlite3
+        from contextlib import closing
+
+        file_obj.seek(0)
+        with closing(sqlite3.connect("")) as db:
+            db.execute("CREATE TABLE vals (col INTEGER, value, PRIMARY KEY(col, value)) WITHOUT ROWID")
+            for chunk in pd.read_csv(file_obj, encoding="utf-8-sig", header=0, names=columns,
+                                     chunksize=max(1, chunk_rows)):
+                for index, name in enumerate(columns):
+                    db.executemany(
+                        "INSERT OR IGNORE INTO vals VALUES (?, ?)",
+                        ((index, _json_value(value)) for value in chunk[name].dropna().unique()),
+                    )
+            counts = dict(db.execute("SELECT col, COUNT(*) FROM vals GROUP BY col"))
+            return {name: counts.get(index, 0) for index, name in enumerate(columns)}
 
     def finalize_version(
         self,
