@@ -127,8 +127,8 @@ jobs:
           esac
           test "${INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID}" = "insightflow-5a23d"
           api_origin="$(printf '%s' "$INSIGHTFLOW_BACKEND_URL" | tr -d '\r\n')"
-          if ! [[ "$api_origin" =~ ^https://[a-z0-9]+\.lambda-url\.ap-south-1\.on\.aws$ ]]; then
-            echo '::error::Production requires a Mumbai Lambda function URL without a trailing slash.'
+          if ! [[ "$api_origin" =~ ^https://[a-z0-9]+\.lambda-url\.ap-southeast-2\.on\.aws$ ]]; then
+            echo '::error::Production requires a Sydney Lambda function URL without a trailing slash.'
             exit 1
           fi
           echo "Production API host: ${api_origin#https://}"
