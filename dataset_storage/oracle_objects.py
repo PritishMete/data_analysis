@@ -47,3 +47,10 @@ class OracleDatasetObjects:
     def open_version(self, organization_id, upload_id):
         """Caller must authorize the version and close the returned streaming body."""
         return self.client.get_object(**self._object(organization_id, upload_id))["Body"]
+
+    def verify_upload(self, organization_id, upload_id, reserved_size):
+        """Verify the stored size and return the ETag for subsequent conditional reads."""
+        obj = self.client.head_object(**self._object(organization_id, upload_id))
+        if obj["ContentLength"] != reserved_size:
+            raise ValueError("Uploaded dataset size differs from the reserved size.")
+        return obj["ETag"]
