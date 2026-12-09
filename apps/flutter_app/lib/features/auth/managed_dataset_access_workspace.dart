@@ -1190,13 +1190,18 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         }
       }
       values.add(buffer.toString().trim());
-      rows.add(values.take(10).toList());
+      rows.add(values);
     }
     return rows;
   }
 
   Future<String?> _promptDatasetName(String suggestedName, List<List<String>> previewRows) async {
     final controller = TextEditingController(text: suggestedName);
+    final horizontalScrollController = ScrollController();
+    final columnCount = previewRows.fold<int>(
+      1,
+      (count, row) => row.length > count ? row.length : count,
+    );
     try {
       return await showDialog<String>(
         context: context,
@@ -1268,59 +1273,73 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     ),
                     const SizedBox(height: 8),
                     Expanded(
-                      child: SingleChildScrollView(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF151922),
-                            border: Border.all(color: const Color(0xFF2B3344)),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          padding: const EdgeInsets.all(8),
-                          child: Table(
-                            columnWidths: const {
-                              0: FlexColumnWidth(1.1),
-                              1: FlexColumnWidth(1.2),
-                              2: FlexColumnWidth(1),
-                              3: FlexColumnWidth(1.2),
-                              4: FlexColumnWidth(1.1),
-                            },
-                            children: [
-                              for (var rowIndex = 0; rowIndex < previewRows.length; rowIndex++)
-                                TableRow(
-                                  decoration: BoxDecoration(
-                                    color: rowIndex == 0
-                                        ? const Color(0xFF202A3A)
-                                        : Colors.transparent,
-                                  ),
-                                  children: [
-                                    for (var columnIndex = 0; columnIndex < 5; columnIndex++)
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 6,
-                                        ),
-                                        child: Text(
-                                          columnIndex < previewRows[rowIndex].length
-                                              ? previewRows[rowIndex][columnIndex]
-                                              : '--',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: rowIndex == 0
-                                                ? const Color(0xFF66DFE8)
-                                                : Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: rowIndex == 0
-                                                ? FontWeight.w600
-                                                : FontWeight.w400,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final minimumTableWidth = columnCount * 160.0;
+                          final tableWidth = minimumTableWidth > constraints.maxWidth
+                              ? minimumTableWidth
+                              : constraints.maxWidth;
+                          return Scrollbar(
+                            controller: horizontalScrollController,
+                            thumbVisibility: true,
+                            trackVisibility: true,
+                            scrollbarOrientation: ScrollbarOrientation.bottom,
+                            child: SingleChildScrollView(
+                              controller: horizontalScrollController,
+                              scrollDirection: Axis.horizontal,
+                              child: SizedBox(
+                                width: tableWidth,
+                                child: SingleChildScrollView(
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF151922),
+                                      border: Border.all(color: const Color(0xFF2B3344)),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    padding: const EdgeInsets.all(8),
+                                    child: Table(
+                                      children: [
+                                        for (var rowIndex = 0; rowIndex < previewRows.length; rowIndex++)
+                                          TableRow(
+                                            decoration: BoxDecoration(
+                                              color: rowIndex == 0
+                                                  ? const Color(0xFF202A3A)
+                                                  : Colors.transparent,
+                                            ),
+                                            children: [
+                                              for (var columnIndex = 0; columnIndex < columnCount; columnIndex++)
+                                                Padding(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 6,
+                                                  ),
+                                                  child: Text(
+                                                    columnIndex < previewRows[rowIndex].length
+                                                        ? previewRows[rowIndex][columnIndex]
+                                                        : '--',
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: rowIndex == 0
+                                                          ? const Color(0xFF66DFE8)
+                                                          : Colors.white,
+                                                      fontSize: 10,
+                                                      fontWeight: rowIndex == 0
+                                                          ? FontWeight.w600
+                                                          : FontWeight.w400,
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
                                           ),
-                                        ),
-                                      ),
-                                  ],
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                            ],
-                          ),
-                        ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1359,6 +1378,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         },
       );
     } finally {
+      horizontalScrollController.dispose();
       controller.dispose();
     }
   }
