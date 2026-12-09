@@ -165,7 +165,8 @@ class InsightFlowDiagnosticTelemetry {
           : null;
       final authenticated = token != null && token.isNotEmpty;
       if (_claimed && !authenticated) return;
-      final uri = Uri.parse('$_apiOrigin/v1/diagnostics/events');
+      final eventPath = authenticated ? '/v1/admin/events' : '/v1/diagnostics/events';
+      final uri = Uri.parse('$_apiOrigin$eventPath');
       final body = <String, dynamic>{
         'session_id': _sessionId,
         'correlation_id': event['correlation_id'],
