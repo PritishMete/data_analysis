@@ -1167,7 +1167,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
 
   List<List<String>> _previewCsvRows(Uint8List bytes) {
     final text = utf8.decode(bytes, allowMalformed: true);
-    final lines = text.split(RegExp(r'\r?\n')).where((line) => line.trim().isNotEmpty).take(6).toList();
+    final lines = text.split(RegExp(r'\r?\n')).where((line) => line.trim().isNotEmpty).take(11).toList();
     final rows = <List<String>>[];
     for (final line in lines) {
       final values = <String>[];
