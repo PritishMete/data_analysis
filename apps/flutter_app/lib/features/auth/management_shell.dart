@@ -2668,94 +2668,141 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _peopleSkeleton() {
-    Widget hero() => _sectionSkeletonPanel(
-      padding: const EdgeInsets.all(19),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _sectionSkeletonBlock(width: 118, height: 10),
-        const SizedBox(height: 9),
-        _sectionSkeletonBlock(width: 190, height: 24),
-        const SizedBox(height: 8),
-        _sectionSkeletonBlock(width: 285, height: 11),
-      ]),
+    Widget heading() => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionSkeletonBlock(width: 118, height: 15),
+        const SizedBox(height: 7),
+        _sectionSkeletonBlock(width: 190, height: 30),
+        const SizedBox(height: 5),
+        _sectionSkeletonBlock(width: 285, height: 18),
+      ],
     );
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      hero(),
-      const SizedBox(height: 13),
-      LayoutBuilder(builder: (context, constraints) {
-        final columns = constraints.maxWidth < 560 ? 2 : 4;
-        final gap = 10.0;
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(spacing: gap, runSpacing: gap, children: List.generate(4, (_) =>
-          SizedBox(width: width, child: _sectionSkeletonPanel(child: Row(children: [
-            _sectionSkeletonBlock(width: 34, height: 34, radius: 10),
-            const SizedBox(width: 9),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _sectionSkeletonBlock(width: 42, height: 20),
-              const SizedBox(height: 6),
-              _sectionSkeletonBlock(width: 76, height: 9),
-            ])),
-          ]))),
-        ));
-      }),
-      const SizedBox(height: 13),
-      _sectionSkeletonPanel(child: LayoutBuilder(builder: (context, constraints) {
-        final search = _sectionSkeletonBlock(height: 44);
-        final filters = Wrap(spacing: 8, runSpacing: 8, children: [
-          _sectionSkeletonBlock(width: 112, height: 40, radius: 9),
-          _sectionSkeletonBlock(width: 112, height: 40, radius: 9),
-          _sectionSkeletonBlock(width: 112, height: 40, radius: 9),
+    Widget actions() => Wrap(spacing: 8, runSpacing: 8, children: [
+      _sectionSkeletonBlock(width: 96, height: 40, radius: 9),
+      if (_loadingCapabilities.contains('people.invite') ||
+          _loadingCapabilities.contains('invitation.create') ||
+          _loadingCapabilities.contains('invitation.manage'))
+        _sectionSkeletonBlock(width: 150, height: 40, radius: 9),
+    ]);
+    Widget metric(double width) => SizedBox(
+      width: width,
+      child: _sectionSkeletonPanel(
+        padding: const EdgeInsets.all(13),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 62),
+          child: Row(children: [
+            _sectionSkeletonBlock(width: 38, height: 38, radius: 11),
+            const SizedBox(width: 10),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _sectionSkeletonBlock(width: 42, height: 25),
+                const SizedBox(height: 3),
+                _sectionSkeletonBlock(width: 95, height: 14),
+              ],
+            )),
+          ]),
+        ),
+      ),
+    );
+    Widget memberRow() => _sectionSkeletonPanel(
+      child: LayoutBuilder(builder: (context, constraints) {
+        final identity = Row(children: [
+          _sectionSkeletonBlock(width: 40, height: 40, radius: 20),
+          const SizedBox(width: 11),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _sectionSkeletonBlock(width: 155, height: 18),
+            const SizedBox(height: 7),
+            _sectionSkeletonBlock(width: 195, height: 15),
+            const SizedBox(height: 7),
+            _sectionSkeletonBlock(width: 90, height: 19, radius: 20),
+          ])),
         ]);
-        return constraints.maxWidth < 680
+        final metadata = Column(crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionSkeletonBlock(width: 105, height: 15),
+            const SizedBox(height: 7),
+            _sectionSkeletonBlock(width: 125, height: 15),
+          ],
+        );
+        final action = _sectionSkeletonBlock(width: 92, height: 32, radius: 8);
+        return constraints.maxWidth < 620
           ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              search, const SizedBox(height: 10), filters,
+              identity, const SizedBox(height: 12), metadata,
+              const SizedBox(height: 10),
+              Align(alignment: Alignment.centerLeft, child: action),
             ])
           : Row(children: [
-              Expanded(flex: 3, child: search),
-              const SizedBox(width: 12),
-              Expanded(flex: 4, child: filters),
+              Expanded(flex: 5, child: identity),
+              const SizedBox(width: 14),
+              Expanded(flex: 3, child: metadata),
+              const SizedBox(width: 10),
+              action,
             ]);
-      })),
-      const SizedBox(height: 13),
-      Row(children: [
-        _sectionSkeletonBlock(width: 145, height: 15),
-        const Spacer(),
-        _sectionSkeletonBlock(width: 78, height: 10),
-      ]),
-      const SizedBox(height: 9),
-      ...List.generate(5, (_) => Padding(
-        padding: const EdgeInsets.only(bottom: 9),
-        child: _sectionSkeletonPanel(child: LayoutBuilder(builder: (context, constraints) {
-          final identity = Row(children: [
-            _sectionSkeletonBlock(width: 40, height: 40, radius: 20),
-            const SizedBox(width: 11),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _sectionSkeletonBlock(width: 155, height: 12),
-              const SizedBox(height: 7),
-              _sectionSkeletonBlock(width: 195, height: 10),
-              const SizedBox(height: 7),
-              _sectionSkeletonBlock(width: 90, height: 17, radius: 20),
-            ])),
-          ]);
-          final metadata = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _sectionSkeletonBlock(width: 105, height: 10),
-            const SizedBox(height: 7),
-            _sectionSkeletonBlock(width: 125, height: 10),
-          ]);
-          final action = _sectionSkeletonBlock(width: 92, height: 32, radius: 8);
-          return constraints.maxWidth < 620
-            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                identity, const SizedBox(height: 12), metadata,
-                const SizedBox(height: 10), Align(alignment: Alignment.centerLeft, child: action),
-              ])
-            : Row(children: [
-                Expanded(flex: 5, child: identity),
-                const SizedBox(width: 14),
-                Expanded(flex: 3, child: metadata),
-                const SizedBox(width: 10),
-                action,
-              ]);
-        })),
+      }),
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      LayoutBuilder(builder: (context, constraints) {
+        if (constraints.maxWidth < 640) return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [heading(), const SizedBox(height: 14), actions()],
+        );
+        return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(child: heading()),
+          const SizedBox(width: 16),
+          actions(),
+        ]);
+      }),
+      const SizedBox(height: 17),
+      LayoutBuilder(builder: (context, constraints) {
+        final columns = constraints.maxWidth < 520 ? 2 : 4;
+        const gap = 10.0;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(spacing: gap, runSpacing: gap,
+          children: [for (var i = 0; i < 4; i++) metric(width)],
+        );
+      }),
+      const SizedBox(height: 15),
+      _sectionSkeletonPanel(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionSkeletonBlock(height: 48, radius: 11),
+          const SizedBox(height: 11),
+          LayoutBuilder(builder: (context, constraints) {
+            final filters = [
+              if (_loadingManagementTier == 'organization')
+                _sectionSkeletonBlock(height: 48, radius: 9),
+              _sectionSkeletonBlock(height: 48, radius: 9),
+              _sectionSkeletonBlock(height: 48, radius: 9),
+            ];
+            if (constraints.maxWidth < 680) return Column(children: [
+              for (var i = 0; i < filters.length; i++) ...[
+                if (i > 0) const SizedBox(height: 9),
+                filters[i],
+              ],
+            ]);
+            return Row(children: [
+              for (var i = 0; i < filters.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: filters[i]),
+              ],
+            ]);
+          }),
+        ],
       )),
+      const SizedBox(height: 14),
+      Row(children: [
+        _sectionSkeletonBlock(width: 145, height: 22),
+        const Spacer(),
+        _sectionSkeletonBlock(width: 78, height: 16),
+      ]),
+      const SizedBox(height: 10),
+      for (var i = 0; i < 5; i++) ...[
+        if (i > 0) const SizedBox(height: 9),
+        memberRow(),
+      ],
     ]);
   }
 
