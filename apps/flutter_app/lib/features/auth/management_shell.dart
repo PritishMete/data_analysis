@@ -158,6 +158,7 @@ class _ManagementShellState extends State<ManagementShell> {
       : <Map<String, dynamic>>[];
 
   static const _managementRequestTimeout = Duration(seconds: 45);
+  static const _managementReadAttemptTimeout = Duration(seconds: 22);
   Future<void>? _refreshFuture;
 
   Future<http.Response> _sendManagementRequest(
@@ -166,25 +167,49 @@ class _ManagementShellState extends State<ManagementShell> {
     required String method,
     Map<String, dynamic>? body,
   }) async {
-    Future<http.Response> send() => method == 'POST'
-        ? http.post(uri, headers: headers, body: jsonEncode(body))
-        : http.get(uri, headers: headers);
-
-    try {
-      return await send().timeout(_managementRequestTimeout);
-    } on TimeoutException catch (error) {
-      // A Future.timeout only bounds the caller; it does not cancel the
-      // underlying browser request. Do not start a second 45-second request
-      // here: that used to turn one slow request into two overlapping
-      // management calls and could amplify a cold-start/session problem.
-      debugPrint(
-        '[management] timeout ${method.toUpperCase()} ${uri.path}: ${error.runtimeType}',
-      );
-      throw StateError(
-        'Management service timed out while loading ${uri.path}. '
-        'The backend may be starting or temporarily unavailable. Please retry.',
-      );
+    if (method != 'GET') {
+      try {
+        return await http.post(uri, headers: headers, body: jsonEncode(body))
+            .timeout(_managementRequestTimeout);
+      } on TimeoutException catch (error) {
+        debugPrint('[management] timeout ${method.toUpperCase()} ${uri.path}: ${error.runtimeType}');
+        throw StateError(
+          'Management service timed out while saving ${uri.path}. '
+          'The result is unknown; refresh before trying again.',
+        );
+      }
     }
+
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final abort = Completer<void>();
+      final client = http.Client();
+      final request = http.AbortableRequest(
+        'GET',
+        uri,
+        abortTrigger: abort.future,
+      )..headers.addAll(headers);
+      try {
+        return await client
+            .send(request)
+            .then(http.Response.fromStream)
+            .timeout(_managementReadAttemptTimeout, onTimeout: () {
+          if (!abort.isCompleted) abort.complete();
+          throw TimeoutException('Management read timed out.');
+        });
+      } on TimeoutException {
+        debugPrint('[management] timeout GET ${uri.path} attempt ${attempt + 1}');
+        if (attempt == 1) {
+          throw StateError(
+            'Management service timed out while loading ${uri.path}. '
+            'Please retry. If this continues, contact support.',
+          );
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      } finally {
+        client.close();
+      }
+    }
+    throw StateError('Management service could not complete the request.');
   }
 
   Future<Map<String, dynamic>> request(
@@ -307,11 +332,18 @@ class _ManagementShellState extends State<ManagementShell> {
       }));
     }
     try {
-      final r = await Future.wait([
+      // Bound the initial fan-out. Each route verifies identity and opens
+      // database work; a burst of seven can queue behind a slow Lambda start.
+      final core = await Future.wait([
         request('/overview'), request('/locations'), request('/sections'),
-        request('/people'), request('/assignments'), _loadAuditSnapshot(),
-        _loadWorkspaceDatasetPreview(),
       ]);
+      final organization = await Future.wait([
+        request('/people'), request('/assignments'),
+      ]);
+      final secondary = await Future.wait([
+        _loadAuditSnapshot(), _loadWorkspaceDatasetPreview(),
+      ]);
+      final r = [...core, ...organization, ...secondary];
       // The server's UI policy is the single source of truth for the
       // Management Cell navigation. Never infer permissions from a role when
       // this contract is missing, malformed, or contains unknown sections.
