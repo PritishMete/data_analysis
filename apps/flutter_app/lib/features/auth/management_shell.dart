@@ -2915,14 +2915,48 @@ class _ManagementShellState extends State<ManagementShell> {
       child: Row(children: [Container(width: 36, height: 36, decoration: BoxDecoration(color: const Color(0x22A995FF), borderRadius: BorderRadius.circular(10)), child: Center(child: block(width: 18, height: 18, radius: 5))), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [block(width: 48, height: 22), const SizedBox(height: 5), block(width: 98, height: 10)]))]),
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
-        padding: const EdgeInsets.all(17),
-        decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B1F4A), Color(0xFF151922)]), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF2B3344))),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 40, height: 40, decoration: BoxDecoration(color: const Color(0xFF1C2230), borderRadius: BorderRadius.circular(11)), child: Center(child: block(width: 19, height: 19, radius: 5))),
-          const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 118, height: 10), const SizedBox(height: 9), block(width: 160, height: 25), const SizedBox(height: 7), block(width: 265, height: 12)])),
-        ]),
-      ),
+      LayoutBuilder(builder: (context, constraints) {
+        final heading = Container(
+          padding: const EdgeInsets.all(17),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color(0xFF2B1F4A), Color(0xFF151922)]),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFF2B3344)),
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(width: 40, height: 40,
+              decoration: BoxDecoration(color: const Color(0xFF1C2230),
+                borderRadius: BorderRadius.circular(11)),
+              child: Center(child: block(width: 19, height: 19, radius: 5))),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                block(width: 118, height: 15),
+                const SizedBox(height: 7),
+                block(width: 160, height: 30),
+                const SizedBox(height: 5),
+                block(height: 18),
+              ],
+            )),
+          ]),
+        );
+        final actions = Wrap(spacing: 8, runSpacing: 8, children: [
+          block(width: 96, height: 40, radius: 9),
+          if (_loadingCapabilities.contains('people.invite') ||
+              _loadingCapabilities.contains('invitation.create') ||
+              _loadingCapabilities.contains('invitation.manage'))
+            block(width: 150, height: 40, radius: 9),
+        ]);
+        if (constraints.maxWidth < 640) return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [heading, const SizedBox(height: 14), actions],
+        );
+        return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(child: heading), const SizedBox(width: 16), actions,
+        ]);
+      }),
       const SizedBox(height: 17),
       LayoutBuilder(builder: (context, constraints) {
         final gap = 10.0, columns = constraints.maxWidth < 520 ? 2 : 4;
