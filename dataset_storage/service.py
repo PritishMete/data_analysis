@@ -744,6 +744,34 @@ def stream_managed_dataset_csv(
         repo.db.close()
         raise FileNotFoundError("Dataset version not found.")
 
+    if version.storage_provider == "oracle_object_storage":
+        # Capture scalars before releasing the DB session. The authorization checks
+        # above bind both the organization and version to the caller.
+        upload_id = version.storage_object_id
+        download_info = {
+            "version_id": version.version_id,
+            "original_filename": version.original_filename,
+            "dataset_id": dataset.dataset_id,
+        }
+        repo.db.close()
+        from .oracle_objects import OracleDatasetObjects
+
+        objects = OracleDatasetObjects.from_environment()
+
+        def oracle_chunks() -> Iterator[bytes]:
+            body = objects.open_version(organization_id, upload_id)
+            try:
+                yield from body.iter_chunks(chunk_size=256 * 1024)
+            finally:
+                body.close()
+            _audit_safely(
+                workspace_id, str(claims["uid"]), "dataset.download", "succeeded",
+                resource_id=dataset_id,
+                metadata={"version_id": download_info["version_id"], "mode": "oracle_csv"},
+            )
+
+        return oracle_chunks(), download_info
+
     columns = repo.get_columns_for_version(version.version_pk)
     if not columns:
         columns = repo.get_columns(dataset_id)
@@ -1539,6 +1567,7 @@ def upload_managed_dataset_stream(
     replace_dataset_id: str | None = None,
     confirm_duplicate: bool = False,
     location_id: str | None = None,
+    verified_oracle_upload_id: str | None = None,
 ) -> dict[str, Any]:
     claims = _claims(token)
     requested_new_dataset = dataset_id is None
@@ -1662,6 +1691,7 @@ def upload_managed_dataset_stream(
             existing_dataset_id=dataset_id,
             content_type=content_type or "text/csv",
             max_bytes=MAX_DATASET_BYTES,
+            oracle_metadata_only=verified_oracle_upload_id is not None,
         )
         if registration.registration.was_duplicate:
             duplicate_dataset = registration.registration.dataset
@@ -1687,7 +1717,7 @@ def upload_managed_dataset_stream(
                 claims, workspace_id, registration.registration.dataset.dataset_id,
                 str(context["location_id"]),
             )
-        if not registration.sample.empty:
+        if verified_oracle_upload_id is None and not registration.sample.empty:
             intelligence = SchemaIntelligenceService(repo, RelationshipRepository(repo.db))
             intelligence.analyze_dataset(
                 registration.registration.dataset.dataset_id,
@@ -1713,7 +1743,7 @@ def upload_managed_dataset_stream(
                 raise AuthzError("The original dataset branch assignment changed during upload.")
 
         _lock_active_upload_assignment(repo, context)
-        if archive_original_enabled():
+        if verified_oracle_upload_id is None and archive_original_enabled():
             stream.seek(0)
             stored = provider.upload_stream(
                 organization_id=organization_id,
@@ -1726,8 +1756,8 @@ def upload_managed_dataset_stream(
         dataset = registry.finalize_version(
             registration.registration.dataset.dataset_id,
             registration.version.version_id,
-            storage_provider="supabase_storage" if stored else None,
-            storage_object_id=stored.storage_object_id if stored else None,
+            storage_provider="oracle_object_storage" if verified_oracle_upload_id else ("supabase_storage" if stored else None),
+            storage_object_id=verified_oracle_upload_id or (stored.storage_object_id if stored else None),
             expected_current_version_id=(base_version_id if not new_dataset else None),
         )
         audit_action = (
@@ -1745,7 +1775,7 @@ def upload_managed_dataset_stream(
                 "replacement": replace_dataset_id is not None,
                 "row_count": dataset.row_count,
                 "column_count": dataset.column_count,
-                "storage_mode": "sql_structured",
+                "storage_mode": "oracle_object_storage" if verified_oracle_upload_id else "sql_structured",
             },
         )
         result = _structured_summary(dataset, len(repo.list_versions(dataset.dataset_id)))
