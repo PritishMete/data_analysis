@@ -103,7 +103,7 @@ void main() {
     expect(access, contains('if (constraints.maxWidth >= 1100)'));
     expect(access, contains('_buildFigmaDatasetUploadDesktop(constraints.maxWidth)'));
     expect(access, contains('final leftWidth = width - 432 - 24;'));
-    expect(access, contains('_figmaPreviewPanel(dataset, width: width)'));
+    expect(access, isNot(contains('_figmaPreviewPanel(dataset, width: width)')));
     expect(access, contains('final tablet = constraints.maxWidth >= 720;'));
   });
   test('current upload design exposes the original dataset and access workflows', () {
