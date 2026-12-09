@@ -13,6 +13,7 @@ import '../../core/auth/supabase_auth_service.dart';
 import '../../core/services/diagnostic_telemetry_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import 'management_navigation.dart';
+import 'management_shimmer.dart';
 
 String _managedDatasetSha256(Uint8List bytes) => sha256.convert(bytes).toString();
 
@@ -82,23 +83,15 @@ class ManagedDatasetAccessSkeleton extends StatelessWidget {
   final bool readOnly;
 
   Widget _block({double height = 12, double? width, double radius = 8}) =>
-      Container(
-        height: height,
-        width: width,
-        decoration: BoxDecoration(
-          color: TechColors.textMuted.withValues(alpha: .12),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: TechColors.textMuted.withValues(alpha: .07)),
-        ),
-      );
+      ManagementShimmerBlock(height: height, width: width, radius: radius);
 
   Widget _panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(14)}) =>
       Container(
         padding: padding,
         decoration: BoxDecoration(
-          color: const Color(0xB8051727),
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: const Color(0xFF164564).withValues(alpha: .9)),
+          color: const Color(0xFF151922),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFF2B3344)),
         ),
         child: child,
       );
@@ -233,6 +226,151 @@ class ManagedDatasetAccessSkeleton extends StatelessWidget {
     ],
     );
   }
+}
+
+/// Mirrors the two Figma dataset views while their core data is loading.
+class FigmaDatasetLoadingSkeleton extends StatelessWidget {
+  const FigmaDatasetLoadingSkeleton({
+    super.key,
+    required this.access,
+    this.showTabs = false,
+    this.capabilities = const <String>{},
+    this.readOnly = false,
+  });
+
+  final bool access;
+  final bool showTabs;
+  final Set<String> capabilities;
+  final bool readOnly;
+
+  Widget _line(double width, double height, {double radius = 7}) =>
+      ManagementShimmerBlock(width: width, height: height, radius: radius);
+
+  Widget _panel(Widget child, {double? width, double? height}) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: const Color(0xFF151922),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xFF2B3344)),
+    ),
+    child: child,
+  );
+
+  Widget _zone(double width) => _panel(
+    Stack(children: [
+      Positioned(left: (width - 44) / 2, top: 31,
+          child: _line(44, 44, radius: 12)),
+      Positioned(left: (width - 300) / 2, top: 96,
+          child: _line(300, 29)),
+      Positioned(left: (width - 240) / 2, top: 137,
+          child: _line(240, 19)),
+      Positioned(left: (width - 140) / 2, top: 182,
+          child: _line(140, 21)),
+    ]),
+    width: width, height: 240,
+  );
+
+  Widget _smoothStart() => _panel(
+    Stack(children: [
+      Positioned(left: 24, top: 24, child: _line(160, 29)),
+      for (var i = 0; i < 3; i++) ...[
+        Positioned(left: 24, top: 80.0 + i * 88,
+            child: _line(28, 20)),
+        Positioned(left: 64, top: 80.0 + i * 88,
+            child: _line(245, 22)),
+        Positioned(left: 64, top: 112.0 + i * 88,
+            child: _line(290, 17)),
+      ],
+    ]),
+    width: 432, height: 352,
+  );
+
+  Widget _uploadedRow(double width) => _panel(
+    Stack(children: [
+      Positioned(left: 24, top: 28, child: _line(30, 30)),
+      Positioned(left: 72, top: 15, child: _line(210, 22)),
+      Positioned(left: 72, top: 51, child: _line(260, 18)),
+    ]),
+    width: width, height: 88,
+  );
+
+  Widget _desktopUpload(double width) {
+    final leftWidth = width - 456;
+    return SizedBox(
+      width: width,
+      height: 680,
+      child: Stack(children: [
+        Positioned(left: 0, top: 4, child: _line(330, 43)),
+        Positioned(left: 0, top: 48, child: _line(300, 20)),
+        Positioned(left: 0, top: 106, child: _line(510, 19)),
+        Positioned(left: 0, top: 160, child: _zone(leftWidth)),
+        Positioned(right: 0, top: 160, child: _smoothStart()),
+        Positioned(left: 0, top: 424, child: _uploadedRow(leftWidth)),
+        Positioned(left: 0, top: 648, child: _line(355, 16)),
+        Positioned(right: 0, top: 632,
+            child: _line(208, 48, radius: 16)),
+      ]),
+    );
+  }
+
+  Widget _responsiveUpload(BoxConstraints constraints) {
+    final tablet = constraints.maxWidth >= 720;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _line(330, 43),
+      _line(300, 20),
+      const SizedBox(height: 28),
+      _line(300, 18),
+      const SizedBox(height: 28),
+      if (tablet)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: FittedBox(fit: BoxFit.fitWidth,
+              alignment: Alignment.topLeft, child: _zone(704))),
+          const SizedBox(width: 24),
+          SizedBox(width: 320, child: FittedBox(fit: BoxFit.fitWidth,
+              alignment: Alignment.topLeft, child: _smoothStart())),
+        ])
+      else ...[
+        FittedBox(fit: BoxFit.fitWidth,
+            alignment: Alignment.topLeft, child: _zone(704)),
+        const SizedBox(height: 20),
+        FittedBox(fit: BoxFit.fitWidth,
+            alignment: Alignment.topLeft, child: _smoothStart()),
+      ],
+      const SizedBox(height: 24),
+      FittedBox(fit: BoxFit.fitWidth,
+          alignment: Alignment.topLeft, child: _uploadedRow(704)),
+      const SizedBox(height: 28),
+      Wrap(alignment: WrapAlignment.spaceBetween, runSpacing: 20, children: [
+        _line(300, 16),
+        _line(208, 48, radius: 16),
+      ]),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (showTabs) ...[
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _line(207, 48, radius: 10),
+          _line(249, 48, radius: 10),
+        ]),
+        const SizedBox(height: 20),
+      ],
+      if (access)
+        ManagedDatasetAccessSkeleton(
+          capabilities: capabilities,
+          readOnly: readOnly,
+        )
+      else
+        LayoutBuilder(builder: (context, constraints) =>
+          constraints.maxWidth >= 1100
+              ? _desktopUpload(constraints.maxWidth)
+              : _responsiveUpload(constraints)),
+    ],
+  );
 }
 
 class _ManagedDatasetRequestException implements Exception {
@@ -2540,7 +2678,12 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         ),
         const SizedBox(height: 20),
         if (!_showAccessControls && error == null)
-          _buildFigmaDatasetUpload()
+          loading
+              ? ManagementShimmer(
+                  label: 'Loading dataset upload and preview',
+                  child: const FigmaDatasetLoadingSkeleton(access: false),
+                )
+              : _buildFigmaDatasetUpload()
         else
           _buildManagedAccessControls(),
       ],
@@ -2582,9 +2725,13 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   );
 
   Widget _buildManagedAccessControls() {
-    if (loading) return ManagedDatasetAccessSkeleton(
-      capabilities: widget.capabilities,
-      readOnly: widget.readOnly,
+    if (loading) return ManagementShimmer(
+      label: 'Loading managed datasets and access',
+      child: FigmaDatasetLoadingSkeleton(
+        access: true,
+        capabilities: widget.capabilities,
+        readOnly: widget.readOnly,
+      ),
     );
     if (error != null) return _surface(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Access is temporarily unavailable', style: TextStyle(color: _figmaText, fontSize: 15, fontWeight: FontWeight.w700)),
