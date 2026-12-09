@@ -270,15 +270,15 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
             final compact = constraints.maxWidth < 720;
             final intro = Column(crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _block(width: math.min(310, constraints.maxWidth), height: 33),
+                _block(width: math.min(310.0, constraints.maxWidth), height: 33),
                 const SizedBox(height: 5),
-                _block(width: math.min(350, constraints.maxWidth), height: 19),
+                _block(width: math.min(350.0, constraints.maxWidth), height: 19),
               ],
             );
             if (compact) return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [intro, const SizedBox(height: 14),
-                _block(width: math.min(210, constraints.maxWidth), height: 44)],
+                _block(width: math.min(210.0, constraints.maxWidth), height: 44)],
             );
             return Row(children: [
               Expanded(child: intro),
