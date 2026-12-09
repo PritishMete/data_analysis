@@ -15,7 +15,7 @@ void main() {
 
     final upload = source.substring(uploadStart, uploadEnd);
     final pickerIndex = upload.indexOf('FilePicker.platform.pickFiles');
-    final namePromptIndex = upload.indexOf('_promptDatasetName(suggestedName)');
+    final namePromptIndex = upload.indexOf('_promptDatasetName(suggestedName, _previewCsvRows(file.bytes!))');
     final scopeStartIndex = upload.indexOf('final uploadScopeFuture = datasetId == null');
     final scopeAwaitIndex = upload.indexOf('await uploadScopeFuture!');
     final managerGrantIndex = upload.indexOf('_managerHasUploadGrantFor(selected)');
