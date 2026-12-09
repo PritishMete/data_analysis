@@ -12,6 +12,7 @@ import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import 'management_navigation.dart';
 import 'management_overview_skeleton.dart';
+import 'management_shimmer.dart';
 import '../dashboard/navigation_tabs.dart' show kInsightFlowNavigationGlassSettings;
 import 'managed_dataset_access_workspace.dart';
 
@@ -2445,10 +2446,8 @@ class _ManagementShellState extends State<ManagementShell> {
     ]);
   }
     Widget _auditSkeleton() {
-    Widget block({double height = 12, double? width, double radius = 7}) => Container(
-      height: height, width: width,
-      decoration: BoxDecoration(color: _figmaMuted.withValues(alpha: .12), borderRadius: BorderRadius.circular(radius)),
-    );
+    Widget block({double height = 12, double? width, double radius = 7}) =>
+        ManagementShimmerBlock(height: height, width: width, radius: radius);
     Widget hero() => Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -2563,15 +2562,7 @@ class _ManagementShellState extends State<ManagementShell> {
 
 
   Widget _sectionSkeletonBlock({double height = 12, double? width, double radius = 7}) =>
-      Container(
-        height: height,
-        width: width,
-        decoration: BoxDecoration(
-          color: _figmaMuted.withValues(alpha: .12),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: _figmaMuted.withValues(alpha: .07)),
-        ),
-      );
+      ManagementShimmerBlock(height: height, width: width, radius: radius);
 
   Widget _sectionSkeletonPanel({required Widget child, EdgeInsets padding = const EdgeInsets.all(14)}) =>
       Container(
@@ -2845,7 +2836,6 @@ class _ManagementShellState extends State<ManagementShell> {
     ]);
   }
 
-  // ignore: unused_element
   Widget _sectionLoadingSkeleton() => switch (section) {
     ManagementSection.overview when _loadingManagementTier == 'team' ||
         _loadingManagementTier == 'section' ||
@@ -2864,10 +2854,8 @@ class _ManagementShellState extends State<ManagementShell> {
   };
 
     Widget _invitationSkeleton() {
-    Widget block({double height = 12, double? width, double radius = 7}) => Container(
-      height: height, width: width,
-      decoration: BoxDecoration(color: _figmaMuted.withValues(alpha: .12), borderRadius: BorderRadius.circular(radius)),
-    );
+    Widget block({double height = 12, double? width, double radius = 7}) =>
+        ManagementShimmerBlock(height: height, width: width, radius: radius);
     Widget metric(double width) => Container(
       width: width, constraints: const BoxConstraints(minHeight: 86), padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0x22A995FF), Color(0xFF151922)]), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF2B3344))),
@@ -5450,19 +5438,45 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
+  Widget _figmaLoadingSection({required bool desktop}) => ManagementShimmer(
+    label: 'Loading ${_sectionLabel(section)}',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (section != ManagementSection.dataAccess) ...[
+          _sectionSkeletonBlock(width: 260, height: 43),
+          if (desktop) ...[
+            const SizedBox(height: 4),
+            _sectionSkeletonBlock(width: 340, height: 20),
+            const SizedBox(height: 28),
+          ] else
+            const SizedBox(height: 24),
+        ],
+        _sectionLoadingSkeleton(),
+        if (section == ManagementSection.organization) ...[
+          const SizedBox(height: 16),
+          _sectionSkeletonBlock(width: 180, height: 44, radius: 10),
+          const SizedBox(height: 16),
+          _sectionSkeletonPanel(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sectionSkeletonBlock(width: 180, height: 18),
+              const SizedBox(height: 12),
+              for (var i = 0; i < 3; i++) ...[
+                if (i > 0) const SizedBox(height: 9),
+                _sectionSkeletonBlock(height: 42, radius: 9),
+              ],
+            ],
+          )),
+        ],
+      ],
+    ),
+  );
+
   Widget _buildFigmaDesktopSection() {
     Widget content;
     if (loading) {
-      content = const Center(
-        child: SizedBox(
-          width: 22,
-          height: 22,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: _figmaPrimary,
-          ),
-        ),
-      );
+      content = _figmaLoadingSection(desktop: true);
     } else if (error != null) {
       content = Container(
         padding: const EdgeInsets.all(24),
@@ -5936,12 +5950,9 @@ class _ManagementShellState extends State<ManagementShell> {
           viewportHeight: size.height,
         );
       }
-      return const Padding(
-        padding: EdgeInsets.all(40),
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: _figmaPrimary,
-        ),
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: _figmaLoadingSection(desktop: false),
       );
     }
     if (error != null) {
