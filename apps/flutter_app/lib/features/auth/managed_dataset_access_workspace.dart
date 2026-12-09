@@ -1209,11 +1209,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               borderRadius: BorderRadius.circular(12),
               side: const BorderSide(color: Color(0xFF2B3344)),
             ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 486,
-                maxHeight: viewport.height - 32,
-              ),
+            child: SizedBox(
+              width: (viewport.width - 32).clamp(0.0, 880.0),
+              height: (viewport.height - 32).clamp(0.0, 600.0),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 18, 16, 14),
                 child: Column(
