@@ -120,11 +120,11 @@ class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
         if (report) _line(105, 36, radius: 10),
       ]),
       const SizedBox(height: 16),
-      child,
+      Expanded(child: child),
     ]),
   );
 
-  Widget _snapshot() => _panel(child: Column(
+  Widget _snapshot() => _panel(child: SingleChildScrollView(child: Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       for (var i = 0; i < 3; i++) ...[
@@ -138,7 +138,7 @@ class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
         _line(135, 27, radius: 20),
       ]),
     ],
-  ));
+  )));
 
   Widget _report() => _panel(report: true, child: Column(
     crossAxisAlignment: CrossAxisAlignment.start,
