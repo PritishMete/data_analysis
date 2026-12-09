@@ -218,7 +218,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   int _selectionGeneration = 0;
   int _rowsGeneration = 0;
   final Set<String> _pendingAccessOperations = <String>{};
-  double _uploadProgress = 0;
+  String _uploadStatus = 'Preparing upload…';
+  String? _pendingFilename;
   http.Client? _activeUploadClient;
   bool _hasLoadedCoreSnapshot = false;
   String? error, rowsError, search, refreshError;
@@ -1336,8 +1337,10 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   Future<void> _upload({String? datasetId}) async {
     if (_uploading) return;
     _uploading = true;
+    _uploadStatus = 'Preparing upload…';
+    _pendingFilename = null;
     if (mounted) setState(() {});
-    var uploadDialogOpen = false;
+    DialogRoute<void>? uploadDialogRoute;
     try {
       // Keep the native/browser file picker immediate; ask for the dataset
       // label before resolving remote scope or starting the upload.
@@ -1350,6 +1353,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         return;
       }
       final file = picked.files.single;
+      _pendingFilename = file.name;
       if (file.size > 100 * 1024 * 1024) {
         throw StateError('This CSV exceeds the 100 MB managed-dataset upload limit.');
       }
@@ -1470,14 +1474,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
 
       _cancelUploadRequested = false;
-      _uploadProgress = 0;
+      _uploadStatus = 'Sending CSV and waiting for storage confirmation…';
       StateSetter? updateUploadDialog;
       final uploadClient = http.Client();
       _activeUploadClient = uploadClient;
       if (mounted) {
         setState(() {});
-        uploadDialogOpen = true;
-        unawaited(showDialog<void>(
+        final navigator = Navigator.of(context, rootNavigator: true);
+        final route = DialogRoute<void>(
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialogState) {
@@ -1486,15 +1490,15 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             backgroundColor: const Color(0xFF0B1725),
             title: const Text('Importing dataset', style: TextStyle(color: Colors.white)),
             content: Row(children: [
-              SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, value: _uploadProgress > 0 ? _uploadProgress : null)),
+              SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, value: null)),
               const SizedBox(width: 12),
-              Expanded(child: Text(_uploadProgress > 0 ? 'Uploading CSV · ${(_uploadProgress * 100).round()}%' : 'Preparing upload…', style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
+              Expanded(child: Text(_uploadStatus, style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
             ]),
             actions: [
               TextButton(
                 onPressed: () {
                   _cancelUploadRequested = true;
-                  uploadDialogOpen = false;
+                  updateUploadDialog = null;
                   _activeUploadClient?.close();
                   Navigator.of(dialogContext).pop();
                 },
@@ -1503,7 +1507,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             ],
           );
           }),
-        ));
+        );
+        uploadDialogRoute = route;
+        unawaited(navigator.push(route));
       }
       Future<http.StreamedResponse> sendUpload({String? replaceId, bool confirmDuplicate = false}) async {
         final request = http.MultipartRequest(
@@ -1519,37 +1525,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           file.bytes!,
           filename: file.name,
         ));
-        // Forward the multipart body as a stream so the UI can report actual
-        // bytes sent instead of showing an indefinite spinner for large CSVs.
-        final body = request.finalize();
-        final outgoing = http.StreamedRequest('POST', request.url)
-          ..headers.addAll(request.headers)
-          ..contentLength = request.contentLength;
-        final responseFuture = uploadClient.send(outgoing);
-        var sentBytes = 0;
-        final progressClock = Stopwatch()..start();
-        await outgoing.sink.addStream(body.transform(
-          StreamTransformer<List<int>, List<int>>.fromHandlers(
-            handleData: (chunk, sink) {
-              sentBytes += chunk.length;
-              final totalBytes = outgoing.contentLength ?? 0;
-              final isFinalChunk = totalBytes > 0 && sentBytes >= totalBytes;
-              // Throttle rebuilds for large CSVs; update at most every 100 ms.
-              if (totalBytes > 0 && mounted &&
-                  (progressClock.elapsedMilliseconds >= 100 || isFinalChunk)) {
-                _uploadProgress = (sentBytes / totalBytes).clamp(0.0, 1.0);
-                progressClock
-                  ..reset()
-                  ..start();
-                setState(() {});
-                updateUploadDialog?.call(() {});
-              }
-              sink.add(chunk);
-            },
-          ),
-        )).timeout(const Duration(minutes: 5));
-        await outgoing.sink.close();
-        return responseFuture.timeout(const Duration(minutes: 5));
+        // Browser request buffering cannot measure bytes persisted by storage.
+        return uploadClient.send(request).timeout(const Duration(minutes: 5));
       }
 
       var response = await sendUpload(
@@ -1569,8 +1546,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         if (conflicts.isEmpty) throw StateError('A duplicate dataset was found, but its details could not be loaded.');
         final selectedConflictId = await _confirmDatasetReplacement(conflicts);
         if (selectedConflictId == null || !mounted) return;
-        // A conflict retry is a new transfer; reset progress for the retry.
-        _uploadProgress = 0;
+        // A confirmed replacement starts another server request.
+        _uploadStatus = 'Sending CSV and waiting for storage confirmation…';
         if (mounted) setState(() {});
         updateUploadDialog?.call(() {});
         if (datasetId == null) {
@@ -1607,14 +1584,24 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         );
       }
       final uploadedDatasetId = datasetResult['dataset_id']?.toString();
-      await _load();
       if (!mounted) return;
+      setState(() { _uploadStatus = 'Verifying the saved dataset in the library…'; });
+      updateUploadDialog?.call(() {});
+      final refreshed = await _loadAllAuthorizedDatasets();
+      if (!mounted) return;
+      final refreshedDatasets = refreshed['datasets'] as List? ?? const [];
       if (uploadedDatasetId == null ||
-          !datasets.any((item) => item['dataset_id']?.toString() == uploadedDatasetId)) {
+          !refreshedDatasets.whereType<Map>().any((item) =>
+              item['dataset_id']?.toString() == uploadedDatasetId &&
+              item['status'] == 'ready' &&
+              item['current_version'] != null &&
+              item['current_version'] == datasetResult['current_version'])) {
         throw StateError(
           'The server marked the CSV READY, but the refreshed dataset list did not confirm it. Use REFRESH before attempting another upload.',
         );
       }
+      await _load();
+      if (!mounted) return;
       if (datasetResult['content_unchanged'] == true) {
         _snack('Identical CSV already exists. The existing dataset was kept; no duplicate data was uploaded.');
       } else {
@@ -1635,10 +1622,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     } finally {
       _activeUploadClient?.close();
       _activeUploadClient = null;
+      final route = uploadDialogRoute;
+      if (route != null && route.isActive) {
+        route.navigator?.removeRoute(route);
+      }
       if (mounted) {
-        if (uploadDialogOpen) {
-          Navigator.of(context, rootNavigator: true).pop();
-        }
         setState(() { _uploading = false; });
       } else {
         _uploading = false;
@@ -1777,6 +1765,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   }
 
   String _figmaFileName(Map<String, dynamic>? dataset) {
+    if (_uploading && _pendingFilename != null) return _pendingFilename!;
     if (dataset == null) return 'Choose a dataset to preview';
     final original = dataset['original_filename']?.toString().trim() ?? '';
     if (original.isNotEmpty) return original;
@@ -1787,9 +1776,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
 
   String _figmaUploadMeta(Map<String, dynamic>? dataset) {
     if (_uploading) {
-      return _uploadProgress > 0
-          ? 'Uploading · ' + (_uploadProgress * 100).round().toString() + '%'
-          : 'Preparing upload…';
+      return _uploadStatus;
     }
     if (dataset == null) return 'No dataset uploaded yet';
     final rowCount =
@@ -1806,6 +1793,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         : bytes >= 1024 * 1024
             ? (bytes / (1024 * 1024)).toStringAsFixed(1) + ' MB · '
             : (bytes / 1024).toStringAsFixed(0) + ' KB · ';
+    if (dataset['status'] != 'ready') return 'Dataset status: ${dataset['status'] ?? 'unconfirmed'}';
     return size + 'Upload complete · ' + rowCount + ' rows detected';
   }
 
@@ -2097,8 +2085,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                       color: _figmaViolet,
                     ),
                   )
-                : const Text(
-                    '✓',
+                : Text(
+                    dataset?['status'] == 'ready' ? '✓' : '',
                     style: TextStyle(
                       color: _figmaPrimary,
                       fontSize: 22,
@@ -2622,6 +2610,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         const SizedBox(height: 14),
         Wrap(spacing: 10, runSpacing: 9, crossAxisAlignment: WrapCrossAlignment.center, children: [
         const SizedBox(height: 10),
+        if (_uploading && _pendingFilename != null)
+          Text('$_pendingFilename · $_uploadStatus'),
         _eye('RESOURCE SEARCH'),
         LayoutBuilder(builder: (context, constraints) => SizedBox(width: constraints.maxWidth < 350 ? constraints.maxWidth : 320, child: TextField(onChanged: (v) => setState(() => search = v), style: const TextStyle(color: _figmaText, fontSize: 12), decoration: InputDecoration(hintText: 'Search managed resources', prefixIcon: const Icon(Icons.search, size: 16), isDense: true, suffixIcon: (search ?? '').isEmpty ? null : IconButton(tooltip: 'Clear search', onPressed: () => setState(() => search = ''), icon: const Icon(Icons.close, size: 16)))))),
         SizedBox(width: 150, child: DropdownButtonFormField<String>(
