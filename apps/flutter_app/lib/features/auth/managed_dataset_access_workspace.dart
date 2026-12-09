@@ -1190,7 +1190,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         }
       }
       values.add(buffer.toString().trim());
-      rows.add(values.take(5).toList());
+      rows.add(values.take(10).toList());
     }
     return rows;
   }
@@ -1258,7 +1258,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                           ),
                         ),
                         const Text(
-                          'First 5 rows',
+                          'First 10 rows',
                           style: TextStyle(
                             color: TechColors.textMuted,
                             fontSize: 11,

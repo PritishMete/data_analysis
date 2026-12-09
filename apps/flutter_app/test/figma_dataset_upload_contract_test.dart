@@ -56,7 +56,7 @@ void main() {
       'Let us check the details',
       'Keep control of your data',
       'Preview',
-      'First 5 rows',
+      'First 10 rows',
       'Private by default. Your source data is never modified.',
       'Continue to quality →',
     ]) {
