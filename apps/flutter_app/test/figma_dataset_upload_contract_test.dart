@@ -18,7 +18,7 @@ void main() {
     expect(access, contains('right: 0,\n            top: 160'));
     expect(access, contains('left: 0,\n            top: 424'));
     
-    expect(access, contains('right: 0,\n            top: 824'));
+    expect(access, contains('right: 0,\n            top: 632'));
     expect(access, contains('width: 208,\n            height: 48'));
 
     expect(access, contains('width: width,\n            height: 240'));
