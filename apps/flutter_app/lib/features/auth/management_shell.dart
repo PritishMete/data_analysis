@@ -3013,3 +3013,3099 @@ class _ManagementShellState extends State<ManagementShell> {
 
   Widget _invitationMeta(IconData icon,String label,String value)=>Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Icon(icon,size:14,color:const Color(0xFF66DFE8)),const SizedBox(width:7),SizedBox(width:62,child:Text(label,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:9,fontWeight:FontWeight.w700,letterSpacing:.4))),const SizedBox(width:6),Expanded(child:Text(value.isEmpty?'—':value,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:10))),
+  ]);
+
+  String _sectionLabel(ManagementSection value) => switch (value) {
+    ManagementSection.overview => 'Management Overview',
+    ManagementSection.organization => 'Organization',
+    ManagementSection.people => 'People Registry',
+    ManagementSection.invitations => 'Invitations',
+    ManagementSection.dataAccess => 'Datasets & Access',
+    ManagementSection.audit => 'Audit',
+  };
+
+  String _sectionDetail(ManagementSection value) => switch (value) {
+    ManagementSection.overview => 'ORGANIZATION OVERVIEW',
+    ManagementSection.organization => 'LOCATION → BRANCH HEAD / MANAGER → SECTION → TEAM LEAD → EMPLOYEE',
+    ManagementSection.people => 'IDENTITY / ROLE / PLACEMENT',
+    ManagementSection.invitations => 'Manage invitations sent to people in your organization and review their current status.',
+    ManagementSection.dataAccess => 'DATASET / RESOURCE AUTHORIZATION',
+    ManagementSection.audit => 'Review recent organization activity and understand who performed important management actions.',
+  };
+
+  // ignore: unused_element
+  IconData _sectionIcon(ManagementSection value) => switch (value) {
+    ManagementSection.overview => Icons.dashboard_outlined,
+    ManagementSection.organization => Icons.account_tree_outlined,
+    ManagementSection.people => Icons.people_outline,
+    ManagementSection.invitations => Icons.mail_outline,
+    ManagementSection.dataAccess => Icons.lock_outline,
+    ManagementSection.audit => Icons.history_rounded,
+  };
+
+  Widget body() {
+    // Navigation visibility is not an authorization boundary. Re-check the
+    // server-provided policy at render time so stale/deep-linked section state
+    // can never render a section that the current role is not allowed to use.
+    if (!_sectionAllowed(section)) {
+      return overviewView();
+    }
+    switch (section) {
+      case ManagementSection.overview: return overviewView();
+      case ManagementSection.organization: return organizationView();
+      case ManagementSection.people: return peopleView();
+      case ManagementSection.invitations: return invitationView();
+      case ManagementSection.dataAccess: return ManagedDatasetAccessWorkspace(
+        readOnly: _uiPolicy()['read_only'] == true,
+        canRunAnalysis: _canUi('analysis.run'),
+        capabilities: _uiCapabilities(),
+        figmaWorkspaceUpload: true,
+      );
+      case ManagementSection.audit: return auditView();
+    }
+  }
+
+  Widget actions() {
+    final canManagePeople = _canUi('manager.assign') ||
+        _canUi('team_lead.assign') ||
+        _canUi('team_lead.request');
+    if (!canManagePeople) return const SizedBox.shrink();
+    final canManageManagers = _canUi('manager.assign') || _canUi('manager.replace');
+    return _managementPanel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _eyebrow('Contextual controls'), const SizedBox(height: 9),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (canManageManagers)
+            _actionChip('ASSIGN MANAGER', Icons.manage_accounts, () => assignManager(), accent: true),
+          if (canManageManagers)
+            _actionChip('REPLACE MANAGER', Icons.swap_horiz, () => assignManager(replace: true)),
+          if (_canUi('team_lead.approve'))
+            _actionChip('TEAM LEAD REQUESTS', Icons.fact_check, reviewTeamLeadRequests, accent: true),
+          if (_canUi('team_lead.assign') || _canUi('team_lead.request'))
+            _actionChip(
+              _canUi('team_lead.request') ? 'REQUEST TEAM LEAD' : 'ASSIGN TEAM LEAD',
+              Icons.supervisor_account,
+              assignTeamLead,
+            ),
+        ]),
+      ]),
+    );
+  }
+
+  Future<void> reviewTeamLeadRequests() async {
+    try {
+      final response = await request('/assignments/team-lead/requests');
+      final requests = maps(response['requests']);
+      if (!mounted) return;
+      if (requests.isEmpty) { feedback('No Team Lead authorization requests.'); return; }
+      for (final item in requests.where((x) => x['status'] == 'pending')) {
+        if (!mounted) return;
+        final approve = await showDialog<bool>(
+          context: context,
+          builder: (c) => _ManagementGlassDialog(
+            title: Text('Team Lead authorization · ${item['location_name'] ?? 'Branch'}'),
+            content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('REQUESTER  ${item['requester_name'] ?? item['requester_employee_id'] ?? '—'}'),
+              const SizedBox(height: 8),
+              Text('CANDIDATE  ${item['target_name'] ?? item['target_employee_id'] ?? '—'}'),
+              const SizedBox(height: 8),
+              Text('SECTION  ${item['section_name'] ?? '—'}'),
+              const SizedBox(height: 12),
+              const Text('Approving this request creates the Team Lead assignment in this branch.',
+                style: TextStyle(color: _figmaMuted, height: 1.4)),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Reject')),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Approve')),
+            ],
+          ),
+        );
+        if (approve == null) continue;
+        await request(
+          '/assignments/team-lead/requests/${item['request_id']}/decision?approve=$approve',
+          method: 'POST',
+        );
+        feedback(approve ? 'Team Lead request approved.' : 'Team Lead request rejected.');
+      }
+      await loadAll();
+    } catch (e) { feedback(e); }
+  }
+
+  String _roleLabel(String value) {
+    final normalized = value.trim().toLowerCase();
+    switch (normalized) {
+      case 'organization_owner':
+        return 'Organization Owner';
+      case 'branch_head':
+        return 'Branch Head';
+      case 'team_lead':
+        return 'Team Lead';
+      case 'manager':
+        return 'Manager';
+      default:
+        return normalized
+            .split(RegExp(r'[._-]+'))
+            .where((part) => part.isNotEmpty)
+            .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
+            .join(' ');
+    }
+  }
+
+  Widget _verificationBadge(String label, bool verified) => Text(
+        label.toUpperCase() + (verified ? ' ✓' : ' —'),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: verified ? TechColors.statusGreen : _figmaMuted,
+          fontSize: 8,
+          fontWeight: FontWeight.w700,
+          fontFamily: 'monospace',
+        ),
+      );
+
+  static String _formatEmployeeTimestamp(dynamic value) {
+    final raw = value?.toString().trim() ?? '';
+    if (raw.isEmpty) return '—';
+
+    try {
+      final normalized = raw.endsWith('Z') || raw.contains('+') ||
+              (raw.length > 10 && raw.substring(10).contains('-'))
+          ? raw
+          : '${raw}Z';
+      final ist = DateTime.parse(normalized)
+          .toUtc()
+          .add(const Duration(hours: 5, minutes: 30));
+      final hour = ist.hour % 12 == 0 ? 12 : ist.hour % 12;
+      final period = ist.hour >= 12 ? 'PM' : 'AM';
+      final minute = ist.minute.toString().padLeft(2, '0');
+      final month = ist.month.toString().padLeft(2, '0');
+      final day = ist.day.toString().padLeft(2, '0');
+      return '$month/$day/${ist.year}\n$hour:$minute $period';
+    } catch (_) {
+      return '—';
+    }
+  }
+  void _showAssignmentProfile(Map<String, dynamic> assignment) {
+    final assignmentId = assignment['assignment_id']?.toString().trim() ?? '';
+    if (assignmentId.isEmpty) {
+      feedback(StateError('This assignment has no readable profile target.'));
+      return;
+    }
+
+    RefreshNavigation.write('management_profile', assignmentId);
+    final future =
+        request('/assignments/${Uri.encodeComponent(assignmentId)}/profile');
+    setState(() {
+      _selectedAssignmentProfile = Map<String, dynamic>.from(assignment);
+      _assignmentProfileFuture = future;
+      _showIdProof = false;
+      _isCurrentUserProfile = false;
+    });
+  }
+
+  Future<Map<String, dynamic>> _loadCurrentUserProfile() async {
+    final session = await InsightFlowSupabaseAuthService.ensureSession(
+      timeout: const Duration(seconds: 8),
+    );
+    if (session == null || session.accessToken.isEmpty) {
+      throw StateError('Your authenticated session could not be restored. Please retry.');
+    }
+    final headers = <String, String>{
+      'Authorization': 'Bearer ${session.accessToken}',
+      if (insightFlowWorkspaceId.isNotEmpty)
+        'X-InsightFlow-Workspace-ID': insightFlowWorkspaceId,
+    };
+
+    Future<Map<String, dynamic>> getSelf(String path) async {
+      final response = await _sendManagementRequest(
+        Uri.parse('$insightFlowBackendBaseUrl/v1/authz$path'),
+        headers,
+        method: 'GET',
+      );
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(response.body);
+      } catch (_) {}
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw StateError(
+          decoded is Map && decoded['detail'] != null
+              ? decoded['detail'].toString()
+              : 'Your profile could not be loaded.',
+        );
+      }
+      if (decoded is! Map) {
+        throw StateError('Profile service returned an invalid response.');
+      }
+      return Map<String, dynamic>.from(decoded);
+    }
+
+    final values = await Future.wait([
+      getSelf('/me'),
+      getSelf('/profile/me'),
+    ]).timeout(const Duration(seconds: 12));
+    final contextData = values[0];
+    final profile = values[1];
+    final principalId =
+        (profile['principal_id'] ?? contextData['principal_id'])?.toString() ?? '';
+    final ownAssignments = assignments.where(
+      (item) => item['principal_id']?.toString() == principalId,
+    ).toList();
+    ownAssignments.sort((a, b) {
+      final aActive = a['status'] == 'active' ? 0 : 1;
+      final bActive = b['status'] == 'active' ? 0 : 1;
+      return aActive.compareTo(bActive);
+    });
+    final assignment = ownAssignments.isEmpty ? <String, dynamic>{} : ownAssignments.first;
+    final person = people.where(
+      (item) => item['principal_id']?.toString() == principalId,
+    ).firstOrNull;
+    final roleIds = contextData['role_ids'] is List
+        ? (contextData['role_ids'] as List).map((value) => value.toString()).toList()
+        : <String>[];
+    final role = roleIds.contains('organization_owner')
+        ? 'organization_owner'
+        : (assignment['role_id'] ??
+              person?['role_id'] ??
+              (roleIds.isEmpty ? null : roleIds.first));
+    final parent = assignments.where(
+      (item) => item['assignment_id']?.toString() ==
+          assignment['reports_to_assignment_id']?.toString(),
+    ).firstOrNull;
+
+    return <String, dynamic>{
+      ...profile,
+      'principal_id': principalId,
+      'employee_id': profile['employee_id'] ?? contextData['employee_id'],
+      'email': profile['email'] ?? contextData['email'],
+      'role_id': role,
+      'organization_name': contextData['organization_name'] ??
+          overview['organization']?['name'],
+      'location_name': assignment['location_name'],
+      'section_name': assignment['section_name'],
+      'status': assignment['status'],
+      'reports_to_employee_id': assignment['reports_to_employee_id'] ??
+          parent?['employee_id'],
+      'reports_to_role_id': assignment['reports_to_role_id'] ??
+          parent?['role_id'],
+      'profile_created_at': profile['created_at'],
+      'profile_updated_at': profile['updated_at'],
+    };
+  }
+
+  Future<void> _confirmSignOut() async {
+    final confirmed = await GlassDialog.show<bool>(
+      context: context,
+      title: 'Sign out?',
+      message: 'Are you sure you want to sign out?',
+      actions: [
+        GlassDialogAction(
+          label: 'Cancel',
+          onPressed: () => Navigator.pop(context, false),
+        ),
+        GlassDialogAction(
+          label: 'Sign Out',
+          isPrimary: true,
+          onPressed: () => Navigator.pop(context, true),
+        ),
+      ],
+    );
+    if (confirmed == true && mounted) {
+      try {
+        await InsightFlowSupabaseAuthService.signOut();
+        if (mounted) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+        }
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Sign out could not be completed. Please try again.')),
+          );
+        }
+      }
+    }
+  }
+
+  void _showCurrentUserProfile() {
+    RefreshNavigation.write('management_profile', 'self');
+    setState(() {
+      _selectedAssignmentProfile = <String, dynamic>{
+        'full_name': InsightFlowSupabaseAuthService.currentSupabaseUser
+                ?.userMetadata?['display_name'] ??
+            '',
+      };
+      _assignmentProfileFuture = _loadCurrentUserProfile();
+      _showIdProof = false;
+      _isCurrentUserProfile = true;
+    });
+  }
+
+  void _closeAssignmentProfile() {
+    if (!mounted) return;
+    RefreshNavigation.write('management_profile', null);
+    setState(() {
+      _selectedAssignmentProfile = null;
+      _assignmentProfileFuture = null;
+      _showIdProof = false;
+      _isCurrentUserProfile = false;
+    });
+  }
+
+  static const double _profileFieldHeight = 72;
+
+  Widget _profileDetailRow(String label, String? value, {bool multiline = false}) {
+    final text = (value ?? '').trim();
+    final settings = TechColors.panelGlass.copyWith(
+      glowIntensity: 0,
+      shadowElevation: 0,
+      shadow: const <BoxShadow>[],
+    );
+    return SizedBox(
+      height: _profileFieldHeight,
+      child: GlassContainer(
+        useOwnLayer: true,
+        quality: GlassQuality.standard,
+        settings: settings,
+        shape: const LiquidRoundedSuperellipse(borderRadius: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _figmaMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  text.isEmpty ? '—' : text,
+                  maxLines: multiline ? 3 : 2,
+                  softWrap: true,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _figmaText,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAssignmentProfileOverlay() {
+    final future = _assignmentProfileFuture;
+    if (_selectedAssignmentProfile == null || future == null) {
+      return const SizedBox.shrink();
+    }
+
+    return Positioned.fill(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _closeAssignmentProfile,
+                child: Container(
+                  color: Colors.black.withValues(alpha: 0.38),
+                ),
+              ),
+            ),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: FutureBuilder<Map<String, dynamic>>(
+                  future: future,
+                  builder: (context, snapshot) {
+                    final dialogHeight =
+                        (MediaQuery.sizeOf(context).height - 48)
+                            .clamp(220.0, 1000.0)
+                            .toDouble();
+                    final profile = snapshot.data;
+                    final loading = snapshot.connectionState ==
+                        ConnectionState.waiting;
+                    final profileError = snapshot.hasError
+                        ? snapshot.error.toString().replaceFirst('Bad state: ', '')
+                        : null;
+                    final source = profile ??
+                        _selectedAssignmentProfile ??
+                        const <String, dynamic>{};
+                    final fullName =
+                        source['full_name']?.toString().trim() ?? '';
+                    final employeeId =
+                        source['employee_id']?.toString().trim() ?? '';
+
+                    Widget body() {
+                      if (loading) {
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 36),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: _figmaViolet,
+                                  ),
+                                ),
+                                SizedBox(height: 14),
+                                Text(
+                                  'Loading profile…',
+                                  style: TextStyle(
+                                    color: _figmaText,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+
+                      if (profileError != null || profile == null) {
+                        return Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 30),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.error_outline_rounded,
+                                  color: TechColors.statusRed,
+                                  size: 24,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  profileError ?? 'Profile data is unavailable.',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: _figmaText,
+                                    fontSize: 12,
+                                    height: 1.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TextButton.icon(
+                                  onPressed: _selectedAssignmentProfile == null
+                                      ? null
+                                      : (_isCurrentUserProfile
+                                          ? _showCurrentUserProfile
+                                          : () => _showAssignmentProfile(
+                                                _selectedAssignmentProfile!,
+                                              )),
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: const Text('Retry profile'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+
+                      final proofNumber =
+                          profile['id_proof_number']?.toString().trim() ?? '';
+                      final proofType =
+                          profile['id_proof_type']?.toString().trim() ?? '';
+                      final maskedProof = proofNumber.isEmpty
+                          ? (profile['id_proof_number_masked']?.toString() ?? '')
+                          : proofNumber.length <= 4
+                              ? 'X' * proofNumber.length
+                              : ('X' * (proofNumber.length - 4)) +
+                                  proofNumber.substring(proofNumber.length - 4);
+                      final completion = num.tryParse(
+                        profile['profile_completeness_percent']?.toString() ?? '',
+                      );
+                      final reportsToParts = <String>[];
+                      final reportsEmployee =
+                          profile['reports_to_employee_id']?.toString().trim() ?? '';
+                      final reportsRole =
+                          profile['reports_to_role_id']?.toString().trim() ?? '';
+                      final reportsPerson = people.where((person) =>
+                        reportsEmployee.isNotEmpty &&
+                        person['employee_id']?.toString() == reportsEmployee,
+                      ).firstOrNull;
+                      final reportsName =
+                          reportsPerson?['full_name']?.toString().trim() ?? '';
+                      if (reportsName.isNotEmpty) {
+                        reportsToParts.add(reportsName);
+                      }
+                      if (reportsEmployee.isNotEmpty) {
+                        reportsToParts.add(reportsEmployee);
+                      }
+                      if (reportsRole.isNotEmpty) {
+                        reportsToParts.add(_roleLabel(reportsRole));
+                      }
+
+                      Widget detail(
+                        String label,
+                        String? value, {
+                        bool multiline = false,
+                      }) =>
+                          _profileDetailRow(
+                            label,
+                            value,
+                            multiline: multiline,
+                          );
+
+                      final details = <Widget>[
+                        detail('ROLE', _roleLabel(
+                          profile['role_id']?.toString().trim() ?? '—',
+                        )),
+                        detail('ORGANIZATION', profile['organization_name']?.toString(), multiline: true),
+                        detail('PRINCIPAL ID', profile['principal_id']?.toString(), multiline: true),
+                        detail('EMAIL', profile['email']?.toString()),
+                        detail(
+                          'EMAIL VERIFIED',
+                          profile['email_verified'] == null
+                              ? null
+                              : (profile['email_verified'] == true ? 'YES' : 'NO'),
+                        ),
+                        detail('PHONE', profile['phone_e164']?.toString()),
+                        detail(
+                          'PHONE VERIFIED',
+                          profile['phone_verified'] == null
+                              ? null
+                              : (profile['phone_verified'] == true ? 'YES' : 'NO'),
+                        ),
+                        detail(
+                          'ADDRESS LINE 1',
+                          profile['address_line1']?.toString(),
+                          multiline: true,
+                        ),
+                        detail(
+                          'ADDRESS LINE 2',
+                          profile['address_line2']?.toString(),
+                          multiline: true,
+                        ),
+                        detail('STATE', profile['state']?.toString()),
+                        detail('COUNTRY', profile['country']?.toString()),
+                        detail(
+                          'PIN / POSTAL CODE',
+                          profile['postal_code']?.toString(),
+                        ),
+                        detail('ID PROOF TYPE', proofType),
+                        detail(
+                          'ID PROOF NUMBER',
+                          !_isCurrentUserProfile && _showIdProof
+                              ? proofNumber
+                              : maskedProof,
+                        ),
+                        detail(
+                          'BRANCH',
+                          profile['location_name']?.toString(),
+                        ),
+                        detail(
+                          'SECTION',
+                          profile['section_name']?.toString(),
+                        ),
+                        detail(
+                          'REPORTS TO',
+                          reportsToParts.isEmpty
+                              ? null
+                              : reportsToParts.join(' · '),
+                        ),
+                        detail(
+                          'ASSIGNMENT STATUS',
+                          profile['status']?.toString(),
+                        ),
+                        detail(
+                          'CREATED',
+                          _formatEmployeeTimestamp(
+                            profile['profile_created_at'] ??
+                                profile['assignment_created_at'],
+                          ),
+                          multiline: true,
+                        ),
+                        detail(
+                          'UPDATED',
+                          _formatEmployeeTimestamp(
+                            profile['profile_updated_at'] ??
+                                profile['assignment_updated_at'],
+                          ),
+                          multiline: true,
+                        ),
+                      ];
+
+                      final profileCompletion = completion != 100
+                          ? detail(
+                              'PROFILE COMPLETENESS',
+                              completion == null
+                                  ? null
+                                  : '${completion.toStringAsFixed(0)}%',
+                            )
+                          : null;
+
+                      return LayoutBuilder(
+                        builder: (context, constraints) {
+                          final twoColumns = constraints.maxWidth >= 560;
+                          final gridChildren = <Widget>[...details];
+                          if (twoColumns && gridChildren.length.isOdd) {
+                            gridChildren.add(const SizedBox.shrink());
+                          }
+
+                          if (!twoColumns) {
+                            return SingleChildScrollView(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (var i = 0; i < gridChildren.length; i++) ...[
+                                    gridChildren[i],
+                                    if (i + 1 < gridChildren.length)
+                                      const SizedBox(height: 8),
+                                  ],
+                                ],
+                              ),
+                            );
+                          }
+
+                          return SingleChildScrollView(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                GridView.count(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  crossAxisCount: 2,
+                                  crossAxisSpacing: 8,
+                                  mainAxisSpacing: 8,
+                                  mainAxisExtent: _profileFieldHeight,
+                                  children: gridChildren,
+                                ),
+                                if (profileCompletion != null) ...[
+                                  const SizedBox(height: 8),
+                                  profileCompletion,
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      );
+                    }
+
+                    return ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: dialogHeight,
+                        child: InsightFlowDialogSurface(
+                          padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      fullName.isEmpty
+                                          ? 'Profile incomplete'
+                                          : fullName,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: _figmaText,
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Flexible(
+                                    child: Text(
+                                      employeeId.isEmpty ? '—' : employeeId,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(
+                                        color: _figmaText,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        fontFamily: 'monospace',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: _figmaMuted.withValues(alpha: 0.22),
+                              ),
+                              const SizedBox(height: 8),
+                              Expanded(child: body()),
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: GlassButton.custom(
+                                  onTap: _closeAssignmentProfile,
+                                  height: 42,
+                                  shape: const LiquidRoundedSuperellipse(
+                                    borderRadius: 14,
+                                  ),
+                                  glowColor: Colors.transparent,
+                                  glowRadius: 0,
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 16),
+                                    child: Text(
+                                      'Close',
+                                      style: TextStyle(
+                                        color: CupertinoColors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        fontFamily: 'monospace',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _assignmentRegistryValue(
+    String value, {
+    TextStyle style = const TextStyle(
+      color: _figmaText,
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      fontFamily: 'monospace',
+    ),
+  }) => Text(
+    value,
+    style: style,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+  );
+
+  Widget _assignmentRegistryMeta(String label, String value) => Row(
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      SizedBox(
+        width: 76,
+        child: Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: _figmaMuted,
+            fontSize: 9,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'monospace',
+          ),
+        ),
+      ),
+      const SizedBox(width: 8),
+      Expanded(child: _assignmentRegistryValue(value)),
+    ],
+  );
+
+  Widget _assignmentRegistryRow(Map<String, dynamic> a) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact = constraints.maxWidth < 620;
+      final employeeId = a['employee_id']?.toString() ?? '—';
+      final fullName = a['full_name']?.toString().trim() ?? '';
+      final role = a['role_id']?.toString() ?? '—';
+      final location = a['location_name']?.toString() ?? '—';
+      final section = a['section_name']?.toString() ?? '—';
+      final status = a['status']?.toString() ?? '—';
+      final emailVerified = a['email_verified'] == true;
+      final phoneVerified = a['phone_verified'] == true;
+      final isActive = a['status'] == 'active';
+      final reportingAction = SizedBox(
+        width: 132,
+        child: _actionChip(
+          'REPORTING',
+          Icons.account_tree_outlined,
+          () => reporting(a),
+        ),
+      );
+
+      final person = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            fullName.isEmpty ? 'Profile incomplete' : fullName,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          _assignmentRegistryValue(
+            employeeId,
+            style: const TextStyle(
+              color: _figmaMuted,
+              fontSize: 9,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ],
+      );
+
+      if (compact) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Icon(Icons.link, size: 15, color: TechColors.statusBlue),
+                const SizedBox(width: 8),
+                Expanded(child: person),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 72,
+                  child: Text(
+                    status,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: _figmaMuted,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 9),
+            _assignmentRegistryMeta('ROLE', _roleLabel(role)),
+            const SizedBox(height: 6),
+            _assignmentRegistryMeta('LOCATION', location),
+            const SizedBox(height: 6),
+            _assignmentRegistryMeta('SECTION', section),
+            const SizedBox(height: 7),
+            Row(
+              children: [
+                Expanded(child: _verificationBadge('EMAIL', emailVerified)),
+                Expanded(child: _verificationBadge('PHONE', phoneVerified)),
+                if (a['id_proof_supplied'] == true)
+                  const Expanded(
+                    child: Text(
+                      'ID PROOF ✓',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: TechColors.statusGreen,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (a['profile_completeness_percent'] != null) ...[
+              const SizedBox(height: 5),
+              _assignmentRegistryMeta(
+                'PROFILE',
+                '${a['profile_completeness_percent']}% complete',
+              ),
+            ],
+            if (a['reports_to_employee_id'] != null) ...[
+              const SizedBox(height: 5),
+              _assignmentRegistryMeta(
+                'REPORTS TO',
+                a['reports_to_employee_id'].toString(),
+              ),
+            ],
+            if (isActive) ...[
+              const SizedBox(height: 10),
+              Align(alignment: Alignment.centerRight, child: reportingAction),
+            ],
+          ],
+        );
+      }
+
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const Icon(Icons.link, size: 15, color: TechColors.statusBlue),
+          const SizedBox(width: 8),
+          SizedBox(width: 150, child: person),
+          const SizedBox(width: 10),
+          SizedBox(width: 92, child: _assignmentRegistryValue(_roleLabel(role))),
+          const SizedBox(width: 10),
+          Expanded(flex: 2, child: _assignmentRegistryValue(location, style: const TextStyle(
+            color: _figmaMuted,
+            fontSize: 10,
+            fontFamily: 'monospace',
+          ))),
+          const SizedBox(width: 10),
+          Expanded(flex: 2, child: _assignmentRegistryValue(section, style: const TextStyle(
+            color: _figmaMuted,
+            fontSize: 10,
+            fontFamily: 'monospace',
+          ))),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 78,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _verificationBadge('EMAIL', emailVerified),
+                const SizedBox(height: 3),
+                _verificationBadge('PHONE', phoneVerified),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 72,
+            child: Text(
+              status,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: _figmaMuted,
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+          if (isActive) ...[
+            const SizedBox(width: 12),
+            reportingAction,
+          ],
+        ],
+      );
+    },
+  );
+
+  Widget assignmentList() => _managementPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _eyebrow('Assignment registry'),
+        const SizedBox(height: 9),
+        if (assignments.isEmpty)
+          const Text('NO ASSIGNMENTS', style: TextStyle(color: _figmaMuted, fontFamily: 'monospace', fontSize: 11)),
+        ...assignments.map((a) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Tooltip(
+              message: 'View details',
+              child: _glassRow(
+                child: InkWell(
+                  onTap: () => _showAssignmentProfile(a),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: _assignmentRegistryRow(a),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    ),
+  );
+
+  // ignore: unused_element
+  Widget _buildManagementHeader() {
+    final actor = overview['actor'];
+    final actorName = actor is Map
+        ? (actor['full_name'] ?? actor['name'] ?? actor['email'] ?? 'Account').toString()
+        : 'Account';
+    return Container(
+      height: MediaQuery.sizeOf(context).width < 720 ? 148 : 76,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+      decoration: const BoxDecoration(
+        color: Color(0xF0031222),
+        border: Border(bottom: BorderSide(color: Color(0x44215A7A))),
+      ),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final compact = constraints.maxWidth < 720;
+        final brand = Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 42, height: 42,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(colors: [Color(0xFF168BFF), Color(0xFF00DDF5)]),
+              boxShadow: const [BoxShadow(color: Color(0x3300BCEB), blurRadius: 12)],
+            ),
+            child: const Icon(Icons.hub_rounded, color: Colors.white, size: 25),
+          ),
+          const SizedBox(width: 11),
+          const Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('InsightFlow', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+            Text('Data. Insights. Action.', style: TextStyle(color: Color(0xFF86B4D8), fontSize: 10)),
+          ]),
+        ]);
+        final searchField = SizedBox(
+          width: compact ? constraints.maxWidth : constraints.maxWidth * .43,
+          height: 42,
+          child: TextField(
+            textInputAction: TextInputAction.search,
+            onSubmitted: (value) {
+              // Search must not bypass the role-aware navigation policy.
+              if (!_sectionAllowed(ManagementSection.people)) {
+                feedback('Your role does not have access to People.');
+                return;
+              }
+              setState(() {
+                search = value.trim();
+                section = ManagementSection.people;
+              });
+            },
+            style: const TextStyle(color: Color(0xFFD9ECFF), fontSize: 12),
+            decoration: InputDecoration(
+              hintText: 'Search people, datasets, or insights…',
+              hintStyle: const TextStyle(color: Color(0xFF8FB3D4), fontSize: 11),
+              prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFFBBD8F2), size: 20),
+              filled: true, fillColor: const Color(0xB7051A2B),
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFF1A5075)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFF168BFF)),
+              ),
+            ),
+          ),
+        );
+        final account = Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            tooltip: 'Audit activity',
+            onPressed: _sectionAllowed(ManagementSection.audit)
+                ? () => setState(() => section = ManagementSection.audit)
+                : null,
+            icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF24D6F5), size: 23),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            width: 38, height: 38, alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(colors: [Color(0xFF1764A5), Color(0xFF00A9D2)]),
+            ),
+            child: Text(actorName.trim().isEmpty ? 'IF' : actorName.trim().split(RegExp(r'\s+')).take(2).map((part) => part.isEmpty ? '' : part[0]).join().toUpperCase(),
+              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 9),
+          if (!compact) ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 145),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(actorName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+              Text(_uiRoleLabel(),
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFF9DBDDC), fontSize: 10)),
+            ]),
+          ),
+          TextButton.icon(
+            onPressed: _confirmSignOut,
+            icon: const Icon(Icons.logout_rounded, color: Color(0xFFD9ECFF), size: 18),
+            label: const Text('Sign out', style: TextStyle(color: Color(0xFFD9ECFF), fontSize: 11, fontWeight: FontWeight.w700)),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              minimumSize: const Size(0, 38),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: _showCurrentUserProfile,
+            icon: const Icon(Icons.account_circle_outlined, color: Color(0xFFD9ECFF), size: 25),
+          ),
+        ]);
+        if (compact) {
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(children: [
+                brand, const Spacer(),
+                IconButton(tooltip: 'Sign out', onPressed: _confirmSignOut,
+                  icon: const Icon(Icons.logout_rounded, color: Color(0xFFD9ECFF))),
+                IconButton(tooltip: 'Profile', onPressed: _showCurrentUserProfile,
+                  icon: const Icon(Icons.account_circle_outlined, color: Color(0xFFD9ECFF))),
+              ]),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [Color(0xFF1764A5), Color(0xFF00A9D2)],
+                      ),
+                    ),
+                    child: Text(
+                      actorName.trim().isEmpty
+                          ? 'IF'
+                          : actorName.trim().split(RegExp(r'\s+')).take(2)
+                              .map((part) => part.isEmpty ? '' : part[0])
+                              .join()
+                              .toUpperCase(),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          actorName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          _uiRoleLabel(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF9DBDDC),
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              searchField,
+            ],
+          );
+        }
+        return Row(children: [
+          SizedBox(width: 270, child: brand),
+          const SizedBox(width: 20),
+          Expanded(child: Align(alignment: Alignment.centerLeft, child: searchField)),
+          const Spacer(),
+          account,
+        ]);
+      }),
+    );
+  }
+
+  // ignore: unused_element
+  Widget _buildManagementNavigation() {
+    final tabs = <MapEntry<ManagementSection, String>>[
+      const MapEntry(ManagementSection.overview, 'OVERVIEW'),
+      const MapEntry(ManagementSection.organization, 'ORGANIZATION'),
+      const MapEntry(ManagementSection.people, 'PEOPLE'),
+      const MapEntry(ManagementSection.dataAccess, 'ACCESS'),
+      const MapEntry(ManagementSection.invitations, 'INVITATIONS'),
+      const MapEntry(ManagementSection.audit, 'AUDIT'),
+    ].where((tab) => _sectionAllowed(tab.key)).toList();
+    // Same geometry and glass settings as DataScreen.NavigationTabs.
+    return AdaptiveLiquidGlassLayer(
+      settings: kInsightFlowNavigationGlassSettings,
+      quality: GlassQuality.minimal,
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: SafeArea(
+          top: false,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            itemCount: tabs.length + (_canUi('analysis.run') ? 1 : 0),
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              if (_canUi('analysis.run') && index == tabs.length) {
+                return GlassChip(
+                  label: 'AI ANALYTICS',
+                  selected: false,
+                  selectedColor: TechColors.borderActive.withValues(alpha: 0.22),
+                  padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 9),
+                  labelStyle: const TextStyle(
+                    fontSize: 12,
+                    letterSpacing: 0.45,
+                    fontWeight: FontWeight.w600,
+                    color: TechColors.borderActive,
+                  ),
+                  onTap: () => openInsightFlowAnalysis(
+                    context,
+                    authorized: _canUi('analysis.run'),
+                    initialView: 'AI_ANALYTICS',
+                  ),
+                );
+              }
+              final tab = tabs[index];
+              final selected = section == tab.key;
+              return GlassChip(
+                label: tab.value,
+                selected: selected,
+                selectedColor: TechColors.borderActive.withValues(alpha: 0.22),
+                padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 9),
+                labelStyle: TextStyle(
+                  fontSize: 12,
+                  letterSpacing: 0.45,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? TechColors.textPrimary : TechColors.textMuted,
+                ),
+                onTap: () => setState(() => section = tab.key),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Map<String, dynamic>? get _currentBranchSummary {
+    final actor = overview['actor'];
+    final locationId = actor is Map
+        ? actor['location_id']?.toString().trim() ?? ''
+        : '';
+    if (locationId.isEmpty) return null;
+
+    for (final branch in locations) {
+      if (branch['location_id']?.toString() == locationId) return branch;
+    }
+    final overviewLocations = maps(overview['locations']);
+    for (final branch in overviewLocations) {
+      if (branch['location_id']?.toString() == locationId) return branch;
+    }
+    return null;
+  }
+
+  String _branchCardTitle() {
+    final organization = overview['organization'];
+    final companyName = organization is Map
+        ? organization['name']?.toString().trim() ?? ''
+        : '';
+    final branchName = _currentBranchSummary?['name']?.toString().trim() ?? '';
+    if (companyName.isNotEmpty && branchName.isNotEmpty) {
+      return '$companyName.$branchName';
+    }
+    if (branchName.isNotEmpty) return branchName;
+    return _uiScopeLabel();
+  }
+
+  String _branchIdentifier() =>
+      _currentBranchSummary?['branch_identifier']?.toString().trim() ?? '';
+
+  // ignore: unused_element
+  Widget _buildDashboardSidebar() {
+    final nav = <(ManagementSection, String, IconData)>[
+      (ManagementSection.overview, 'Dashboard', Icons.home_rounded),
+      (ManagementSection.people, 'People & Invitations', Icons.people_alt_outlined),
+      (ManagementSection.organization, 'Organization', Icons.account_tree_outlined),
+      (ManagementSection.dataAccess, 'Branch Data & Access', Icons.storage_rounded),
+      (ManagementSection.invitations, 'Invitations', Icons.mark_email_unread_outlined),
+      (ManagementSection.audit, 'Audit Activity', Icons.query_stats_outlined),
+    ];
+    return Container(
+      width: 256,
+      decoration: const BoxDecoration(
+        color: Color(0xF0031222),
+        border: Border(right: BorderSide(color: Color(0x44215A7A))),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SizedBox(height: 17),
+        Expanded(child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          children: [
+            for (final item in nav)
+              if (_sectionAllowed(item.$1))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () => setState(() => section = item.$1),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: section == item.$1 ? const Color(0xFF062C43) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: section == item.$1 ? const Color(0xFF00C9F2) : Colors.transparent,
+                        ),
+                      ),
+                      child: Row(children: [
+                        Icon(item.$3, size: 19,
+                          color: section == item.$1 ? const Color(0xFF1BD6F6) : const Color(0xFFA3C5E4)),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(item.$2, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: section == item.$1 ? Colors.white : const Color(0xFFD0E5FA),
+                            fontWeight: section == item.$1 ? FontWeight.w700 : FontWeight.w500,
+                          ))),
+                      ]),
+                    ),
+                  ),
+                ),
+            if (_canUi('analysis.run'))
+              Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(9),
+                onTap: () => openInsightFlowAnalysis(context, authorized: _canUi('analysis.run'), initialView: 'AI_ANALYTICS'),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0x221BD6F6),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: const Color(0x663BDCF5)),
+                  ),
+                  child: const Row(children: [
+                    Icon(Icons.auto_awesome, size: 19, color: Color(0xFF1BD6F6)),
+                    SizedBox(width: 12),
+                    Expanded(child: Text('AI Analytics', maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: Color(0xFFD0E5FA),
+                        fontWeight: FontWeight.w700))),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(height: 17),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              child: Text(_isOrganizationOwner ? 'ORGANIZATION' : 'MY BRANCH', style: const TextStyle(
+                color: Color(0xFF81ACD2), fontSize: 10, fontWeight: FontWeight.w700,
+              )),
+            ),
+            const SizedBox(height: 9),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0x8810273B),
+                border: Border.all(color: const Color(0xFF174F73)),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.hub_outlined, color: Color(0xFF1BD6F6), size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _isOrganizationOwner ? _uiScopeLabel() : _branchCardTitle(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFD9ECFF),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (!_isOrganizationOwner && _branchIdentifier().isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Branch ID: ${_branchIdentifier()}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF81ACD2),
+                              fontSize: 9,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        )),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(13, 10, 13, 15),
+          child: Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: const Color(0xAA071B2B),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF15714F)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.workspace_premium_rounded, color: Color(0xFF00D89A), size: 21),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_uiRoleLabel(), style: const TextStyle(
+                  color: Color(0xFFE0F2FF), fontSize: 12, fontWeight: FontWeight.w700,
+                ))),
+              ]),
+              const SizedBox(height: 8),
+              Text('Manage your authorized team, organization structure, and data access.',
+                style: const TextStyle(color: Color(0xFF9DBDDC), fontSize: 10, height: 1.4)),
+            ]),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(18, 0, 18, 13),
+          child: Text('InsightFlow v1.0.0', style: TextStyle(color: Color(0xFF5D92BE), fontSize: 10)),
+        ),
+      ]),
+    );
+  }
+
+
+  // Reference geometry, not a viewport limit.
+  static const double _figmaWorkspaceWidth = 1440;
+  static const double _figmaWorkspaceHeight = 1040;
+  static const double _figmaDesktopBreakpoint = 1280;
+  static const double _figmaTabletBreakpoint = 768;
+  static const Color _figmaBackground = Color(0xFF0B0D12);
+  static const Color _figmaPanel = Color(0xFF151922);
+  static const Color _figmaRaised = Color(0xFF1C2230);
+  static const Color _figmaLine = Color(0xFF2B3344);
+  static const Color _figmaText = Color(0xFFF3F5FA);
+  static const Color _figmaMuted = Color(0xFFA6B0C3);
+  static const Color _figmaViolet = Color(0xFFA995FF);
+  static const Color _figmaCyan = Color(0xFF66DFE8);
+  static const Color _figmaPrimary = Color(0xFF78DEAF);
+
+  String _figmaOrganizationName() {
+    final organization = overview['organization'];
+    if (organization is Map) {
+      for (final key in const ['name', 'organization_name']) {
+        final value = organization[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty) return value;
+      }
+    }
+    return 'ACME';
+  }
+
+  String _figmaActorFirstName() {
+    final actor = overview['actor'];
+    if (actor is Map) {
+      final raw = (actor['full_name'] ?? actor['name'] ?? '').toString().trim();
+      if (raw.isNotEmpty) return raw.split(RegExp(r'\s+')).first;
+    }
+    return 'Alex';
+  }
+
+  String _figmaDatasetName(Map<String, dynamic> dataset) {
+    for (final key in const ['display_name', 'dataset_name', 'original_filename']) {
+      final value = dataset[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) return value;
+    }
+    return 'Managed dataset';
+  }
+
+  List<Map<String, dynamic>> _figmaDatasetSlots() {
+    const fallbacks = <Map<String, dynamic>>[
+      {
+        'dataset_name': 'Revenue · Q3 2026',
+        'row_count': '24,860',
+        'column_count': '12',
+        'status': 'ready',
+      },
+      {
+        'dataset_name': 'Customer behavior',
+        'row_count': '18,204',
+        'column_count': '18',
+        'status': 'ready',
+      },
+      {
+        'dataset_name': 'Marketing performance',
+        'row_count': '9,612',
+        'column_count': '9',
+        'status': 'ready',
+      },
+    ];
+    return List<Map<String, dynamic>>.generate(
+      3,
+      (index) => index < workspaceDatasets.length
+          ? workspaceDatasets[index]
+          : Map<String, dynamic>.from(fallbacks[index]),
+    );
+  }
+
+  VoidCallback? _figmaSectionTap(ManagementSection target) {
+    if (!_sectionAllowed(target)) return null;
+    return () {
+      if (_sectionAllowed(target)) setState(() => section = target);
+    };
+  }
+
+  Widget _figmaButton({
+    required String label,
+    required VoidCallback? onTap,
+    double width = 176,
+  }) {
+    return SizedBox(
+      width: width,
+      height: 48,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Ink(
+            decoration: BoxDecoration(
+              color: _figmaPrimary,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _figmaLine),
+            ),
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaText,
+                  fontSize: 14,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // The November 23 destinations share one authoritative, role-filtered
+  // navigation model across desktop, tablet and mobile. Analytics remains a
+  // separate route rather than an invented management permission.
+  static const _figmaNavigation = <(ManagementSection?, String, String)>[
+    (ManagementSection.overview, 'Overview', '⌂'),
+    (ManagementSection.people, 'People', '♙'),
+    (ManagementSection.organization, 'Organization', '▥'),
+    (ManagementSection.dataAccess, 'Datasets & Access', '▤'),
+    (ManagementSection.invitations, 'Invitations', '✉'),
+    (ManagementSection.audit, 'Audit Activity', '↗'),
+    (null, 'AI Analytics', '✦'),
+  ];
+
+  List<(ManagementSection?, String, String)> _figmaNavigationItems() =>
+      _figmaNavigation.where((item) {
+        final target = item.$1;
+        return target == null
+            ? _canUi('analysis.run')
+            : _sectionAllowed(target);
+      }).toList(growable: false);
+
+  bool _figmaNavigationActive(ManagementSection? target) =>
+      target != null && section == target;
+
+  VoidCallback? _figmaNavigationTap(ManagementSection? target) {
+    if (target != null) return _figmaSectionTap(target);
+    if (!_canUi('analysis.run')) return null;
+    return () {
+      if (!_canUi('analysis.run')) return;
+      openInsightFlowAnalysis(
+        context,
+        authorized: true,
+        initialView: 'AI_ANALYTICS',
+      );
+    };
+  }
+
+  Widget _figmaSidebarNavItem({
+    required String label,
+    required bool active,
+    required VoidCallback? onTap,
+  }) {
+    return SizedBox(
+      height: 48,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Ink(
+            decoration: BoxDecoration(
+              color: active ? _figmaRaised : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              border: active ? Border.all(color: _figmaLine) : null,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? _figmaViolet : _figmaMuted,
+                  fontSize: 14,
+                  height: 1.45,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFigmaDesktopSidebar() {
+    final organizationLabel = '${_figmaOrganizationName().toUpperCase()} WORKSPACE';
+    final datasetCount = workspaceDatasets.isEmpty ? 8 : workspaceDatasets.length;
+    final navigation = _figmaNavigationItems();
+    return Positioned(
+      left: 0,
+      top: 0,
+      width: 216,
+      bottom: 0,
+      child: Container(
+        decoration: BoxDecoration(
+          color: _figmaPanel,
+          borderRadius: BorderRadius.zero,
+          border: Border.all(color: _figmaLine),
+        ),
+        child: Stack(
+          children: [
+            const Positioned(
+              left: 23,
+              top: 23,
+              child: Text(
+                '◈ InsightFlow',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 22,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 23,
+              top: 95,
+              width: 170,
+              child: Text(
+                organizationLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 10,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 12,
+              right: 12,
+              top: 128,
+              bottom: 241,
+              child: ListView.separated(
+                padding: EdgeInsets.zero,
+                primary: false,
+                itemCount: navigation.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final item = navigation[index];
+                  return _figmaSidebarNavItem(
+                    label: '${item.$3} ${item.$2}',
+                    active: _figmaNavigationActive(item.$1),
+                    onTap: _figmaNavigationTap(item.$1),
+                  );
+                },
+              ),
+            ),
+            Positioned(
+              left: 15,
+              bottom: 113,
+              width: 184,
+              height: 112,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _figmaRaised,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _figmaLine),
+                ),
+              ),
+            ),
+            const Positioned(
+              left: 31,
+              bottom: 190,
+              child: Text(
+                'Pro workspace',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 31,
+              bottom: 160,
+              width: 150,
+              child: Text(
+                '$datasetCount of 20 datasets used',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 11,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              left: 31,
+              bottom: 128,
+              child: GestureDetector(
+                onTap: _figmaSectionTap(ManagementSection.organization),
+                child: const Text(
+                  'Manage plan ↗',
+                  style: TextStyle(
+                    color: _figmaViolet,
+                    fontSize: 12,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 15,
+              bottom: 20,
+              width: 184,
+              height: 56,
+              child: PopupMenuButton<ManagementSection>(
+                color: _figmaRaised,
+                tooltip: 'Settings & help',
+                onSelected: (value) {
+                  if (_sectionAllowed(value)) {
+                    setState(() => section = value);
+                  }
+                },
+                itemBuilder: (context) => <PopupMenuEntry<ManagementSection>>[
+                  if (_sectionAllowed(ManagementSection.organization))
+                    const PopupMenuItem(
+                      value: ManagementSection.organization,
+                      child: Text('Organization', style: TextStyle(color: _figmaText)),
+                    ),
+                  if (_sectionAllowed(ManagementSection.people))
+                    const PopupMenuItem(
+                      value: ManagementSection.people,
+                      child: Text('People', style: TextStyle(color: _figmaText)),
+                    ),
+                  if (_sectionAllowed(ManagementSection.invitations))
+                    const PopupMenuItem(
+                      value: ManagementSection.invitations,
+                      child: Text('Invitations', style: TextStyle(color: _figmaText)),
+                    ),
+                  if (_sectionAllowed(ManagementSection.audit))
+                    const PopupMenuItem(
+                      value: ManagementSection.audit,
+                      child: Text('Audit activity', style: TextStyle(color: _figmaText)),
+                    ),
+                ],
+                child: const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(left: 8),
+                    child: Text(
+                      '⚙ Settings & help',
+                      style: TextStyle(
+                        color: _figmaMuted,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _workspaceAccountActions() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: _confirmSignOut,
+            icon: const Icon(Icons.logout, color: _figmaText),
+          ),
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: _showCurrentUserProfile,
+            icon: const Icon(Icons.account_circle_outlined, color: _figmaText),
+          ),
+        ],
+      );
+
+  Widget _buildFigmaDesktopTopBar() {
+    final path = switch (section) {
+      ManagementSection.overview => 'Overview',
+      ManagementSection.organization => 'Organization',
+      ManagementSection.people => 'People',
+      ManagementSection.invitations => 'Invitations',
+      ManagementSection.dataAccess => 'Datasets & Access',
+      ManagementSection.audit => 'Reports',
+    };
+    final organization = _figmaOrganizationName().toUpperCase();
+    return Positioned(
+      left: 216,
+      top: 0,
+      right: 0,
+      height: 72,
+      child: Container(
+        decoration: BoxDecoration(
+          color: _figmaPanel,
+          border: Border.all(color: _figmaLine),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              left: 31,
+              right: 577,
+              top: 23,
+              child: Text(
+                'Workspace / $path',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              right: 324,
+              top: 0,
+              width: 237,
+              height: 72,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _sectionAllowed(ManagementSection.people)
+                      ? () => setState(() => section = ManagementSection.people)
+                      : null,
+                  child: const Padding(
+                    padding: EdgeInsets.only(top: 23),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Text(
+                        'Search anything…    ⌘ K',
+                        style: TextStyle(
+                          color: _figmaMuted,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 24,
+              top: 12,
+              width: 300,
+              height: 48,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  GestureDetector(
+                    onTap: _showCurrentUserProfile,
+                    child: const Text(
+                      'Help',
+                      style: TextStyle(
+                        color: _figmaText,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 13),
+                    child: Text(
+                      '•',
+                      style: TextStyle(
+                        color: _figmaMuted,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      organization,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _figmaText,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                  _workspaceAccountActions(),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaDatasetCard(Map<String, dynamic> dataset, {double width = 376}) {
+    final rowCount = (dataset['row_count'] ?? '—').toString();
+    final columnCount = (dataset['column_count'] ?? '—').toString();
+    final locationName = dataset['location_name']?.toString().trim() ?? '';
+    final accessMode = dataset['access_mode']?.toString().trim() ?? '';
+    final hasCounts = rowCount != '—' || columnCount != '—';
+    final detail = hasCounts
+        ? '$rowCount rows · $columnCount columns'
+        : [
+            if (locationName.isNotEmpty) locationName,
+            if (accessMode.isNotEmpty)
+              accessMode == 'copy_only' ? 'Authorized copy' : 'Original access',
+          ].join(' · ');
+    return Container(
+      width: width,
+      height: 168,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _figmaLine),
+        gradient: const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF1B1F28), _figmaPanel],
+        ),
+      ),
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 23,
+            top: 19,
+            child: Text(
+              '▤ CSV DATASET',
+              style: TextStyle(
+                color: _figmaCyan,
+                fontSize: 11,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 23,
+            top: 55,
+            right: 23,
+            child: Text(
+              _figmaDatasetName(dataset),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _figmaText,
+                fontSize: 19,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 23,
+            top: 91,
+            right: 23,
+            child: Text(
+              detail.isEmpty ? 'Authorized workspace dataset' : detail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _figmaMuted,
+                fontSize: 13,
+                height: 1.45,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 23,
+            top: 127,
+            child: Text(
+              '● Ready to analyze',
+              style: TextStyle(
+                color: _figmaPrimary,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _figmaRecentAnalyses({double width = 1160}) {
+    final extra = width - 1160;
+    final datasetX = 359 + extra * 0.3;
+    final statusX = 623 + extra * 0.5;
+    final updatedX = 799 + extra * 0.7;
+    const rows = <(String, String, String)>[
+      ('Revenue growth drivers', 'Revenue · Q3 2026', '2 min ago'),
+      ('Regional performance', 'Revenue · Q3 2026', '1 hour ago'),
+      ('Customer retention', 'Revenue · Q3 2026', 'Yesterday'),
+    ];
+    return Container(
+      width: width,
+      height: 296,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _figmaLine),
+        gradient: const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF1B1F28), _figmaPanel],
+        ),
+      ),
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 23,
+            top: 19,
+            child: Text(
+              'Recent analyses',
+              style: TextStyle(
+                color: _figmaText,
+                fontSize: 18,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Positioned(
+            left: 23,
+            top: 63,
+            child: Text(
+              'ANALYSIS',
+              style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
+            ),
+          ),
+          Positioned(
+            left: datasetX,
+            top: 63,
+            child: const Text(
+              'DATASET',
+              style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
+            ),
+          ),
+          Positioned(
+            left: statusX,
+            top: 63,
+            child: const Text(
+              'STATUS',
+              style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
+            ),
+          ),
+          Positioned(
+            left: updatedX,
+            top: 63,
+            child: const Text(
+              'UPDATED',
+              style: TextStyle(color: _figmaMuted, fontSize: 11, height: 1.45),
+            ),
+          ),
+          for (final y in const [95.0, 155.0, 215.0])
+            Positioned(
+              left: 23,
+              top: y,
+              width: width - 216,
+              height: 1,
+              child: const ColoredBox(color: _figmaLine),
+            ),
+          for (var index = 0; index < rows.length; index++) ...[
+            Positioned(
+              left: 23,
+              top: 115 + 60.0 * index,
+              width: datasetX - 59,
+              child: Text(
+                rows[index].$1,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaText,
+                  fontSize: 14,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              left: datasetX,
+              top: 115 + 60.0 * index,
+              width: statusX - datasetX - 44,
+              child: Text(
+                rows[index].$2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              left: statusX,
+              top: 115 + 60.0 * index,
+              width: 130,
+              child: const Text(
+                '● Complete',
+                style: TextStyle(
+                  color: _figmaPrimary,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            Positioned(
+              left: updatedX,
+              top: 115 + 60.0 * index,
+              width: 130,
+              child: Text(
+                rows[index].$3,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFigmaWorkspaceOverview(double viewportWidth) {
+    final contentWidth = 1160 + viewportWidth - _figmaWorkspaceWidth;
+    final cardWidth = (contentWidth - 48) / 3;
+    final datasets = _figmaDatasetSlots();
+    final datasetCount = workspaceDatasets.isEmpty ? 8 : workspaceDatasets.length;
+    return Stack(
+      children: [
+        Positioned(
+          left: 248,
+          top: 112,
+          width: 520,
+          child: Text(
+            'Good morning, ${_figmaActorFirstName()}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _figmaText,
+              fontSize: 30,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const Positioned(
+          left: 248,
+          top: 160,
+          child: Text(
+            'Your next insight is already waiting.',
+            style: TextStyle(
+              color: _figmaMuted,
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+        ),
+        Positioned(
+          right: 40,
+          top: 112,
+          child: _figmaButton(
+            label: '+ Upload dataset',
+            onTap: _figmaSectionTap(ManagementSection.dataAccess),
+          ),
+        ),
+        Positioned(
+          left: 248,
+          top: 216,
+          right: 32,
+          height: 176,
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Color(0xFF2B1F4A), Color(0xFF141F29)],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _figmaLine),
+            ),
+            child: Stack(
+              children: [
+                const Positioned(
+                  left: 24,
+                  top: 24,
+                  child: Text(
+                    'TURN QUESTIONS INTO CONFIDENCE',
+                    style: TextStyle(
+                      color: _figmaCyan,
+                      fontSize: 10,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  left: 24,
+                  top: 52,
+                  child: Text(
+                    'Your data has a story. Find it.',
+                    style: TextStyle(
+                      color: _figmaText,
+                      fontSize: 28,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  left: 24,
+                  top: 104,
+                  child: Text(
+                    'Ask a question in plain language. Get answers grounded in your data.',
+                    style: TextStyle(
+                      color: _figmaMuted,
+                      fontSize: 14,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 64,
+                  top: 64,
+                  child: _figmaButton(
+                    label: 'Open AI analyst ↗',
+                    onTap: _canUi('analysis.run')
+                        ? () => openInsightFlowAnalysis(
+                              context,
+                              authorized: true,
+                              initialView: 'AI_ANALYTICS',
+                            )
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Positioned(
+          left: 248,
+          top: 432,
+          child: Text(
+            'Your datasets',
+            style: TextStyle(
+              color: _figmaText,
+              fontSize: 20,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Positioned(
+          left: 248,
+          top: 468,
+          child: Text(
+            '$datasetCount datasets  ·  Updated just now',
+            style: const TextStyle(
+              color: _figmaMuted,
+              fontSize: 12,
+              height: 1.45,
+            ),
+          ),
+        ),
+        Positioned(
+          right: 56,
+          top: 432,
+          width: 112,
+          height: 36,
+          child: GestureDetector(
+            onTap: _figmaSectionTap(ManagementSection.dataAccess),
+            child: const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'View all datasets →',
+                style: TextStyle(
+                  color: _figmaViolet,
+                  fontSize: 12,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ),
+        ),
+        for (var index = 0; index < datasets.length; index++)
+          Positioned(
+            left: 248 + index * (cardWidth + 24),
+            top: 504,
+            child: _figmaDatasetCard(datasets[index], width: cardWidth),
+          ),
+        Positioned(
+          left: 248,
+          top: 704,
+          child: _figmaRecentAnalyses(width: contentWidth),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFigmaDesktopSection() {
+    Widget content;
+    if (loading) {
+      content = const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: _figmaPrimary,
+          ),
+        ),
+      );
+    } else if (error != null) {
+      content = Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: _figmaPanel,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _figmaLine),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Management service unavailable',
+              style: TextStyle(
+                color: _figmaText,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _figmaMuted, height: 1.45),
+            ),
+            const SizedBox(height: 16),
+            _figmaButton(label: 'Retry', onTap: loadAll),
+          ],
+        ),
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (section != ManagementSection.dataAccess) ...[
+            Text(
+              _sectionLabel(section),
+              style: const TextStyle(
+                color: _figmaText,
+                fontSize: 30,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _sectionDetail(section),
+              style: const TextStyle(
+                color: _figmaMuted,
+                fontSize: 14,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 28),
+          ],
+          body(),
+          if (section == ManagementSection.organization) ...[
+            const SizedBox(height: 16),
+            actions(),
+            const SizedBox(height: 16),
+            assignmentList(),
+          ],
+        ],
+      );
+    }
+    return Positioned(
+      left: 248,
+      top: 112,
+      right: 32,
+      bottom: 0,
+      child: SingleChildScrollView(child: content),
+    );
+  }
+
+  Widget _buildFigmaDesktopFrame(BoxConstraints viewport) {
+    // Clip overflow at the viewport edge without rounding the navigation chrome.
+    return ClipRect(
+      child: ColoredBox(
+        color: _figmaBackground,
+        child: Stack(
+          children: [
+            _buildFigmaDesktopSidebar(),
+            _buildFigmaDesktopTopBar(),
+            if (!loading && error == null && section == ManagementSection.overview)
+              Positioned.fill(
+                top: 72,
+                left: 216,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: math.max(_figmaWorkspaceHeight, viewport.maxHeight) - 72,
+                        child: Stack(children: [
+                          Positioned(left: -216, right: 0, top: -72, bottom: 0,
+                            child: _buildFigmaWorkspaceOverview(viewport.maxWidth)),
+                        ]),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                        child: _figmaManagementOverviewDetails(),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              _buildFigmaDesktopSection(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaRailButton({
+    required String glyph,
+    required String tooltip,
+    required bool active,
+    required VoidCallback? onTap,
+  }) {
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            child: Ink(
+              decoration: BoxDecoration(
+                color: active ? _figmaRaised : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                border: active ? Border.all(color: _figmaLine) : null,
+              ),
+              child: Center(
+                child: Text(
+                  glyph,
+                  style: TextStyle(
+                    color: active ? _figmaViolet : _figmaMuted,
+                    fontSize: 20,
+                    height: 1,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFigmaTabletRail() {
+    final navigation = _figmaNavigationItems();
+    return SizedBox(
+      width: 72,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: _figmaPanel,
+          border: Border(right: BorderSide(color: _figmaLine)),
+        ),
+        child: Stack(
+          children: [
+            const Positioned(
+              left: 23,
+              top: 23,
+              child: Text(
+                '◈',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 22,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Positioned(
+              top: 128,
+              bottom: 12,
+              left: 12,
+              right: 12,
+              child: ListView.separated(
+                padding: EdgeInsets.zero,
+                primary: false,
+                itemCount: navigation.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final item = navigation[index];
+                  return _figmaRailButton(
+                    glyph: item.$3,
+                    tooltip: item.$2,
+                    active: _figmaNavigationActive(item.$1),
+                    onTap: _figmaNavigationTap(item.$1),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaMobileDrawerItem({
+    required String label,
+    required bool active,
+    required VoidCallback? onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap == null
+              ? null
+              : () {
+                  Navigator.of(context).pop();
+                  onTap();
+                },
+          borderRadius: BorderRadius.circular(10),
+          child: Ink(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: active ? _figmaRaised : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              border: active ? Border.all(color: _figmaLine) : null,
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: active ? _figmaViolet : _figmaMuted,
+                  fontSize: 14,
+                  height: 1.45,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFigmaMobileDrawer() {
+    final navigation = _figmaNavigationItems();
+    return Drawer(
+      width: 216,
+      backgroundColor: _figmaPanel,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.zero,
+      ),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(23, 18, 16, 28),
+              child: Text(
+                '◈ InsightFlow',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 22,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                primary: false,
+                children: [
+                  for (final item in navigation)
+                    _figmaMobileDrawerItem(
+                      label: '${item.$3} ${item.$2}',
+                      active: _figmaNavigationActive(item.$1),
+                      onTap: _figmaNavigationTap(item.$1),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(23, 0, 16, 24),
+              child: Text(
+                _figmaOrganizationName().toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _figmaMuted,
+                  fontSize: 10,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _figmaResponsiveOverview({required bool tablet}) {
+    final datasets = _figmaDatasetSlots();
+    final contentWidth = tablet ? 920.0 : 520.0;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: contentWidth),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Good morning, ${_figmaActorFirstName()}',
+            style: const TextStyle(
+              color: _figmaText,
+              fontSize: 30,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const Text(
+            'Your next insight is already waiting.',
+            style: TextStyle(
+              color: _figmaMuted,
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _figmaButton(
+              label: '+ Upload dataset',
+              onTap: _figmaSectionTap(ManagementSection.dataAccess),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Container(
+            constraints: const BoxConstraints(minHeight: 176),
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF2B1F4A), Color(0xFF141F29)],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _figmaLine),
+            ),
+            child: Wrap(
+              spacing: 24,
+              runSpacing: 20,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const SizedBox(
+                  width: 520,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'TURN QUESTIONS INTO CONFIDENCE',
+                        style: TextStyle(
+                          color: _figmaCyan,
+                          fontSize: 10,
+                          height: 1.45,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Your data has a story. Find it.',
+                        style: TextStyle(
+                          color: _figmaText,
+                          fontSize: 28,
+                          height: 1.45,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Ask a question in plain language. Get answers grounded in your data.',
+                        style: TextStyle(
+                          color: _figmaMuted,
+                          fontSize: 14,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _figmaButton(
+                  label: 'Open AI analyst ↗',
+                  onTap: _canUi('analysis.run')
+                      ? () => openInsightFlowAnalysis(
+                            context,
+                            authorized: true,
+                            initialView: 'AI_ANALYTICS',
+                          )
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 32),
+          const Text(
+            'Your datasets',
+            style: TextStyle(
+              color: _figmaText,
+              fontSize: 20,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var index = 0; index < datasets.length; index++) ...[
+                  _figmaDatasetCard(datasets[index]),
+                  if (index != datasets.length - 1) const SizedBox(width: 24),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 32),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: _figmaRecentAnalyses(),
+          ),
+          const SizedBox(height: 32),
+          _figmaManagementOverviewDetails(),
+        ],
+      ),
+    );
+  }
+
+  Widget _figmaManagementOverviewDetails() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Management overview',
+            style: TextStyle(
+              color: _figmaText,
+              fontSize: 20,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          overviewView(),
+        ],
+      );
+
+  Widget _figmaSectionContent({double maxWidth = 920}) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.all(40),
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: _figmaPrimary,
+        ),
+      );
+    }
+    if (error != null) {
+      return Text(
+        error!,
+        style: const TextStyle(color: _figmaMuted),
+      );
+    }
+    if (section == ManagementSection.overview) {
+      return _figmaResponsiveOverview(tablet: maxWidth > 520);
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (section != ManagementSection.dataAccess) ...[
+            Text(
+              _sectionLabel(section),
+              style: const TextStyle(
+                color: _figmaText,
+                fontSize: 30,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+          body(),
+          if (section == ManagementSection.organization) ...[
+            const SizedBox(height: 16),
+            actions(),
+            const SizedBox(height: 16),
+            assignmentList(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFigmaTabletViewport(BoxConstraints viewport) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildFigmaTabletRail(),
+        Expanded(
+          child: Column(
+            children: [
+              Container(
+                height: 72,
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                decoration: const BoxDecoration(
+                  color: _figmaPanel,
+                  border: Border(bottom: BorderSide(color: _figmaLine)),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      'Workspace / ${_sectionLabel(section)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _figmaMuted,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: _showCurrentUserProfile,
+                      child: const Text(
+                        'Help',
+                        style: TextStyle(
+                          color: _figmaText,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: Text(
+                        _figmaOrganizationName().toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _figmaText,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                    _workspaceAccountActions(),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(32, 32, 32, 40),
+                  child: Center(child: _figmaSectionContent(maxWidth: 920)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFigmaMobileViewport(BoxConstraints viewport) {
+    return Column(
+      children: [
+        Container(
+          height: 72,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: const BoxDecoration(
+            color: _figmaPanel,
+            border: Border(bottom: BorderSide(color: _figmaLine)),
+          ),
+          child: Row(
+            children: [
+              Builder(
+                builder: (context) => IconButton(
+                  tooltip: 'Open navigation',
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                  icon: const Icon(Icons.menu_rounded, color: _figmaText),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Text(
+                '◈ InsightFlow',
+                style: TextStyle(
+                  color: _figmaText,
+                  fontSize: 20,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              _workspaceAccountActions(),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
+            child: Center(child: _figmaSectionContent(maxWidth: 520)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baseTheme = Theme.of(context);
+    final mobile =
+        MediaQuery.sizeOf(context).width < _figmaTabletBreakpoint;
+    return Theme(
+      data: baseTheme.copyWith(
+        scaffoldBackgroundColor: _figmaBackground,
+        colorScheme: baseTheme.colorScheme.copyWith(
+          primary: _figmaPrimary,
+          onPrimary: _figmaBackground,
+          secondary: _figmaViolet,
+          surface: _figmaPanel,
+          onSurface: _figmaText,
+          onSurfaceVariant: _figmaMuted,
+          outline: _figmaLine,
+        ),
+        textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
+        primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
+      ),
+      child: Scaffold(
+        backgroundColor: _figmaBackground,
+        drawer: mobile ? _buildFigmaMobileDrawer() : null,
+        drawerScrimColor: Colors.black.withValues(alpha: 0.58),
+        body: LiquidGlassScope(
+          child: Stack(
+            children: [
+              const Positioned.fill(
+                child: GlassBackgroundSource(
+                  child: ColoredBox(color: _figmaBackground),
+                ),
+              ),
+              Positioned.fill(
+                child: SafeArea(
+                  child: LayoutBuilder(
+                    builder: (context, viewport) {
+                      if (viewport.maxWidth >= _figmaDesktopBreakpoint &&
+                          viewport.maxHeight >= 640) {
+                        return SizedBox.expand(
+                          key: const ValueKey('management-desktop-viewport'),
+                          child: _buildFigmaDesktopFrame(viewport),
+                        );
+                      }
+                      if (viewport.maxWidth >= _figmaTabletBreakpoint) {
+                        return _buildFigmaTabletViewport(viewport);
+                      }
+                      return _buildFigmaMobileViewport(viewport);
+                    },
+                  ),
+                ),
+              ),
+              if (_selectedAssignmentProfile != null)
+                _buildAssignmentProfileOverlay(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+}
