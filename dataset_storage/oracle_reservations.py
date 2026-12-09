@@ -7,8 +7,8 @@ from sqlalchemy import text
 
 
 def reserve_upload(db, *, organization_id, workspace_id, principal_id, location_id, size):
-    if type(size) is not int or not 0 < size <= 100 * 1024 * 1024:
-        raise ValueError("A dataset must contain between one byte and 100 MiB.")
+    if type(size) is not int or not 0 < size <= 500 * 1024 * 1024:
+        raise ValueError("A dataset must contain between one byte and 500 MiB.")
     # Operations must allocate this allowance from the account's remaining free
     # capacity after accounting for objects outside the reservation ledger.
     budget = int(os.environ.get("INSIGHTFLOW_OCI_UPLOAD_BUDGET_BYTES", "0"))
@@ -17,6 +17,14 @@ def reserve_upload(db, *, organization_id, workspace_id, principal_id, location_
     upload_id = str(uuid.uuid4())
     with db.begin():
         db.execute(text("SELECT pg_advisory_xact_lock(1256634, 6543)"))
+        # Expired reservations are no longer consuming capacity. Release them
+        # while holding the same advisory lock so retries cannot be blocked by
+        # abandoned or timed-out multipart uploads.
+        db.execute(text("""
+            UPDATE oracle_dataset_upload_reservations
+            SET status='released'
+            WHERE status = 'reserved' AND expires_at <= now()
+        """))
         used = db.execute(text("""
             SELECT COALESCE(SUM(reserved_bytes), 0)
             FROM oracle_dataset_upload_reservations WHERE status <> 'released'

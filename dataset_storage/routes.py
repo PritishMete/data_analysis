@@ -122,7 +122,7 @@ def _map_error(exc: Exception) -> HTTPException:
 
 @router.post("/oracle/uploads")
 def reserve_oracle_dataset_upload(
-    size: int = Body(..., embed=True, gt=0, le=104857600),
+    size: int = Body(..., embed=True, gt=0, le=524288000),
     authorization: str | None = Header(default=None),
     workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
     location_id: str | None = Header(default=None, alias="X-InsightFlow-Location-ID"),
