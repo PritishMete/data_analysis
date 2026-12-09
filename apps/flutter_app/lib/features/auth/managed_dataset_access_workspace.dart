@@ -135,95 +135,123 @@ class ManagedDatasetAccessSkeleton extends StatelessWidget {
         (capabilities.contains('dataset.copy.request') ||
             capabilities.contains('dataset.copy_requests.review') ||
             capabilities.contains('dataset.upload_grants.manage'));
-    final showUpload = !readOnly && capabilities.contains('dataset.upload.direct');
+    final showUpload = !readOnly &&
+        capabilities.contains('dataset.upload.direct');
+
+    Widget stat(double width) => SizedBox(
+      width: width,
+      child: _panel(
+        padding: const EdgeInsets.all(11),
+        child: Row(children: [
+          _block(width: 18, height: 18, radius: 5),
+          const SizedBox(width: 8),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _block(width: 54, height: 23),
+              const SizedBox(height: 3),
+              _block(width: 92, height: 14),
+            ],
+          )),
+        ]),
+      ),
+    );
+
     return Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _panel(padding: const EdgeInsets.all(18), child: Row(children: [
-        _block(width: 42, height: 42, radius: 11),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _block(width: 145, height: 10),
-          const SizedBox(height: 9),
-          _block(width: 235, height: 22),
-          const SizedBox(height: 7),
-          _block(width: 295, height: 10),
-        ])),
-      ])),
-      const SizedBox(height: 12),
-      LayoutBuilder(builder: (context, constraints) {
-        final columns = constraints.maxWidth < 560 ? 2 : 4;
-        const gap = 10.0;
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(spacing: gap, runSpacing: gap, children: List.generate(4, (_) =>
-          SizedBox(width: width, child: _panel(child: Row(children: [
-            _block(width: 36, height: 36, radius: 10),
-            const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _block(width: 54, height: 21),
-              const SizedBox(height: 6),
-              _block(width: 92, height: 9),
-            ])),
-          ]))),
-        ));
-      }),
-      const SizedBox(height: 12),
-      _panel(child: LayoutBuilder(builder: (context, constraints) {
-        final controls = Wrap(spacing: 8, runSpacing: 8, children: [
-          _block(width: 190, height: 38, radius: 9),
-          _block(width: 116, height: 38, radius: 9),
-          _block(width: 116, height: 38, radius: 9),
-        ]);
-        final actions = Wrap(spacing: 8, runSpacing: 8, children: [
-          if (showUpload)
-            KeyedSubtree(
-              key: const ValueKey('dataset-upload-skeleton'),
-              child: _block(width: 142, height: 36, radius: 9),
-            ),
-          _block(width: 90, height: 36, radius: 9),
-        ]);
-        return constraints.maxWidth < 760
-            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                controls, const SizedBox(height: 10), actions,
-              ])
-            : Row(children: [
-                Expanded(child: controls), const SizedBox(width: 12), actions,
-              ]);
-      })),
-      const SizedBox(height: 12),
-      _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _block(width: 150, height: 14),
-        const SizedBox(height: 10),
-        ...List.generate(4, (_) => Padding(
-          padding: const EdgeInsets.only(bottom: 9),
-          child: _datasetRow(),
-        )),
-      ])),
-      if (showProposalQueue) ...[
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _panel(
+          padding: const EdgeInsets.all(18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                _block(width: 42, height: 42, radius: 12),
+                const SizedBox(width: 12),
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _block(width: 235, height: 28),
+                    const SizedBox(height: 5),
+                    _block(width: 295, height: 17),
+                  ],
+                )),
+              ]),
+              const SizedBox(height: 16),
+              LayoutBuilder(builder: (context, constraints) {
+                final columns = constraints.maxWidth < 520 ? 2 : 4;
+                const gap = 9.0;
+                final width =
+                    (constraints.maxWidth - gap * (columns - 1)) / columns;
+                return Wrap(spacing: gap, runSpacing: gap,
+                  children: [for (var i = 0; i < 4; i++) stat(width)],
+                );
+              }),
+              const SizedBox(height: 14),
+              Wrap(spacing: 10, runSpacing: 9,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _block(width: 110, height: 15),
+                  _block(width: 320, height: 40, radius: 9),
+                  _block(width: 150, height: 40, radius: 9),
+                  _block(width: 145, height: 40, radius: 9),
+                  if (showUpload)
+                    KeyedSubtree(
+                      key: const ValueKey('dataset-upload-skeleton'),
+                      child: _block(width: 110, height: 36, radius: 9),
+                    ),
+                  _block(width: 90, height: 36, radius: 9),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (showProposalQueue) ...[
+          const SizedBox(height: 12),
+          KeyedSubtree(
+            key: const ValueKey('dataset-proposal-skeleton'),
+            child: _panel(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _block(width: 185, height: 20),
+                const SizedBox(height: 8),
+                _block(width: 265, height: 15),
+                const SizedBox(height: 12),
+                _datasetRow(),
+                const SizedBox(height: 8),
+                _datasetRow(),
+              ],
+            )),
+          ),
+        ],
         const SizedBox(height: 12),
-        KeyedSubtree(
-          key: const ValueKey('dataset-proposal-skeleton'),
-          child: _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _block(width: 185, height: 14),
+        _panel(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _block(width: 150, height: 20),
             const SizedBox(height: 8),
-            _block(width: 265, height: 10),
-            const SizedBox(height: 12),
-            ...List.generate(2, (_) => _datasetRow()),
-          ])),
-        ),
+            for (var i = 0; i < 4; i++) ...[
+              if (i > 0) const SizedBox(height: 6),
+              _datasetRow(),
+            ],
+          ],
+        )),
+        if (showAccessManagement) ...[
+          const SizedBox(height: 12),
+          KeyedSubtree(
+            key: const ValueKey('dataset-access-skeleton'),
+            child: _panel(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _block(width: 165, height: 20),
+                const SizedBox(height: 12),
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _datasetRow(),
+                ],
+              ],
+            )),
+          ),
+        ],
       ],
-      if (showAccessManagement) ...[
-        const SizedBox(height: 12),
-        KeyedSubtree(
-          key: const ValueKey('dataset-access-skeleton'),
-          child: _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _block(width: 165, height: 14),
-            const SizedBox(height: 12),
-            ...List.generate(3, (_) => _datasetRow()),
-          ])),
-        ),
-      ],
-    ],
     );
   }
 }
