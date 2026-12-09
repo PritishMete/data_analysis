@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from uuid import UUID
 
 from fastapi import APIRouter, Body, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
@@ -117,6 +118,105 @@ def _map_error(exc: Exception) -> HTTPException:
     if isinstance(exc, ValueError):
         return HTTPException(400, str(exc))
     return HTTPException(500, "Managed dataset operation failed.")
+
+
+@router.post("/oracle/uploads")
+def reserve_oracle_dataset_upload(
+    size: int = Body(..., embed=True, gt=0, le=104857600),
+    authorization: str | None = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+    location_id: str | None = Header(default=None, alias="X-InsightFlow-Location-ID"),
+):
+    from core.db import SessionLocal
+    from .oracle_objects import OracleDatasetObjects
+    from .oracle_reservations import reserve_upload
+    from .service import _authorize_upload, _claims
+
+    try:
+        workspace = _workspace(workspace_id, authorization)
+        claims = _claims(_token(authorization))
+        scope = _authorize_upload(claims, workspace, location_id=location_id)
+        organization = str(scope["organization_id"])
+        objects = OracleDatasetObjects.from_environment()
+        with SessionLocal() as db:
+            upload_id = reserve_upload(
+                db, organization_id=organization, workspace_id=workspace,
+                principal_id=str(claims["uid"]), location_id=str(scope["location_id"]),
+                size=size,
+            )
+            multipart, urls = objects.begin_upload(organization, upload_id, size)
+            from sqlalchemy import text
+            with db.begin():
+                db.execute(text("UPDATE oracle_dataset_upload_reservations SET multipart_id=:mp "
+                                "WHERE upload_id=CAST(:id AS uuid)"),
+                           {"mp": multipart, "id": upload_id})
+        return {"upload_id": upload_id, "part_bytes": objects.PART_BYTES, "urls": urls}
+    except Exception as exc:
+        raise _map_error(exc)
+
+
+@router.post("/oracle/uploads/{upload_id}/complete")
+def complete_oracle_dataset_upload(
+    upload_id: UUID,
+    filename: str = Body(..., max_length=255),
+    dataset_name: str | None = Body(default=None, max_length=255),
+    dataset_id: str | None = Body(default=None),
+    replace_dataset_id: str | None = Body(default=None),
+    confirm_duplicate: bool = Body(default=False),
+    authorization: str | None = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+):
+    from contextlib import closing
+    from tempfile import TemporaryFile
+    from shutil import copyfileobj
+    from sqlalchemy import text
+    from core.db import SessionLocal
+    from .oracle_objects import OracleDatasetObjects
+    from .service import _authorize_upload, _claims
+
+    try:
+        token = _token(authorization)
+        claims = _claims(token)
+        workspace = _workspace(workspace_id, authorization)
+        with SessionLocal() as db, db.begin():
+            row = db.execute(text("""
+                SELECT * FROM oracle_dataset_upload_reservations
+                WHERE upload_id=:id AND workspace_id=:workspace AND principal_id=:principal
+                FOR UPDATE
+            """), {"id": upload_id, "workspace": workspace,
+                   "principal": str(claims["uid"])}).mappings().one_or_none()
+            if row is None:
+                raise FileNotFoundError("Upload reservation not found.")
+            scope = _authorize_upload(claims, workspace, location_id=row["location_id"])
+            org = str(scope["organization_id"])
+            if org != row["organization_id"]:
+                raise PermissionDenied("Dataset upload scope changed.")
+            if row["status"] == "ready":
+                return {"success": True, "dataset": get_managed_dataset(
+                    workspace_id=workspace, token=token, dataset_id=row["dataset_id"])}
+            if row["status"] != "reserved" or not row["multipart_id"]:
+                raise ValueError("Upload is unavailable.")
+            objects = OracleDatasetObjects.from_environment()
+            objects.finish_upload(org, upload_id, row["multipart_id"], row["reserved_bytes"])
+            with TemporaryFile() as csv_file, closing(objects.open_version(org, upload_id)) as body:
+                copyfileobj(body, csv_file, length=1024 * 1024)
+                if csv_file.tell() != row["reserved_bytes"]:
+                    raise ValueError("Oracle object length changed.")
+                csv_file.seek(0)
+                result = upload_managed_dataset_stream(
+                    workspace_id=workspace, token=token, filename=filename,
+                    stream=csv_file, content_type="text/csv", dataset_name=dataset_name,
+                    dataset_id=dataset_id, replace_dataset_id=replace_dataset_id,
+                    confirm_duplicate=confirm_duplicate, location_id=row["location_id"],
+                    verified_oracle_upload_id=str(upload_id),
+                )
+            db.execute(text("""
+                UPDATE oracle_dataset_upload_reservations
+                SET status='ready', dataset_id=:dataset, version_id=:version WHERE upload_id=:id
+            """), {"dataset": result["dataset_id"], "version": result["current_version"], "id": upload_id})
+            return {"success": True, "dataset": result}
+    except Exception as exc:
+        raise _map_error(exc)
 
 
 @router.get("")

@@ -76,7 +76,7 @@ void main() {
     expect(source, contains("FilePicker.platform.pickFiles("));
     expect(source, contains("allowedExtensions: const ['csv']"));
     expect(source, contains("'/v1/managed-datasets/duplicate-check'"));
-    expect(source, contains("'/v1/managed-datasets'"));
+    expect(source, contains("'/v1/managed-datasets/oracle/uploads'"));
     expect(source, contains("'/profile?preview_limit=5'"));
     expect(source, contains("'/rows?'"));
     expect(source, contains('unawaited(_select(ds.first))'));

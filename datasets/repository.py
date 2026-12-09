@@ -328,6 +328,14 @@ class DatasetRepository:
         offset: int = 0,
     ):
         version = self.db.get(DatasetVersion, version_pk)
+        if version is not None and version.storage_provider == "oracle_object_storage":
+            from contextlib import closing
+            from itertools import islice
+
+            start = max(0, offset)
+            stop = start + min(max(1, limit), 10000)
+            with closing(self.iter_physical_rows(version_pk)) as rows:
+                return list(islice(rows, start, stop))
         if version is None or not version.data_table_name:
             return []
         columns = self.get_columns_for_version(version_pk)
@@ -360,6 +368,29 @@ class DatasetRepository:
         batch_size: int = 5000,
     ):
         version = self.db.get(DatasetVersion, version_pk)
+        if version is not None and version.storage_provider == "oracle_object_storage":
+            from contextlib import closing
+
+            import pandas as pd
+            from dataset_storage.oracle_objects import OracleDatasetObjects
+            from .service import _json_value
+
+            dataset = self.get_by_id(version.dataset_id)
+            names = [col.column_name for col in self.get_columns_for_version(version_pk)]
+            objects = OracleDatasetObjects.from_environment()
+            with closing(objects.open_version(dataset.organization_id, version.storage_object_id)) as body:
+                row_number = 0
+                for frame in pd.read_csv(
+                    body, encoding="utf-8-sig", header=0, names=names,
+                    chunksize=max(1, batch_size), on_bad_lines="error",
+                ):
+                    for values in frame.itertuples(index=False, name=None):
+                        row_number += 1
+                        yield {
+                            "row_number": row_number,
+                            "row_data": dict(zip(names, map(_json_value, values))),
+                        }
+            return
         if version is None or not version.data_table_name:
             return
         columns = self.get_columns_for_version(version_pk)

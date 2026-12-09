@@ -1,0 +1,24 @@
+name: Lambda backend package check
+on:
+  push:
+    branches: [codex/lambda-backend-package]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build from tracked source only
+        run: git archive HEAD | docker build --platform linux/amd64 -t insightflow-check -f deploy/lambda/Dockerfile -
+      - name: Check runtime and measure compressed package
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --entrypoint python insightflow-check -c 'import fastapi, uvicorn, duckdb, pandas, pyarrow, psycopg'
+          docker save insightflow-check -o /tmp/backend.tar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: insightflow-backend-image
+          path: /tmp/backend.tar
+          retention-days: 1
