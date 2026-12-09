@@ -14,7 +14,7 @@ void main() {
     final source = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
     expect(source, contains("const ['--', '--', '--', '--', '--']"));
     expect(source, contains('rows.take(10)'));
-    expect(source, contains('List.generate(10'));
+    expect(source, contains('rowIndex < 10'));
     expect(source, contains('First 10 rows'));
   });
 }
