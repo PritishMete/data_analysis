@@ -11,6 +11,7 @@ import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import 'management_navigation.dart';
+import 'management_overview_skeleton.dart';
 import '../dashboard/navigation_tabs.dart' show kInsightFlowNavigationGlassSettings;
 import 'managed_dataset_access_workspace.dart';
 
@@ -5545,11 +5546,17 @@ class _ManagementShellState extends State<ManagementShell> {
           children: [
             _buildFigmaDesktopSidebar(),
             _buildFigmaDesktopTopBar(),
-            if (!loading && error == null && section == ManagementSection.overview)
+            if (error == null && section == ManagementSection.overview)
               Positioned.fill(
                 top: 72,
                 left: 216,
-                child: SingleChildScrollView(
+                child: loading
+                    ? ManagementOverviewSkeleton(
+                        desktop: true,
+                        viewportWidth: viewport.maxWidth,
+                        viewportHeight: viewport.maxHeight,
+                      )
+                    : SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -5920,6 +5927,15 @@ class _ManagementShellState extends State<ManagementShell> {
 
   Widget _figmaSectionContent({double maxWidth = 920}) {
     if (loading) {
+      if (section == ManagementSection.overview) {
+        final size = MediaQuery.sizeOf(context);
+        return ManagementOverviewSkeleton(
+          desktop: false,
+          tablet: maxWidth > 520,
+          viewportWidth: size.width,
+          viewportHeight: size.height,
+        );
+      }
       return const Padding(
         padding: EdgeInsets.all(40),
         child: CircularProgressIndicator(
