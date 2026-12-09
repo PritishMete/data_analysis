@@ -69,6 +69,12 @@
 
 ## Decision history
 
+### 2026-12-09 — Oracle upload routing and authenticated telemetry
+
+Live Chrome requests showed Oracle upload reservations rejected with `Resource authorization context required` before the upload service ran. Added the exact reservation and completion POST routes to the existing service-authorization policy. Their handlers retain verified identity, workspace membership, branch/grant and reservation ownership checks. Authenticated diagnostic events now use `/v1/admin/events`; the anonymous `/v1/diagnostics/events` endpoint requires a claim secret and had returned 422 for signed-in events.
+
+Focused backend verification passed 65 tests covering route dispatch, unauthenticated rejection, denied branch access, existing dataset authorization, telemetry contracts and multipart completion. Live deployment and the 90 MB production upload remain pending verification.
+
 ### 2026-11-26 — Independent administrator portal
 
 Added the separate `apps/admin_portal` Cloudflare Pages frontend, server-authorized `/v1/admin` diagnostics routes, additive migration `0042_diagnostic_admin.sql`, audit logging, focused contract tests, and branch-scoped CI. No production migration or deployment was performed.

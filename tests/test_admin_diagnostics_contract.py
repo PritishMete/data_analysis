@@ -128,6 +128,7 @@ def test_customer_client_telemetry_is_persistent_and_privacy_filtered():
     managed = (ROOT / "apps" / "flutter_app" / "lib" / "features" / "auth" / "managed_dataset_access_workspace.dart").read_text(encoding="utf-8")
     assert "/v1/diagnostics/sessions" in telemetry
     assert "/v1/diagnostics/events" in telemetry
+    assert "authenticated ? '/v1/admin/events' : '/v1/diagnostics/events'" in telemetry
     assert "claim_secret" in telemetry
     assert "excel_auth_popup" in excel
     assert "google_oauth" in auth

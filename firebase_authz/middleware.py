@@ -95,6 +95,17 @@ def managed_dataset_route_policy(method: str, path: str) -> tuple[str, bool] | N
         if (
             (suffix in {"proposals", "upload-grants"} and method in {"GET", "POST"})
             or (suffix == "duplicate-check" and method == "POST")
+            # Multipart reservation and completion perform identity, workspace,
+            # active branch/grant and reservation ownership checks in the service.
+            # No dataset resource exists yet when a reservation is requested.
+            or (suffix == "oracle/uploads" and method == "POST")
+            or (
+                len(parts) == 4
+                and parts[:2] == ["oracle", "uploads"]
+                and bool(parts[2])
+                and parts[3] == "complete"
+                and method == "POST"
+            )
             or (suffix in {"upload-grants/me", "upload-scope"} and method == "GET")
             or (
                 len(parts) == 3
