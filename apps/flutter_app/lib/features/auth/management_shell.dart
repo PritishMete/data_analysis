@@ -245,6 +245,21 @@ class _ManagementShellState extends State<ManagementShell> {
     }
   }
 
+  Future<Map<String, dynamic>> _loadAuditSnapshot() async {
+    try {
+      return await request('');
+    } catch (error) {
+      // Audit and invitation history are secondary to the management shell.
+      // A slow legacy snapshot must not block the authorized workspace from
+      // rendering its overview, people, or dataset access controls.
+      debugPrint('[management] audit snapshot unavailable: $error');
+      return const <String, dynamic>{
+        'audit': <Map<String, dynamic>>[],
+        'invitations': <Map<String, dynamic>>[],
+      };
+    }
+  }
+
   Future<void> loadAll() {
     final active = _refreshFuture;
     if (active != null) {
@@ -294,7 +309,7 @@ class _ManagementShellState extends State<ManagementShell> {
     try {
       final r = await Future.wait([
         request('/overview'), request('/locations'), request('/sections'),
-        request('/people'), request('/assignments'), request(''),
+        request('/people'), request('/assignments'), _loadAuditSnapshot(),
         _loadWorkspaceDatasetPreview(),
       ]);
       // The server's UI policy is the single source of truth for the
@@ -6094,4 +6109,3 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
 }
-
