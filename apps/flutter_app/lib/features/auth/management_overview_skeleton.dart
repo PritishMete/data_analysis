@@ -86,7 +86,7 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
   Widget _hero({bool responsive = false}) {
     if (responsive) {
       return LayoutBuilder(builder: (context, constraints) {
-        final textWidth = math.min(520.0, math.max(0, constraints.maxWidth - 48));
+        final textWidth = math.min(520.0, math.max(0.0, constraints.maxWidth - 48));
         return Container(
           constraints: const BoxConstraints(minHeight: 176),
           padding: const EdgeInsets.all(24),
@@ -104,9 +104,9 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
                   children: [
                     _block(width: 190, height: 15),
                     const SizedBox(height: 8),
-                    _block(width: math.min(390, textWidth), height: 40),
+                    _block(width: math.min(390.0, textWidth), height: 40),
                     const SizedBox(height: 8),
-                    _block(width: math.min(470, textWidth), height: 20),
+                    _block(width: math.min(470.0, textWidth), height: 20),
                   ],
                 ),
               ),
@@ -187,9 +187,9 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
     final cardWidth = (contentWidth - 48) / 3;
     return Stack(children: [
       Positioned(left: 248, top: 112, width: 520,
-          child: _block(width: 330, height: 43)),
+          child: _block(width: math.min(330.0, math.max(0.0, widget.viewportWidth - 32)), height: 43)),
       Positioned(left: 248, top: 160,
-          child: _block(width: 265, height: 20)),
+          child: _block(width: math.min(265.0, math.max(0.0, widget.viewportWidth - 32)), height: 20)),
       Positioned(right: 40, top: 112,
           child: _block(width: 176, height: 48, radius: 16)),
       Positioned(left: 248, top: 216, right: 32, height: 176,
