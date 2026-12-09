@@ -13,11 +13,11 @@ void main() {
     expect(shell, contains("ManagementSection.dataAccess => 'Datasets & Access'"));
     expect(shell, contains('figmaWorkspaceUpload: true'));
 
-    expect(access, contains('width: width,\n      height: 872'));
+    expect(access, contains('width: width,\n      height: 680'));
     expect(access, contains('left: 0,\n            top: 160'));
     expect(access, contains('right: 0,\n            top: 160'));
     expect(access, contains('left: 0,\n            top: 424'));
-    expect(access, contains('left: 0,\n            top: 536'));
+    
     expect(access, contains('right: 0,\n            top: 824'));
     expect(access, contains('width: 208,\n            height: 48'));
 
@@ -55,13 +55,17 @@ void main() {
       'Choose your source',
       'Let us check the details',
       'Keep control of your data',
-      'Preview your dataset',
+      'Preview',
+      'First 5 rows',
       'Private by default. Your source data is never modified.',
       'Continue to quality →',
     ]) {
       expect(source, contains(copy), reason: 'Missing reference copy: $copy');
     }
 
+    expect(source, contains('_previewCsvRows'));
+    expect(source, contains('_promptDatasetName(suggestedName, _previewCsvRows(file.bytes!))'));
+    expect(source, isNot(contains('_figmaPreviewPanel(dataset')));
     expect(source, contains('BorderRadius.circular(16)'));
     expect(source, contains('_FigmaDatasetDashedBorderPainter'));
   });
