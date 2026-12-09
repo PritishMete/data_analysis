@@ -35,14 +35,45 @@ class OracleDatasetObjects:
         key = f"organizations/{organization_id}/uploads/{UUID(str(upload_id))}/original.csv"
         return {"Bucket": self.bucket, "Key": key}
 
-    def sign_upload(self, organization_id, upload_id, size):
-        """Call only after checking membership and reserving bytes against quota."""
-        if type(size) is not int or not 0 < size <= 100 * 1024 * 1024:
-            raise ValueError("Dataset size must be between one byte and 100 MiB.")
-        params = self._object(organization_id, upload_id)
-        return self.client.generate_presigned_url(
-            "put_object", Params={**params, "ContentLength": size}, ExpiresIn=300
-        )
+    PART_BYTES = 16 * 1024 * 1024
+
+    def begin_upload(self, organization_id, upload_id, size):
+        key = self._object(organization_id, upload_id)
+        multipart = self.client.create_multipart_upload(**key)["UploadId"]
+        urls = []
+        try:
+            for offset in range(0, size, self.PART_BYTES):
+                length = min(size - offset, self.PART_BYTES)
+                urls.append(self.client.generate_presigned_url(
+                    "upload_part", Params={**key, "UploadId": multipart,
+                        "PartNumber": len(urls) + 1, "ContentLength": length},
+                    ExpiresIn=3600,
+                ))
+        except Exception:
+            self.client.abort_multipart_upload(**key, UploadId=multipart)
+            raise
+        return multipart, urls
+
+    def finish_upload(self, organization_id, upload_id, multipart, size):
+        from botocore.exceptions import ClientError
+
+        key = self._object(organization_id, upload_id)
+        try:
+            return self.verify_upload(organization_id, upload_id, size)
+        except ClientError as exc:
+            if exc.response["ResponseMetadata"]["HTTPStatusCode"] != 404:
+                raise
+        parts = self.client.list_parts(**key, UploadId=multipart)["Parts"]
+        expected = range(0, size, self.PART_BYTES)
+        if len(parts) != len(expected) or any(
+            part["PartNumber"] != index or part["Size"] != min(self.PART_BYTES, size - offset)
+            for index, (part, offset) in enumerate(zip(parts, expected), start=1)
+        ):
+            raise ValueError("Oracle has not acknowledged all expected upload parts.")
+        self.client.complete_multipart_upload(**key, UploadId=multipart, MultipartUpload={
+            "Parts": [{"PartNumber": part["PartNumber"], "ETag": part["ETag"]} for part in parts]
+        })
+        return self.verify_upload(organization_id, upload_id, size)
 
     def open_version(self, organization_id, upload_id):
         """Caller must authorize the version and close the returned streaming body."""

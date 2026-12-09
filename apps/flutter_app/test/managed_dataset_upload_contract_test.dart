@@ -94,7 +94,7 @@ void main() {
     ).readAsStringSync();
 
     expect(source, contains('Future<String?> _promptDatasetName'));
-    expect(source, contains("request.fields['dataset_name'] = datasetName"));
+    expect(source, contains("'dataset_name': datasetName"));
     expect(source, contains('String _name(Map<String,dynamic> d)'));
     expect(source, contains("const ['display_name', 'dataset_name', 'original_filename']"));
     final uploadStart = source.indexOf('Future<void> _upload({String? datasetId})');
@@ -120,8 +120,8 @@ void main() {
     expect(preflightIndex, greaterThanOrEqualTo(0));
     expect(uploadIndex, greaterThan(preflightIndex));
     expect(source, contains('Future<String?> _confirmDatasetReplacement(List conflicts)'));
-    expect(source, contains("request.fields['replace_dataset_id'] = replaceId"));
-    expect(source, contains("request.fields['confirm_duplicate'] = 'true'"));
+    expect(source, contains("'replace_dataset_id': replaceId"));
+    expect(source, contains("'confirm_duplicate': confirmDuplicate"));
     expect(source, contains('if (response.statusCode == 409)'));
     expect(source, contains('sendUpload(confirmDuplicate: true)'));
     expect(source, contains('Identical CSV content found'));

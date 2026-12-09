@@ -27,3 +27,5 @@ BEGIN
     END IF;
 END
 $$;
+
+ALTER TABLE oracle_dataset_upload_reservations ADD COLUMN IF NOT EXISTS multipart_id TEXT;

@@ -1433,10 +1433,6 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         );
       }
 
-      final path = datasetId == null
-          ? '/v1/managed-datasets'
-          : '/v1/managed-datasets/' + Uri.encodeComponent(datasetId) + '/versions';
-
       // Hash locally and ask the backend about duplicates BEFORE sending
       // the CSV bytes. This is the fast path that makes the alert appear
       // without waiting for a potentially large multipart upload.
@@ -1511,22 +1507,50 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         uploadDialogRoute = route;
         unawaited(navigator.push(route));
       }
-      Future<http.StreamedResponse> sendUpload({String? replaceId, bool confirmDuplicate = false}) async {
-        final request = http.MultipartRequest(
-          'POST',
-          Uri.parse(insightFlowBackendBaseUrl + path),
-        );
-        request.headers.addAll(uploadHeaders);
-        if (datasetName != null) request.fields['dataset_name'] = datasetName;
-        if (replaceId != null) request.fields['replace_dataset_id'] = replaceId;
-        if (confirmDuplicate) request.fields['confirm_duplicate'] = 'true';
-        request.files.add(http.MultipartFile.fromBytes(
-          'file',
-          file.bytes!,
-          filename: file.name,
-        ));
-        // Browser request buffering cannot measure bytes persisted by storage.
-        return uploadClient.send(request).timeout(const Duration(minutes: 5));
+      final reservation = await _post('/v1/managed-datasets/oracle/uploads',
+          {'size': file.size}, headersOverride: uploadHeaders);
+      final partBytes = reservation['part_bytes'] as int;
+      final urls = (reservation['urls'] as List).cast<String>();
+      final uploadId = reservation['upload_id'] as String;
+      if (partBytes <= 0 || urls.length != (file.size / partBytes).ceil()) {
+        throw StateError('The server returned an invalid Oracle upload reservation.');
+      }
+      var stored = 0;
+      for (final url in urls) {
+        if (_cancelUploadRequested || !mounted) return;
+        final uri = Uri.parse(url);
+        if (uri.scheme != 'https' ||
+            !uri.host.endsWith('.compat.objectstorage.ap-mumbai-1.oraclecloud.com')) {
+          throw StateError('The upload destination is invalid.');
+        }
+        final end = (stored + partBytes).clamp(0, file.size).toInt();
+        final part = Uint8List.sublistView(file.bytes!, stored, end);
+        final receipt = await uploadClient.put(uri, body: part)
+            .timeout(const Duration(minutes: 5));
+        if (receipt.statusCode < 200 || receipt.statusCode >= 300) {
+          throw StateError('Oracle did not accept the file part (HTTP ${receipt.statusCode}).');
+        }
+        stored = end;
+        if (_cancelUploadRequested || !mounted) return;
+        setState(() {
+          _uploadStatus = stored == file.size
+              ? 'File parts received. Verifying the dataset…'
+              : 'Oracle received ${(stored * 100 ~/ file.size)}% of the CSV';
+        });
+        updateUploadDialog?.call(() {});
+      }
+      Future<http.StreamedResponse> sendUpload({String? replaceId, bool confirmDuplicate = false}) {
+        final request = http.Request('POST', Uri.parse(
+            '$insightFlowBackendBaseUrl/v1/managed-datasets/oracle/uploads/$uploadId/complete'));
+        request.headers.addAll({...uploadHeaders, 'Content-Type': 'application/json'});
+        request.body = jsonEncode({
+          'filename': file.name,
+          if (datasetName != null) 'dataset_name': datasetName,
+          if (datasetId != null) 'dataset_id': datasetId,
+          if (replaceId != null) 'replace_dataset_id': replaceId,
+          'confirm_duplicate': confirmDuplicate,
+        });
+        return uploadClient.send(request).timeout(const Duration(minutes: 10));
       }
 
       var response = await sendUpload(
