@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_colors.dart';
 import '../dashboard/data_screen.dart';
 import '../neural_chat/chat_console.dart';
+import '../auth/management_shimmer.dart';
 
 /// Focused AI analysis surface that reuses DataScreenState's existing
 /// authenticated chat and report operations. Pipeline and data tools stay
@@ -13,6 +14,9 @@ class AiAnalyticsWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (state.isLoading && state.analysisData == null) {
+      return const _AiAnalyticsLoadingSkeleton();
+    }
     final summary = state.analysisData?['summary'];
     final rows = summary is Map ? summary['rows'] : null;
     final rowCount = state.uploadedFile?.dataRowCount ??
@@ -87,6 +91,162 @@ class AiAnalyticsWorkspace extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
+  const _AiAnalyticsLoadingSkeleton();
+
+  Widget _line(double width, double height, {double radius = 7}) =>
+      ManagementShimmerBlock(width: width, height: height, radius: radius);
+
+  Widget _panel({required Widget child, bool report = false}) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: TechColors.panelBg.withValues(alpha: .84),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: TechColors.borderMuted),
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        _line(18, 18),
+        const SizedBox(width: 8),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _line(report ? 130 : 140, 20),
+            const SizedBox(height: 3),
+            _line(report ? 250 : 290, 15),
+          ],
+        )),
+        if (report) _line(105, 36, radius: 10),
+      ]),
+      const SizedBox(height: 16),
+      child,
+    ]),
+  );
+
+  Widget _snapshot() => _panel(child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (var i = 0; i < 3; i++) ...[
+        if (i > 0) const SizedBox(height: 10),
+        _line(230, 34, radius: 9),
+      ],
+      const SizedBox(height: 12),
+      Wrap(spacing: 7, runSpacing: 7, children: [
+        _line(85, 27, radius: 20),
+        _line(100, 27, radius: 20),
+        _line(135, 27, radius: 20),
+      ]),
+    ],
+  ));
+
+  Widget _report() => _panel(report: true, child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _line(155, 24),
+      const SizedBox(height: 10),
+      _line(270, 16),
+      const SizedBox(height: 8),
+      _line(220, 16),
+    ],
+  ));
+
+  Widget _conversation() => _panel(child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        _line(165, 32, radius: 16),
+        _line(175, 32, radius: 16),
+        _line(185, 32, radius: 16),
+        _line(200, 32, radius: 16),
+      ]),
+      const SizedBox(height: 10),
+      Expanded(child: Container(
+        decoration: BoxDecoration(
+          color: TechColors.panelBg.withValues(alpha: .65),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _line(260, 18),
+            const SizedBox(height: 12),
+            _line(220, 18),
+            const Spacer(),
+            _line(300, 44, radius: 10),
+          ],
+        ),
+      )),
+    ],
+  ));
+
+  Widget _analysisColumn() => Column(children: [
+    Expanded(flex: 6, child: _snapshot()),
+    const SizedBox(height: 12),
+    Expanded(flex: 5, child: _report()),
+  ]);
+
+  @override
+  Widget build(BuildContext context) => ManagementShimmer(
+    label: 'Loading AI Analytics',
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: TechColors.panelBg.withValues(alpha: .92),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: TechColors.borderMuted),
+          ),
+          child: Row(children: [
+            _line(46, 46, radius: 14),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _line(155, 25),
+                const SizedBox(height: 4),
+                _line(290, 18),
+                const SizedBox(height: 10),
+                Wrap(spacing: 7, runSpacing: 6, children: [
+                  _line(120, 27, radius: 20),
+                  _line(95, 27, radius: 20),
+                  _line(100, 27, radius: 20),
+                ]),
+              ],
+            )),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Expanded(child: LayoutBuilder(builder: (context, box) {
+          if (box.maxWidth < 820) {
+            if (box.maxHeight < 620) {
+              return SingleChildScrollView(child: Column(children: [
+                SizedBox(height: 380, child: _analysisColumn()),
+                const SizedBox(height: 12),
+                SizedBox(height: 520, child: _conversation()),
+              ]));
+            }
+            final chatHeight =
+                (box.maxHeight * .64).clamp(270.0, 600.0).toDouble();
+            return Column(children: [
+              SizedBox(height: box.maxHeight - chatHeight - 10,
+                  child: _analysisColumn()),
+              const SizedBox(height: 10),
+              SizedBox(height: chatHeight, child: _conversation()),
+            ]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 5, child: _analysisColumn()),
+              const SizedBox(width: 12),
+              Expanded(flex: 7, child: _conversation()),
+            ],
+          );
+        })),
+      ]),
+    ),
+  );
 }
 
 class _AiHeader extends StatelessWidget {
