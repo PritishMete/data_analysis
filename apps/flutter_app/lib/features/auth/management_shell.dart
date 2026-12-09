@@ -2475,20 +2475,28 @@ class _ManagementShellState extends State<ManagementShell> {
         return Wrap(spacing: gap, runSpacing: gap, children: List.generate(3, (_) => metric(width)));
       }),
       const SizedBox(height: 14),
-      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF2B3344))),
-        child: LayoutBuilder(builder: (context, constraints) {
-          final search = block(height: 46);
-          final filter = block(height: 46);
-          return constraints.maxWidth < 560 ? Column(children: [search, const SizedBox(height: 10), filter]) : Row(children: [Expanded(flex: 3, child: search), const SizedBox(width: 10), Expanded(flex: 2, child: filter)]);
-        }),
-      ),
-      const SizedBox(height: 12),
-      Row(children: [block(width: 130, height: 15), const Spacer(), block(width: 70, height: 10)]),
-      const SizedBox(height: 9),
+      LayoutBuilder(builder: (context, constraints) {
+        final search = block(height: 46);
+        final filter = block(height: 46);
+        return constraints.maxWidth < 560
+          ? Column(children: [search, const SizedBox(height: 10), filter])
+          : Row(children: [
+              Expanded(flex: 3, child: search),
+              const SizedBox(width: 10),
+              Expanded(flex: 2, child: filter),
+            ]);
+      }),
+      const SizedBox(height: 8),
       ...List.generate(4, (_) => Padding(
         padding: const EdgeInsets.only(bottom: 9),
         child: _glassRow(padding: const EdgeInsets.all(14), child: LayoutBuilder(builder: (context, constraints) {
-          final identity = Row(children: [block(width: 36, height: 36, radius: 10), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 190, height: 13), const SizedBox(height: 7), block(width: 120, height: 10), const SizedBox(height: 6), block(width: 215, height: 10)]))]);
+          final identity = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            block(width: 190, height: 20),
+            const SizedBox(height: 6),
+            block(width: 120, height: 17),
+            const SizedBox(height: 4),
+            block(width: 215, height: 16),
+          ]);
           final metadata = Column(crossAxisAlignment: CrossAxisAlignment.end, children: [block(width: 105, height: 10), const SizedBox(height: 7), block(width: 72, height: 18, radius: 20)]);
           return constraints.maxWidth < 480 ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [identity, const SizedBox(height: 12), metadata]) : Row(children: [Expanded(child: identity), const SizedBox(width: 14), metadata]);
         })),
