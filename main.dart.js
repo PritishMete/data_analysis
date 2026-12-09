@@ -35028,11 +35028,11 @@ break
 case 6:case 1:return A.r(q,r)
 case 2:return A.q(o.at(-1),r)}})
 return A.t($async$a0F,r)},
-Bj(){var s=0,r=A.u(t.H),q,p=2,o=[],n,m,l,k,j,i,h,g,f,e,d,c,b,a,a0
-var $async$Bj=A.p(function(a1,a2){if(a1===1){o.push(a2)
-s=p}for(;;)switch(s){case 0:b=A.bpm()
-a=$.a0D
-if(a!=null&&b!==a){B.c.f9($.Bk,new A.aCs(b))
+Bj(){var s=0,r=A.u(t.H),q,p=2,o=[],n,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1
+var $async$Bj=A.p(function(a2,a3){if(a2===1){o.push(a3)
+s=p}for(;;)switch(s){case 0:a=A.bpm()
+a0=$.a0D
+if(a0!=null&&a!==a0){B.c.f9($.Bk,new A.aCs(a))
 $.Bh=$.wF=null
 $.Bi=!1
 $.a0E=$.a0D=null}s=3
@@ -35040,7 +35040,7 @@ return A.h(A.aCr(),$async$Bj)
 case 3:if($.wF==null){s=1
 break}s=4
 return A.h(A.a0F(),$async$Bj)
-case 4:a=t.N,g=t.z
+case 4:a0=t.N,g=t.z
 case 5:if(!($.Bk.length!==0)){s=6
 break}f=$.a0D
 if(f!=null&&A.bpm()!==f){s=1
@@ -35053,8 +35053,9 @@ d=e==null?null:e.c}else d=null
 m=d
 l=m!=null&&m.length!==0
 if(f&&!l){s=1
-break}k=A.c6($.bnw()+"/v1/diagnostics/events",0,null)
-f=A.w(a,g)
+break}c=l?"/v1/admin/events":"/v1/diagnostics/events"
+k=A.c6($.bnw()+c,0,null)
+f=A.w(a0,g)
 f.n(0,"session_id",$.wF)
 f.n(0,"correlation_id",J.k(n,"correlation_id"))
 f.n(0,"category",J.k(n,"category"))
@@ -35065,12 +35066,12 @@ if(!l)f.n(0,"claim_secret",$.Bh)
 j=f
 p=8
 f=$.bnx()
-i=A.w(a,a)
+i=A.w(a0,a0)
 J.aZ(i,"Content-Type","application/json")
 if(l)J.aZ(i,"Authorization","Bearer "+m)
 s=11
 return A.h(f.jw("POST",k,i,B.x.eL(j,null),null).d9(0,B.e5),$async$Bj)
-case 11:h=a2
+case 11:h=a3
 if(h.b===429||h.b>=500){s=1
 break}s=h.b<200||h.b>=300?12:13
 break
@@ -35086,7 +35087,7 @@ p=2
 s=10
 break
 case 8:p=7
-a0=o.pop()
+a1=o.pop()
 s=1
 break
 s=10
