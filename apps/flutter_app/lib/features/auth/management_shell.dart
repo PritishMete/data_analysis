@@ -2634,21 +2634,17 @@ class _ManagementShellState extends State<ManagementShell> {
           )),
         ));
       }),
-      const SizedBox(height: 13),
+      const SizedBox(height: 16),
       Row(children: [
         Expanded(child: _sectionSkeletonBlock(width: 160, height: 15)),
         const Spacer(),
         _sectionSkeletonBlock(width: 76, height: 11),
       ]),
-      const SizedBox(height: 9),
-      LayoutBuilder(builder: (context, constraints) {
-        final columns = constraints.maxWidth < 760 ? 1 : 2;
-        final gap = 12.0;
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(spacing: gap, runSpacing: gap, children: List.generate(4, (_) =>
-          SizedBox(width: width, child: branchCard()),
-        ));
-      }),
+      const SizedBox(height: 11),
+      for (var i = 0; i < 3; i++) ...[
+        if (i > 0) const SizedBox(height: 10),
+        branchCard(),
+      ],
       const SizedBox(height: 13),
       _sectionSkeletonPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _sectionSkeletonBlock(width: 154, height: 14),
