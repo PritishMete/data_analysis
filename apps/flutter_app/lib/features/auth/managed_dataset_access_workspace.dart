@@ -16,6 +16,43 @@ import 'management_navigation.dart';
 
 String _managedDatasetSha256(Uint8List bytes) => sha256.convert(bytes).toString();
 
+class _DatasetUploadProgressRing extends StatelessWidget {
+  const _DatasetUploadProgressRing({required this.progress});
+
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final determinate = progress > 0;
+    final percent = (progress.clamp(0.0, 1.0) * 100).round();
+    return Semantics(
+      label: determinate
+          ? 'Dataset upload $percent percent complete'
+          : 'Preparing dataset upload',
+      value: determinate ? '$percent%' : null,
+      child: SizedBox(
+        width: 58,
+        height: 58,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            CircularProgressIndicator(
+              value: determinate ? progress.clamp(0.0, 1.0) : null,
+              strokeWidth: 7,
+              backgroundColor: Colors.white.withValues(alpha: .14),
+              color: const Color(0xFF42D6FF),
+            ),
+            if (determinate)
+              Text('$percent%', style: const TextStyle(
+                color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700,
+              )),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class ManagedDatasetAccessWorkspace extends StatefulWidget {
   const ManagedDatasetAccessWorkspace({
     super.key,
@@ -219,6 +256,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   int _rowsGeneration = 0;
   final Set<String> _pendingAccessOperations = <String>{};
   String _uploadStatus = 'Preparing upload…';
+  double _uploadProgress = 0;
   String? _pendingFilename;
   http.Client? _activeUploadClient;
   bool _hasLoadedCoreSnapshot = false;
@@ -1470,6 +1508,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
 
       _cancelUploadRequested = false;
+      _uploadProgress = 0;
       _uploadStatus = 'Sending CSV and waiting for storage confirmation…';
       StateSetter? updateUploadDialog;
       final uploadClient = http.Client();
@@ -1486,7 +1525,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             backgroundColor: const Color(0xFF0B1725),
             title: const Text('Importing dataset', style: TextStyle(color: Colors.white)),
             content: Row(children: [
-              SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, value: null)),
+              _DatasetUploadProgressRing(progress: _uploadProgress),
               const SizedBox(width: 12),
               Expanded(child: Text(_uploadStatus, style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
             ]),
@@ -1532,6 +1571,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         }
         stored = end;
         if (_cancelUploadRequested || !mounted) return;
+        _uploadProgress = (stored / file.size).clamp(0.0, 1.0);
         setState(() {
           _uploadStatus = stored == file.size
               ? 'File parts received. Verifying the dataset…'
@@ -1609,7 +1649,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
       final uploadedDatasetId = datasetResult['dataset_id']?.toString();
       if (!mounted) return;
-      setState(() { _uploadStatus = 'Verifying the saved dataset in the library…'; });
+      setState(() { _uploadProgress = 1; _uploadStatus = 'Verifying the saved dataset in the library…'; });
       updateUploadDialog?.call(() {});
       final refreshed = await _loadAllAuthorizedDatasets();
       if (!mounted) return;
