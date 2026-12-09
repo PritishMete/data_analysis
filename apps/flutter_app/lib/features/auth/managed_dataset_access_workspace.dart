@@ -135,8 +135,7 @@ class ManagedDatasetAccessSkeleton extends StatelessWidget {
         (capabilities.contains('dataset.copy.request') ||
             capabilities.contains('dataset.copy_requests.review') ||
             capabilities.contains('dataset.upload_grants.manage'));
-    final showUpload = !readOnly &&
-        capabilities.contains('dataset.upload.direct');
+    final showUpload = !readOnly && capabilities.contains('dataset.upload.direct');
 
     Widget stat(double width) => SizedBox(
       width: width,
