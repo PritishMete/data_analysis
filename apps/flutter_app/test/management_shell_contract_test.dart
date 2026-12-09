@@ -375,7 +375,9 @@ void main() {
     expect(source, contains("selectedLocation"));
     expect(source, contains("selectedSection"));
     expect(source, contains("final compact = constraints.maxWidth < 620"));
-    expect(source, contains("request('')"));
+    expect(source, contains('Future<Map<String, dynamic>> _loadAuditSnapshot() async'));
+    expect(source, contains("return const <String, dynamic>{\n        'audit': <Map<String, dynamic>>[]"));
+    expect(source, contains('_loadAuditSnapshot()'));
     expect(source, contains("maps(r[5]['invitations'])"));
     expect(source, contains('Widget invitationView()'));
     expect(source, contains("maps(r[5]['invitations'])"));
