@@ -13,18 +13,18 @@ void main() {
     expect(shell, contains("ManagementSection.dataAccess => 'Datasets & Access'"));
     expect(shell, contains('figmaWorkspaceUpload: true'));
 
-    expect(access, contains('width: width,\n      height: 872'));
+    expect(access, contains('width: width,\n      height: 680'));
     expect(access, contains('left: 0,\n            top: 160'));
     expect(access, contains('right: 0,\n            top: 160'));
     expect(access, contains('left: 0,\n            top: 424'));
-    expect(access, contains('left: 0,\n            top: 536'));
-    expect(access, contains('right: 0,\n            top: 824'));
+    
+    expect(access, contains('right: 0,\n            top: 632'));
     expect(access, contains('width: 208,\n            height: 48'));
 
     expect(access, contains('width: width,\n            height: 240'));
     expect(access, contains('width: 432,\n      height: 352'));
     expect(access, contains('width: width,\n      height: 88'));
-    expect(access, contains('width: width,\n      height: 520'));
+    expect(access, isNot(contains('width: width,\n      height: 520')));
   });
 
   test('dataset upload uses the exact workspace visual tokens and copy', () {
@@ -55,13 +55,17 @@ void main() {
       'Choose your source',
       'Let us check the details',
       'Keep control of your data',
-      'Preview your dataset',
+      'Preview',
+      'First 5 rows',
       'Private by default. Your source data is never modified.',
       'Continue to quality →',
     ]) {
       expect(source, contains(copy), reason: 'Missing reference copy: $copy');
     }
 
+    expect(source, contains('_previewCsvRows'));
+    expect(source, contains('_promptDatasetName(suggestedName, _previewCsvRows(file.bytes!))'));
+    expect(source, isNot(contains('_figmaPreviewPanel(dataset')));
     expect(source, contains('BorderRadius.circular(16)'));
     expect(source, contains('_FigmaDatasetDashedBorderPainter'));
   });
@@ -99,7 +103,7 @@ void main() {
     expect(access, contains('if (constraints.maxWidth >= 1100)'));
     expect(access, contains('_buildFigmaDatasetUploadDesktop(constraints.maxWidth)'));
     expect(access, contains('final leftWidth = width - 432 - 24;'));
-    expect(access, contains('_figmaPreviewPanel(dataset, width: width)'));
+    expect(access, isNot(contains('_figmaPreviewPanel(dataset, width: width)')));
     expect(access, contains('final tablet = constraints.maxWidth >= 720;'));
   });
   test('current upload design exposes the original dataset and access workflows', () {

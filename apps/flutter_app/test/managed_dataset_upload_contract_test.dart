@@ -103,7 +103,7 @@ void main() {
     expect(uploadEnd, greaterThan(uploadStart));
     final upload = source.substring(uploadStart, uploadEnd);
     expect(upload, contains('if (datasetId == null)'));
-    expect(upload, contains('datasetName = await _promptDatasetName(suggestedName)'));
+    expect(upload, contains('datasetName = await _promptDatasetName(suggestedName, _previewCsvRows(file.bytes!))'));
     expect(source, contains("import 'package:crypto/crypto.dart';"));
     expect(source, contains('String _managedDatasetSha256(Uint8List bytes)'));
     expect(source, contains('compute(_managedDatasetSha256, file.bytes!)'));

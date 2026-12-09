@@ -1165,7 +1165,37 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     } catch (e) { _snack(e); }
   }
 
-  Future<String?> _promptDatasetName(String suggestedName) async {
+  List<List<String>> _previewCsvRows(Uint8List bytes) {
+    final text = utf8.decode(bytes, allowMalformed: true);
+    final lines = text.split(RegExp(r'\r?\n')).where((line) => line.trim().isNotEmpty).take(6).toList();
+    final rows = <List<String>>[];
+    for (final line in lines) {
+      final values = <String>[];
+      final buffer = StringBuffer();
+      var quoted = false;
+      for (var i = 0; i < line.length; i++) {
+        final character = line[i];
+        if (character == '"') {
+          if (quoted && i + 1 < line.length && line[i + 1] == '"') {
+            buffer.write('"');
+            i++;
+          } else {
+            quoted = !quoted;
+          }
+        } else if (character == ',' && !quoted) {
+          values.add(buffer.toString().trim());
+          buffer.clear();
+        } else {
+          buffer.write(character);
+        }
+      }
+      values.add(buffer.toString().trim());
+      rows.add(values.take(5).toList());
+    }
+    return rows;
+  }
+
+  Future<String?> _promptDatasetName(String suggestedName, List<List<String>> previewRows) async {
     final controller = TextEditingController(text: suggestedName);
     try {
       return await showDialog<String>(
@@ -1188,6 +1218,80 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     color: TechColors.textMuted,
                     fontSize: 11,
                     height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Preview',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Text(
+                      'First 5 rows',
+                      style: TextStyle(
+                        color: TechColors.textMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF151922),
+                    border: Border.all(color: const Color(0xFF2B3344)),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  padding: const EdgeInsets.all(8),
+                  child: Table(
+                    columnWidths: const {
+                      0: FlexColumnWidth(1.1),
+                      1: FlexColumnWidth(1.2),
+                      2: FlexColumnWidth(1),
+                      3: FlexColumnWidth(1.2),
+                      4: FlexColumnWidth(1.1),
+                    },
+                    children: [
+                      for (var rowIndex = 0; rowIndex < previewRows.length; rowIndex++)
+                        TableRow(
+                          decoration: BoxDecoration(
+                            color: rowIndex == 0
+                                ? const Color(0xFF202A3A)
+                                : Colors.transparent,
+                          ),
+                          children: [
+                            for (var columnIndex = 0; columnIndex < 5; columnIndex++)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 7,
+                                ),
+                                child: Text(
+                                  columnIndex < previewRows[rowIndex].length
+                                      ? previewRows[rowIndex][columnIndex]
+                                      : '--',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: rowIndex == 0
+                                        ? const Color(0xFF66DFE8)
+                                        : Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: rowIndex == 0
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1405,7 +1509,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         final suggestedName = file.name
             .replaceFirst(RegExp(r'\.csv$', caseSensitive: false), '')
             .trim();
-        datasetName = await _promptDatasetName(suggestedName);
+        datasetName = await _promptDatasetName(suggestedName, _previewCsvRows(file.bytes!));
         if (datasetName == null || !mounted) return;
       }
 
@@ -2164,106 +2268,12 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     );
   }
 
-  Widget _figmaPreviewPanel(Map<String, dynamic>? dataset, {double width = 1160}) {
-    final columnStride = (width - 40) / 5;
-    final columns = _figmaPreviewColumns();
-    final hasUploadedDataset = dataset != null;
-    final previewRows = rows.take(10).toList();
-    final detectedColumns = profile?['column_names'] is List
-        ? (profile!['column_names'] as List).length
-        : int.tryParse((dataset?['column_count'] ?? '').toString()) ??
-            columns.length;
-
-    return Container(
-      width: width,
-      height: 520,
-      decoration: BoxDecoration(
-        color: _figmaPanel,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _figmaLine),
-      ),
-      child: Stack(
-        children: [
-          const Positioned(
-            left: 24,
-            top: 20,
-            child: Text(
-              'Preview your dataset',
-              style: TextStyle(
-                color: _figmaText,
-                fontSize: 18,
-                height: 1.45,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Positioned(
-            left: 24,
-            top: 53,
-            child: Text(
-              'First 10 rows · '+
-                  detectedColumns.toString() +
-                  ' columns detected',
-              style: const TextStyle(
-                color: _figmaMuted,
-                fontSize: 12,
-                height: 1.45,
-              ),
-            ),
-          ),
-          for (var columnIndex = 0;
-              columnIndex < columns.length && columnIndex < 5;
-              columnIndex++)
-            Positioned(
-              left: 24 + columnStride * columnIndex,
-              top: 96,
-              width: columnStride - 34,
-              child: Text(
-                columns[columnIndex],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _figmaMuted,
-                  fontSize: 11,
-                  height: 1.45,
-                ),
-              ),
-            ),
-          for (var rowIndex = 0; rowIndex < 10; rowIndex++)
-            for (var columnIndex = 0;
-                columnIndex < columns.length && columnIndex < 5;
-                columnIndex++)
-              Positioned(
-                left: 24 + columnStride * columnIndex,
-                top: 132 + 36.0 * rowIndex,
-                width: columnStride - 34,
-                child: Text(
-                  hasUploadedDataset && rowIndex < previewRows.length
-                      ? _figmaPreviewValue(
-                          previewRows[rowIndex],
-                          columns[columnIndex],
-                        )
-                      : '--',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _figmaText,
-                    fontSize: 13,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildFigmaDatasetUploadDesktop(double width) {
     final leftWidth = width - 432 - 24;
     final dataset = _figmaDataset();
     return SizedBox(
       width: width,
-      height: 872,
+      height: 680,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -2320,14 +2330,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             top: 424,
             child: _figmaUploadedRow(dataset, width: leftWidth),
           ),
-          Positioned(
-            left: 0,
-            top: 536,
-            child: _figmaPreviewPanel(dataset, width: width),
-          ),
           const Positioned(
             left: 0,
-            top: 840,
+            top: 648,
             width: 620,
             child: Text(
               '◊ Private by default. Your source data is never modified.',
@@ -2340,7 +2345,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           ),
           Positioned(
             right: 0,
-            top: 824,
+            top: 632,
             width: 208,
             height: 48,
             child: Material(
@@ -2456,11 +2461,6 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           fit: BoxFit.fitWidth,
           alignment: Alignment.topLeft,
           child: _figmaUploadedRow(dataset),
-        ),
-        const SizedBox(height: 24),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: _figmaPreviewPanel(dataset),
         ),
         const SizedBox(height: 28),
         Wrap(
