@@ -2268,106 +2268,12 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     );
   }
 
-  Widget _figmaPreviewPanel(Map<String, dynamic>? dataset, {double width = 1160}) {
-    final columnStride = (width - 40) / 5;
-    final columns = _figmaPreviewColumns();
-    final hasUploadedDataset = dataset != null;
-    final previewRows = rows.take(10).toList();
-    final detectedColumns = profile?['column_names'] is List
-        ? (profile!['column_names'] as List).length
-        : int.tryParse((dataset?['column_count'] ?? '').toString()) ??
-            columns.length;
-
-    return Container(
-      width: width,
-      height: 520,
-      decoration: BoxDecoration(
-        color: _figmaPanel,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _figmaLine),
-      ),
-      child: Stack(
-        children: [
-          const Positioned(
-            left: 24,
-            top: 20,
-            child: Text(
-              'Preview your dataset',
-              style: TextStyle(
-                color: _figmaText,
-                fontSize: 18,
-                height: 1.45,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Positioned(
-            left: 24,
-            top: 53,
-            child: Text(
-              'First 10 rows · '+
-                  detectedColumns.toString() +
-                  ' columns detected',
-              style: const TextStyle(
-                color: _figmaMuted,
-                fontSize: 12,
-                height: 1.45,
-              ),
-            ),
-          ),
-          for (var columnIndex = 0;
-              columnIndex < columns.length && columnIndex < 5;
-              columnIndex++)
-            Positioned(
-              left: 24 + columnStride * columnIndex,
-              top: 96,
-              width: columnStride - 34,
-              child: Text(
-                columns[columnIndex],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _figmaMuted,
-                  fontSize: 11,
-                  height: 1.45,
-                ),
-              ),
-            ),
-          for (var rowIndex = 0; rowIndex < 10; rowIndex++)
-            for (var columnIndex = 0;
-                columnIndex < columns.length && columnIndex < 5;
-                columnIndex++)
-              Positioned(
-                left: 24 + columnStride * columnIndex,
-                top: 132 + 36.0 * rowIndex,
-                width: columnStride - 34,
-                child: Text(
-                  hasUploadedDataset && rowIndex < previewRows.length
-                      ? _figmaPreviewValue(
-                          previewRows[rowIndex],
-                          columns[columnIndex],
-                        )
-                      : '--',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _figmaText,
-                    fontSize: 13,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildFigmaDatasetUploadDesktop(double width) {
     final leftWidth = width - 432 - 24;
     final dataset = _figmaDataset();
     return SizedBox(
       width: width,
-      height: 872,
+      height: 680,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -2426,7 +2332,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           ),
           const Positioned(
             left: 0,
-            top: 840,
+            top: 648,
             width: 620,
             child: Text(
               '◊ Private by default. Your source data is never modified.',
@@ -2439,7 +2345,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           ),
           Positioned(
             right: 0,
-            top: 824,
+            top: 632,
             width: 208,
             height: 48,
             child: Material(
