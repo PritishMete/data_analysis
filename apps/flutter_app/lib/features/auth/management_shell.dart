@@ -2759,10 +2759,20 @@ class _ManagementShellState extends State<ManagementShell> {
     ]);
   }
 
-  Widget _dataAccessSkeleton() => ManagedDatasetAccessSkeleton(
-    capabilities: _loadingCapabilities,
-    readOnly: _loadingReadOnlyWorkspace,
-  );
+  Widget _dataAccessSkeleton() {
+    final savedPanel = RefreshNavigation.read('dataset_panel');
+    final access = savedPanel == 'access' ||
+        (savedPanel == null &&
+            !_loadingCapabilities.contains('dataset.view.original') &&
+            !_loadingCapabilities.contains('dataset.upload') &&
+            !_loadingCapabilities.contains('dataset.upload.direct'));
+    return FigmaDatasetLoadingSkeleton(
+      access: access,
+      showTabs: true,
+      capabilities: _loadingCapabilities,
+      readOnly: _loadingReadOnlyWorkspace,
+    );
+  }
 
   Widget _roleOverviewSkeleton({
     required bool teamWorkspace,
