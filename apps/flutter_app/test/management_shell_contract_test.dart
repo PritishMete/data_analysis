@@ -274,7 +274,9 @@ void main() {
     expect(source, contains('Widget _organizationSkeleton()'));
     expect(source, contains('Widget _peopleSkeleton()'));
     expect(source, contains('Widget _dataAccessSkeleton()'));
-    expect(source, contains('ManagedDatasetAccessSkeleton'));
+    expect(source, contains('FigmaDatasetLoadingSkeleton('));
+    expect(source, contains('showTabs: true'));
+    expect(source, contains('access: access'));
     expect(source, contains("title: 'Team management'"));
     expect(source, contains("title: 'Team operations'"));
     expect(source, contains("title: 'Analytical workspace'"));
