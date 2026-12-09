@@ -1965,36 +1965,6 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     return size + 'Upload complete · ' + rowCount + ' rows detected';
   }
 
-  List<String> _figmaPreviewColumns() {
-    final profileColumns = ((profile?['column_names'] as List?) ?? const [])
-        .map((value) => value.toString())
-        .where((value) => value.isNotEmpty)
-        .toList();
-    if (profileColumns.isNotEmpty) return profileColumns.take(5).toList();
-    if (rows.isNotEmpty && rows.first['row_data'] is Map) {
-      return Map<String, dynamic>.from(rows.first['row_data'])
-          .keys
-          .take(5)
-          .toList();
-    }
-    return const ['--', '--', '--', '--', '--'];
-  }
-
-  String _figmaPreviewValue(Map<String, dynamic> row, String column) {
-    final data = row['row_data'] is Map
-        ? Map<String, dynamic>.from(row['row_data'])
-        : row;
-    final raw = data[column];
-    if (raw == null) return '—';
-    if (raw is num &&
-        (column.toLowerCase().contains('revenue') ||
-            column.toLowerCase().contains('amount') ||
-            column.toLowerCase().contains('sales'))) {
-      return '\$' + raw.toString();
-    }
-    return raw.toString();
-  }
-
   Widget _figmaUploadDropZone({required bool enabled, double width = 704}) {
     return CustomPaint(
       painter: const _FigmaDatasetDashedBorderPainter(),
