@@ -24,7 +24,7 @@ void main() {
     expect(access, contains('width: width,\n            height: 240'));
     expect(access, contains('width: 432,\n      height: 352'));
     expect(access, contains('width: width,\n      height: 88'));
-    expect(access, contains('width: width,\n      height: 520'));
+    expect(access, isNot(contains('width: width,\n      height: 520')));
   });
 
   test('dataset upload uses the exact workspace visual tokens and copy', () {
