@@ -127,11 +127,11 @@ jobs:
           esac
           test "${INSIGHTFLOW_FIREBASE_WEB_PROJECT_ID}" = "insightflow-5a23d"
           api_origin="$(printf '%s' "$INSIGHTFLOW_BACKEND_URL" | tr -d '\r\n')"
-          if [ "$api_origin" != 'https://data-analysis-oajs.onrender.com' ]; then
-            echo '::error::Production API origin does not match the approved Render backend.'
+          if [ "$api_origin" != 'https://waicgx6cdisw2ahaxka4yb2kfu0tlxau.lambda-url.ap-southeast-2.on.aws' ]; then
+            echo '::error::Production API origin does not match the approved Lambda backend.'
             exit 1
           fi
-          echo "Production API host: data-analysis-oajs.onrender.com"
+          echo "Production API host: waicgx6cdisw2ahaxka4yb2kfu0tlxau.lambda-url.ap-southeast-2.on.aws"
           curl --fail --silent --show-error --retry 3 --retry-delay 5 --retry-all-errors --connect-timeout 15 --max-time 120 "$api_origin/health" | python -c "import json,sys; d=json.load(sys.stdin); assert d.get('status') == 'ok' and d.get('database_ready') is True, 'Backend database is not ready'"
 
       - name: Build Flutter web
