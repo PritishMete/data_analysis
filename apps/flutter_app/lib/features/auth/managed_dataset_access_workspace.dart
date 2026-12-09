@@ -1337,7 +1337,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     if (_uploading) return;
     _uploading = true;
     if (mounted) setState(() {});
-    var uploadDialogOpen = false;
+    DialogRoute<void>? uploadDialogRoute;
     try {
       // Keep the native/browser file picker immediate; ask for the dataset
       // label before resolving remote scope or starting the upload.
@@ -1476,8 +1476,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       _activeUploadClient = uploadClient;
       if (mounted) {
         setState(() {});
-        uploadDialogOpen = true;
-        unawaited(showDialog<void>(
+        final navigator = Navigator.of(context, rootNavigator: true);
+        final route = DialogRoute<void>(
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialogState) {
@@ -1488,13 +1488,13 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             content: Row(children: [
               SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, value: _uploadProgress > 0 ? _uploadProgress : null)),
               const SizedBox(width: 12),
-              Expanded(child: Text(_uploadProgress > 0 ? 'Uploading CSV · ${(_uploadProgress * 100).round()}%' : 'Preparing upload…', style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
+              Expanded(child: Text(_uploadProgress >= 1 ? 'Waiting for server confirmation...' : _uploadProgress > 0 ? 'Preparing CSV · ${(_uploadProgress * 100).round()}%' : 'Preparing upload…', style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
             ]),
             actions: [
               TextButton(
                 onPressed: () {
                   _cancelUploadRequested = true;
-                  uploadDialogOpen = false;
+                  updateUploadDialog = null;
                   _activeUploadClient?.close();
                   Navigator.of(dialogContext).pop();
                 },
@@ -1503,7 +1503,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             ],
           );
           }),
-        ));
+        );
+        uploadDialogRoute = route;
+        unawaited(navigator.push(route));
       }
       Future<http.StreamedResponse> sendUpload({String? replaceId, bool confirmDuplicate = false}) async {
         final request = http.MultipartRequest(
@@ -1548,7 +1550,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             },
           ),
         )).timeout(const Duration(minutes: 5));
-        await outgoing.sink.close();
+        await outgoing.sink.close().timeout(const Duration(minutes: 5));
         return responseFuture.timeout(const Duration(minutes: 5));
       }
 
@@ -1635,10 +1637,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     } finally {
       _activeUploadClient?.close();
       _activeUploadClient = null;
+      final route = uploadDialogRoute;
+      if (route != null && route.isActive) {
+        route.navigator?.removeRoute(route);
+      }
       if (mounted) {
-        if (uploadDialogOpen) {
-          Navigator.of(context, rootNavigator: true).pop();
-        }
         setState(() { _uploading = false; });
       } else {
         _uploading = false;
