@@ -1200,137 +1200,165 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     try {
       return await showDialog<String>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: const Color(0xFF0B1725),
-          title: const Text(
-            'Name this dataset',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: SizedBox(
-            width: 380,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Choose the name that will appear in InsightFlow and be saved with the dataset in the database.',
-                  style: TextStyle(
-                    color: TechColors.textMuted,
-                    fontSize: 11,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        builder: (dialogContext) {
+          final viewport = MediaQuery.sizeOf(dialogContext);
+          return Dialog(
+            backgroundColor: const Color(0xFF0B0D12),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: Color(0xFF2B3344)),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 486,
+                maxHeight: viewport.height - 32,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 16, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Preview',
+                      'Name this dataset',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const Text(
-                      'First 5 rows',
-                      style: TextStyle(
-                        color: TechColors.textMuted,
-                        fontSize: 11,
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      maxLength: 255,
+                      textInputAction: TextInputAction.done,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: const InputDecoration(
+                        labelText: 'Dataset name',
+                        hintText: 'e.g. Retail Sales 2026',
+                        counterText: '',
                       ),
+                      onSubmitted: (value) {
+                        final name = value.trim();
+                        if (name.isNotEmpty) {
+                          Navigator.of(dialogContext).pop(name);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Preview',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Text(
+                          'First 5 rows',
+                          style: TextStyle(
+                            color: TechColors.textMuted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF151922),
+                            border: Border.all(color: const Color(0xFF2B3344)),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          padding: const EdgeInsets.all(8),
+                          child: Table(
+                            columnWidths: const {
+                              0: FlexColumnWidth(1.1),
+                              1: FlexColumnWidth(1.2),
+                              2: FlexColumnWidth(1),
+                              3: FlexColumnWidth(1.2),
+                              4: FlexColumnWidth(1.1),
+                            },
+                            children: [
+                              for (var rowIndex = 0; rowIndex < previewRows.length; rowIndex++)
+                                TableRow(
+                                  decoration: BoxDecoration(
+                                    color: rowIndex == 0
+                                        ? const Color(0xFF202A3A)
+                                        : Colors.transparent,
+                                  ),
+                                  children: [
+                                    for (var columnIndex = 0; columnIndex < 5; columnIndex++)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 6,
+                                        ),
+                                        child: Text(
+                                          columnIndex < previewRows[rowIndex].length
+                                              ? previewRows[rowIndex][columnIndex]
+                                              : '--',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: rowIndex == 0
+                                                ? const Color(0xFF66DFE8)
+                                                : Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: rowIndex == 0
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.of(dialogContext).pop(),
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 10),
+                        FilledButton(
+                          onPressed: () {
+                            final name = controller.text.trim();
+                            if (name.isNotEmpty) {
+                              Navigator.of(dialogContext).pop(name);
+                            }
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF78DEAF),
+                            foregroundColor: const Color(0xFF0B0D12),
+                            minimumSize: const Size(132, 40),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: const Text('Continue upload'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF151922),
-                    border: Border.all(color: const Color(0xFF2B3344)),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  padding: const EdgeInsets.all(8),
-                  child: Table(
-                    columnWidths: const {
-                      0: FlexColumnWidth(1.1),
-                      1: FlexColumnWidth(1.2),
-                      2: FlexColumnWidth(1),
-                      3: FlexColumnWidth(1.2),
-                      4: FlexColumnWidth(1.1),
-                    },
-                    children: [
-                      for (var rowIndex = 0; rowIndex < previewRows.length; rowIndex++)
-                        TableRow(
-                          decoration: BoxDecoration(
-                            color: rowIndex == 0
-                                ? const Color(0xFF202A3A)
-                                : Colors.transparent,
-                          ),
-                          children: [
-                            for (var columnIndex = 0; columnIndex < 5; columnIndex++)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 7,
-                                ),
-                                child: Text(
-                                  columnIndex < previewRows[rowIndex].length
-                                      ? previewRows[rowIndex][columnIndex]
-                                      : '--',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: rowIndex == 0
-                                        ? const Color(0xFF66DFE8)
-                                        : Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: rowIndex == 0
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  maxLength: 255,
-                  textInputAction: TextInputAction.done,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'Dataset name',
-                    hintText: 'e.g. Retail Sales 2026',
-                  ),
-                  onSubmitted: (value) {
-                    final name = value.trim();
-                    if (name.isNotEmpty) {
-                      Navigator.of(dialogContext).pop(name);
-                    }
-                  },
-                ),
-              ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('CANCEL'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final name = controller.text.trim();
-                if (name.isNotEmpty) {
-                  Navigator.of(dialogContext).pop(name);
-                }
-              },
-              child: const Text('CONTINUE TO UPLOAD'),
-            ),
-          ],
-        ),
+          );
+        },
       );
     } finally {
       controller.dispose();
