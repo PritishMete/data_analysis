@@ -1873,7 +1873,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           .take(5)
           .toList();
     }
-    return const ['order_id', 'date', 'region', 'segment', 'revenue'];
+    return const ['--', '--', '--', '--', '--'];
   }
 
   String _figmaPreviewValue(Map<String, dynamic> row, String column) {
@@ -2167,7 +2167,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   Widget _figmaPreviewPanel(Map<String, dynamic>? dataset, {double width = 1160}) {
     final columnStride = (width - 40) / 5;
     final columns = _figmaPreviewColumns();
-    final previewRows = rows.take(3).toList();
+    final hasUploadedDataset = dataset != null;
+    final previewRows = rows.take(10).toList();
     final detectedColumns = profile?['column_names'] is List
         ? (profile!['column_names'] as List).length
         : int.tryParse((dataset?['column_count'] ?? '').toString()) ??
@@ -2175,7 +2176,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
 
     return Container(
       width: width,
-      height: 256,
+      height: 520,
       decoration: BoxDecoration(
         color: _figmaPanel,
         borderRadius: BorderRadius.circular(16),
@@ -2200,7 +2201,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             left: 24,
             top: 53,
             child: Text(
-              'First 3 rows · ' +
+              'First 10 rows · '+
                   detectedColumns.toString() +
                   ' columns detected',
               style: const TextStyle(
@@ -2228,7 +2229,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                 ),
               ),
             ),
-          for (var rowIndex = 0; rowIndex < 3; rowIndex++)
+          for (var rowIndex = 0; rowIndex < 10; rowIndex++)
             for (var columnIndex = 0;
                 columnIndex < columns.length && columnIndex < 5;
                 columnIndex++)
@@ -2237,12 +2238,12 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                 top: 132 + 36.0 * rowIndex,
                 width: columnStride - 34,
                 child: Text(
-                  rowIndex < previewRows.length
+                  hasUploadedDataset && rowIndex < previewRows.length
                       ? _figmaPreviewValue(
                           previewRows[rowIndex],
                           columns[columnIndex],
                         )
-                      : '—',
+                      : '--',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
