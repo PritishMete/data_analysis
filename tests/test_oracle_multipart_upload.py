@@ -55,3 +55,31 @@ def test_abort_upload_cancels_stale_multipart_session():
         Key=f"organizations/org/uploads/{UPLOAD}/original.csv",
         UploadId="session",
     )
+
+
+def test_cleanup_preserves_completed_object():
+    client = Mock()
+    assert OracleDatasetObjects(client, "bucket").cleanup_upload("org", UPLOAD, "session") is False
+    client.abort_multipart_upload.assert_not_called()
+
+
+def test_cleanup_releases_only_after_confirmed_absence():
+    client = Mock()
+    client.head_object.side_effect = missing()
+    assert OracleDatasetObjects(client, "bucket").cleanup_upload("org", UPLOAD, "session") is True
+    client.abort_multipart_upload.assert_called_once()
+
+
+def test_cleanup_failure_does_not_confirm_release():
+    client = Mock()
+    client.head_object.side_effect = missing()
+    client.abort_multipart_upload.side_effect = RuntimeError("unavailable")
+    with pytest.raises(RuntimeError):
+        OracleDatasetObjects(client, "bucket").cleanup_upload("org", UPLOAD, "session")
+
+
+def test_cleanup_keeps_unknown_multipart_reservation():
+    client = Mock()
+    client.head_object.side_effect = missing()
+    assert OracleDatasetObjects(client, "bucket").cleanup_upload("org", UPLOAD, None) is False
+    client.abort_multipart_upload.assert_not_called()
