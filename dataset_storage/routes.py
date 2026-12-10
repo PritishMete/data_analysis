@@ -200,6 +200,9 @@ def complete_oracle_dataset_upload(
 
             options = dict(filename=filename, dataset_name=dataset_name, dataset_id=dataset_id,
                            replace_dataset_id=replace_dataset_id, confirm_duplicate=confirm_duplicate)
+            from firebase_authz.supabase_provider import _identity
+            provider, subject = _identity(claims)
+            options["verified_identity"] = {"uid": str(claims["uid"]), "provider": provider, "sub": subject}
             if row["status"] == "processing":
                 state = enqueue(db, upload_id, options)
                 return JSONResponse(status_code=202 if state != "failed" else 422,

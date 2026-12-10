@@ -1569,7 +1569,30 @@ def upload_managed_dataset_stream(
     location_id: str | None = None,
     verified_oracle_upload_id: str | None = None,
 ) -> dict[str, Any]:
-    claims = _claims(token)
+    return _publish_authorized_stream(
+        workspace_id=workspace_id, claims=_claims(token), filename=filename, stream=stream,
+        content_type=content_type, dataset_name=dataset_name, provider=provider,
+        dataset_id=dataset_id, replace_dataset_id=replace_dataset_id,
+        confirm_duplicate=confirm_duplicate, location_id=location_id,
+        verified_oracle_upload_id=verified_oracle_upload_id,
+    )
+
+
+def _publish_authorized_stream(
+    *,
+    workspace_id: str,
+    claims: dict[str, Any],
+    filename: str,
+    stream: BinaryIO,
+    content_type: str | None,
+    dataset_name: str | None = None,
+    provider: SupabaseDatasetStorageProvider | None = None,
+    dataset_id: str | None = None,
+    replace_dataset_id: str | None = None,
+    confirm_duplicate: bool = False,
+    location_id: str | None = None,
+    verified_oracle_upload_id: str | None = None,
+) -> dict[str, Any]:
     requested_new_dataset = dataset_id is None
     if replace_dataset_id is not None:
         if dataset_id is not None and dataset_id != replace_dataset_id:

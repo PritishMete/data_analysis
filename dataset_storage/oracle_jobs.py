@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 
 PUBLICATION_FIELDS = frozenset({
-    "filename", "dataset_name", "dataset_id", "replace_dataset_id", "confirm_duplicate",
+    "filename", "dataset_name", "dataset_id", "replace_dataset_id", "confirm_duplicate", "verified_identity",
 })
 
 
