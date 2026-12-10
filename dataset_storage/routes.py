@@ -129,7 +129,7 @@ def reserve_oracle_dataset_upload(
 ):
     from core.db import SessionLocal
     from .oracle_objects import OracleDatasetObjects
-    from .oracle_reservations import reserve_upload
+    from .oracle_reservations import cleanup_expired_uploads, reserve_upload
     from .service import _authorize_upload, _claims
 
     try:
@@ -139,6 +139,7 @@ def reserve_oracle_dataset_upload(
         organization = str(scope["organization_id"])
         objects = OracleDatasetObjects.from_environment()
         with SessionLocal() as db:
+            cleanup_expired_uploads(db, objects)
             upload_id = reserve_upload(
                 db, organization_id=organization, workspace_id=workspace,
                 principal_id=str(claims["uid"]), location_id=str(scope["location_id"]),
@@ -613,3 +614,4 @@ def managed_dataset_delete(
         )
     except Exception as exc:
         raise _map_error(exc)
+
