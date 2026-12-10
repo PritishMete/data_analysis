@@ -155,6 +155,48 @@ def reserve_oracle_dataset_upload(
         raise _map_error(exc)
 
 
+
+@router.get("/oracle/uploads/{upload_id}/status")
+def oracle_dataset_upload_status(
+    upload_id: UUID,
+    authorization: str | None = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+):
+    from core.db import SessionLocal
+    from sqlalchemy import text
+    from .service import _authorize_upload, _claims
+
+    try:
+        token = _token(authorization)
+        workspace = _workspace(workspace_id, authorization)
+        claims = _claims(token)
+        with SessionLocal() as db:
+            row = db.execute(text("""
+                SELECT r.organization_id, r.location_id, r.dataset_id,
+                       r.status AS reservation_status, j.state AS job_state
+                FROM oracle_dataset_upload_reservations r
+                LEFT JOIN oracle_dataset_jobs j USING (upload_id)
+                WHERE r.upload_id=:id AND r.workspace_id=:workspace
+                  AND r.principal_id=:principal
+            """), {"id": upload_id, "workspace": workspace,
+                   "principal": str(claims["uid"])}).mappings().one_or_none()
+        if row is None:
+            raise FileNotFoundError("Upload reservation not found.")
+        scope = _authorize_upload(claims, workspace, location_id=row["location_id"])
+        if str(scope["organization_id"]) != row["organization_id"]:
+            raise PermissionDenied("Dataset upload scope changed.")
+        status = row["job_state"] or row["reservation_status"]
+        result = {"upload_id": str(upload_id), "status": status}
+        if status == "ready":
+            result["dataset"] = get_managed_dataset(
+                workspace_id=workspace, token=token, dataset_id=row["dataset_id"])
+        if status == "failed":
+            result["error"] = "Dataset processing failed."
+        return result
+    except Exception as exc:
+        raise _map_error(exc)
+
+
 @router.post("/oracle/uploads/{upload_id}/complete")
 def complete_oracle_dataset_upload(
     upload_id: UUID,
