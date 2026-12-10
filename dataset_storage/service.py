@@ -1712,6 +1712,7 @@ def _publish_authorized_stream(
             ),
             uploaded_by=str(context.get("principal_id") or claims["uid"]),
             existing_dataset_id=dataset_id,
+            reserved_new_dataset_id=verified_oracle_upload_id if dataset_id is None else None,
             content_type=content_type or "text/csv",
             max_bytes=MAX_DATASET_BYTES,
             oracle_metadata_only=verified_oracle_upload_id is not None,
