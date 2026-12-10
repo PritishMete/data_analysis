@@ -128897,9 +128897,9 @@ break
 case 4:p=3
 e9=o.pop()
 d4=A.a3(e9)
-if(m.r)m.hG("Upload connection cancelled. Refresh the dataset list before retrying because the server may already have received the CSV.")
-else if(d4 instanceof A.hX||d4 instanceof A.mB)m.hG("The upload connection ended before confirmation. The server may have completed the import. Refresh the dataset list before retrying to avoid a duplicate upload.")
-else m.hG(d4)
+if(m.r)m.hG("Previous upload was cancelled before confirmation. Refresh the dataset list, then retry when ready.")
+else if(d4 instanceof A.hX||d4 instanceof A.mB)m.hG("Previous upload failed because the connection ended before confirmation. Refresh the dataset list, then retry; the incomplete upload will be cleaned up automatically.")
+else m.hG("Previous upload failed: "+A.m(d4)+" Refresh the dataset list, then retry when ready.")
 n.push(6)
 s=5
 break
