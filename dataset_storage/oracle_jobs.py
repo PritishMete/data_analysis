@@ -26,21 +26,23 @@ def enqueue(db, upload_id, options):
     return job["state"]
 
 
-def claim(db):
+def claim(db, workspace_id):
     # A replacement worker can recover a job after the previous lease expires.
     return db.execute(text("""
         WITH candidate AS (
-            SELECT upload_id FROM oracle_dataset_jobs
-            WHERE (state='queued' AND available_at <= now())
-               OR (state='processing' AND lease_until <= now())
-            ORDER BY available_at, created_at
-            LIMIT 1 FOR UPDATE SKIP LOCKED
+            SELECT q.upload_id FROM oracle_dataset_jobs q
+            JOIN oracle_dataset_upload_reservations r USING (upload_id)
+            WHERE r.workspace_id=:workspace AND r.status='processing'
+              AND ((q.state='queued' AND q.available_at <= now())
+                OR (q.state='processing' AND q.lease_until <= now()))
+            ORDER BY q.available_at, q.created_at
+            LIMIT 1 FOR UPDATE OF q SKIP LOCKED
         )
         UPDATE oracle_dataset_jobs j SET state='processing', attempts=attempts+1,
             lease_token=:token, lease_until=now()+interval '5 minutes', updated_at=now()
         FROM candidate WHERE candidate.upload_id=j.upload_id
         RETURNING j.upload_id, j.lease_token, j.attempts, j.publication_options
-    """), {"token": uuid4()}).mappings().one_or_none()
+    """), {"token": uuid4(), "workspace": workspace_id}).mappings().one_or_none()
 
 
 def renew(db, upload_id, token):

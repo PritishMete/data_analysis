@@ -15,9 +15,9 @@ from dataset_storage.service import _authorize_upload, _publish_authorized_strea
 log = logging.getLogger(__name__)
 
 
-def process_one():
+def process_one(workspace_id):
     with SessionLocal.begin() as db:
-        job = claim(db)
+        job = claim(db, workspace_id)
     if job is None:
         return False
     upload_id, lease = job["upload_id"], job["lease_token"]
@@ -29,9 +29,9 @@ def process_one():
                 SELECT r.* FROM oracle_dataset_jobs j
                 JOIN oracle_dataset_upload_reservations r USING (upload_id)
                 WHERE j.upload_id=:id AND j.lease_token=:lease
-                  AND j.state='processing' AND r.status='processing'
+                  AND j.state='processing' AND r.status='processing' AND r.workspace_id=:workspace
                 FOR UPDATE OF j,r
-            '''), {"id": upload_id, "lease": lease}).mappings().one()
+            '''), {"id": upload_id, "lease": lease, "workspace": workspace_id}).mappings().one()
             options = dict(job["publication_options"])
             claims = options.pop("verified_identity")
             if claims["uid"] != row["principal_id"]:
@@ -83,8 +83,11 @@ def main():
     if not os.environ.get("DATABASE_URL"):
         raise RuntimeError("Worker database connection required")
     logging.basicConfig(level=logging.INFO)
+    workspace_id = os.environ['INSIGHTFLOW_WORKER_WORKSPACE_ID'].strip()
+    if not workspace_id:
+        raise RuntimeError('Worker workspace required')
     while True:
-        if not process_one():
+        if not process_one(workspace_id):
             time.sleep(15)
 
 
