@@ -194,10 +194,25 @@ def complete_oracle_dataset_upload(
             if row["status"] == "ready":
                 return {"success": True, "dataset": get_managed_dataset(
                     workspace_id=workspace, token=token, dataset_id=row["dataset_id"])}
+            from .oracle_jobs import enqueue
+            from fastapi.responses import JSONResponse
+            import os
+
+            options = dict(filename=filename, dataset_name=dataset_name, dataset_id=dataset_id,
+                           replace_dataset_id=replace_dataset_id, confirm_duplicate=confirm_duplicate)
+            if row["status"] == "processing":
+                state = enqueue(db, upload_id, options)
+                return JSONResponse(status_code=202 if state != "failed" else 422,
+                                    content={"upload_id": str(upload_id), "status": state})
             if row["status"] != "reserved" or not row["multipart_id"]:
                 raise ValueError("Upload is unavailable.")
             objects = OracleDatasetObjects.from_environment()
             objects.finish_upload(org, upload_id, row["multipart_id"], row["reserved_bytes"])
+            if os.environ.get("ORACLE_DATASET_JOB_QUEUE_ENABLED") == "1":
+                enqueue(db, upload_id, options)
+                db.execute(text("UPDATE oracle_dataset_upload_reservations SET status='processing' "
+                                "WHERE upload_id=:id"), {"id": upload_id})
+                return JSONResponse(status_code=202, content={"upload_id": str(upload_id), "status": "queued"})
             with TemporaryFile() as csv_file, closing(objects.open_version(org, upload_id)) as body:
                 copyfileobj(body, csv_file, length=1024 * 1024)
                 if csv_file.tell() != row["reserved_bytes"]:
