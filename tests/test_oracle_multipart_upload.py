@@ -43,3 +43,15 @@ def test_completion_checks_persisted_object_and_supports_retry():
     for _ in range(2):
         assert objects.finish_upload("org", UPLOAD, "session", 4) == "stored"
     client.complete_multipart_upload.assert_called_once()
+
+
+
+def test_abort_upload_cancels_stale_multipart_session():
+    client = Mock()
+    objects = OracleDatasetObjects(client, "bucket")
+    objects.abort_upload("org", UPLOAD, "session")
+    client.abort_multipart_upload.assert_called_once_with(
+        Bucket="bucket",
+        Key=f"organizations/org/uploads/{UPLOAD}/original.csv",
+        UploadId="session",
+    )
