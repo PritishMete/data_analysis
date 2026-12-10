@@ -1870,29 +1870,52 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         throw StateError('The server returned an invalid Oracle upload reservation.');
       }
       var stored = 0;
-      for (final url in urls) {
+      const parallelism = 3;
+      const maxAttempts = 3;
+      for (var batchStart = 0; batchStart < urls.length; batchStart += parallelism) {
         if (_cancelUploadRequested || !mounted) return;
-        final uri = Uri.parse(url);
-        if (uri.scheme != 'https' ||
-            !uri.host.endsWith('.compat.objectstorage.ap-mumbai-1.oraclecloud.com')) {
-          throw StateError('The upload destination is invalid.');
+        final batchEnd = (batchStart + parallelism).clamp(0, urls.length).toInt();
+        final batch = <Future<void>>[];
+        for (var index = batchStart; index < batchEnd; index++) {
+          batch.add(() async {
+            final start = index * partBytes;
+            final end = (start + partBytes).clamp(0, file.size).toInt();
+            final part = Uint8List.sublistView(file.bytes!, start, end);
+            final uri = Uri.parse(urls[index]);
+            if (uri.scheme != 'https' ||
+                !uri.host.endsWith('.compat.objectstorage.ap-mumbai-1.oraclecloud.com')) {
+              throw StateError('The upload destination is invalid.');
+            }
+            Object? lastError;
+            for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+              try {
+                final receipt = await uploadClient.put(uri, body: part)
+                    .timeout(const Duration(minutes: 5));
+                if (receipt.statusCode < 200 || receipt.statusCode >= 300) {
+                  throw StateError('Oracle did not accept file part ${index + 1} (HTTP ${receipt.statusCode}).');
+                }
+                lastError = null;
+                break;
+              } catch (error) {
+                lastError = error;
+                if (attempt < maxAttempts && !_cancelUploadRequested) {
+                  await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
+                }
+              }
+            }
+            if (lastError != null) throw lastError!;
+            if (_cancelUploadRequested || !mounted) return;
+            stored += part.length;
+            _uploadProgress = (stored / file.size).clamp(0.0, 1.0);
+            setState(() {
+              _uploadStatus = stored == file.size
+                  ? 'File parts received. Verifying the dataset…'
+                  : 'Oracle received ${(stored * 100 ~/ file.size)}% of the CSV';
+            });
+            updateUploadDialog?.call(() {});
+          }());
         }
-        final end = (stored + partBytes).clamp(0, file.size).toInt();
-        final part = Uint8List.sublistView(file.bytes!, stored, end);
-        final receipt = await uploadClient.put(uri, body: part)
-            .timeout(const Duration(minutes: 5));
-        if (receipt.statusCode < 200 || receipt.statusCode >= 300) {
-          throw StateError('Oracle did not accept the file part (HTTP ${receipt.statusCode}).');
-        }
-        stored = end;
-        if (_cancelUploadRequested || !mounted) return;
-        _uploadProgress = (stored / file.size).clamp(0.0, 1.0);
-        setState(() {
-          _uploadStatus = stored == file.size
-              ? 'File parts received. Verifying the dataset…'
-              : 'Oracle received ${(stored * 100 ~/ file.size)}% of the CSV';
-        });
-        updateUploadDialog?.call(() {});
+        await Future.wait(batch);
       }
       Future<http.StreamedResponse> sendUpload({String? replaceId, bool confirmDuplicate = false}) {
         final request = http.Request('POST', Uri.parse(
