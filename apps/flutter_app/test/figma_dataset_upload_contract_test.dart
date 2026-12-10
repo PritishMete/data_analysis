@@ -135,4 +135,10 @@ void main() {
     expect(source, contains('Widget _resourcePanel('));
     expect(source, contains('Border.all(color: _figmaLine)'));
   });
+  test('dataset upload shows a recovery notification after failure', () {
+    final source = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
+    expect(source, contains('Previous upload was cancelled before confirmation.'));
+    expect(source, contains('Previous upload failed because the connection ended before confirmation.'));
+    expect(source, contains('the incomplete upload will be cleaned up automatically.'));
+  });
 }

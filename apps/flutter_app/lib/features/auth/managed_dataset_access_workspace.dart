@@ -1992,11 +1992,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
     } catch (e) {
       if (_cancelUploadRequested) {
-        _snack('Upload connection cancelled. Refresh the dataset list before retrying because the server may already have received the CSV.');
+        _snack('Previous upload was cancelled before confirmation. Refresh the dataset list, then retry when ready.');
       } else if (e is TimeoutException || e is http.ClientException) {
-        _snack('The upload connection ended before confirmation. The server may have completed the import. Refresh the dataset list before retrying to avoid a duplicate upload.');
+        _snack('Previous upload failed because the connection ended before confirmation. Refresh the dataset list, then retry; the incomplete upload will be cleaned up automatically.');
       } else {
-        _snack(e);
+        _snack('Previous upload failed: $e Refresh the dataset list, then retry when ready.');
       }
     } finally {
       _activeUploadClient?.close();
