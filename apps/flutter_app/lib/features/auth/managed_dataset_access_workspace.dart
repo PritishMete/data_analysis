@@ -1903,7 +1903,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                 }
               }
             }
-            if (lastError != null) throw lastError!;
+            if (lastError != null) throw lastError;
             if (_cancelUploadRequested || !mounted) return;
             stored += part.length;
             _uploadProgress = (stored / file.size).clamp(0.0, 1.0);
