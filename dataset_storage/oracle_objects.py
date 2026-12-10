@@ -86,6 +86,34 @@ class OracleDatasetObjects:
             UploadId=multipart,
         )
 
+    def cleanup_upload(self, organization_id, upload_id, multipart):
+        """Keep completed objects; abort only incomplete uploads with known IDs."""
+        from botocore.exceptions import ClientError
+
+        key = self._object(organization_id, upload_id)
+        try:
+            self.client.head_object(**key)
+            return False
+        except ClientError as exc:
+            if exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") != 404:
+                raise
+        # A missing multipart ID can mean a crash between OCI creation and DB save.
+        # Keep its allowance reserved until an operator reconciles that session.
+        if not multipart:
+            return False
+        try:
+            self.abort_upload(organization_id, upload_id, multipart)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") != "NoSuchUpload":
+                raise
+        try:
+            self.client.head_object(**key)
+            return False
+        except ClientError as exc:
+            if exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") != 404:
+                raise
+        return True
+
     def verify_upload(self, organization_id, upload_id, reserved_size):
         """Verify the stored size and return the ETag for subsequent conditional reads."""
         obj = self.client.head_object(**self._object(organization_id, upload_id))
