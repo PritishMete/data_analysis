@@ -79,6 +79,13 @@ class OracleDatasetObjects:
         """Caller must authorize the version and close the returned streaming body."""
         return self.client.get_object(**self._object(organization_id, upload_id))["Body"]
 
+    def abort_upload(self, organization_id, upload_id, multipart):
+        """Abort an abandoned multipart upload in OCI Object Storage."""
+        self.client.abort_multipart_upload(
+            **self._object(organization_id, upload_id),
+            UploadId=multipart,
+        )
+
     def verify_upload(self, organization_id, upload_id, reserved_size):
         """Verify the stored size and return the ETag for subsequent conditional reads."""
         obj = self.client.head_object(**self._object(organization_id, upload_id))
