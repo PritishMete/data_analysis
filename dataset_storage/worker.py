@@ -2,7 +2,8 @@
 import logging
 import os
 import time
-from contextlib import closing
+from urllib.parse import urlsplit
+import requests
 from tempfile import TemporaryFile
 
 from sqlalchemy import text
@@ -34,6 +35,7 @@ def process_one(workspace_id):
             '''), {"id": upload_id, "lease": lease, "workspace": workspace_id}).mappings().one()
             options = dict(job["publication_options"])
             claims = options.pop("verified_identity")
+            read_url = options.pop("object_read_url")
             if claims["uid"] != row["principal_id"]:
                 raise ValueError("Reservation identity mismatch")
             scope = _authorize_upload(claims, row["workspace_id"], location_id=row["location_id"])
@@ -47,10 +49,16 @@ def process_one(workspace_id):
                   AND v.storage_provider='oracle_object_storage' AND v.status='ready'
             '''), {"org":row["organization_id"], "object":str(upload_id)}).mappings().one_or_none()
             if published is None:
-                objects = OracleDatasetObjects.from_environment()
-                with closing(objects.open_version(row["organization_id"], upload_id)) as source, TemporaryFile() as stream:
+                key = OracleDatasetObjects(None, "insightflow-datasets")._object(row["organization_id"], upload_id)
+                parsed = urlsplit(read_url)
+                expected_host = os.environ["INSIGHTFLOW_OCI_NAMESPACE"] + ".compat.objectstorage.ap-mumbai-1.oraclecloud.com"
+                if parsed.scheme != "https" or parsed.netloc != expected_host or parsed.path != "/" + key["Bucket"] + "/" + key["Key"]:
+                    raise ValueError("Invalid job object reference")
+                with requests.get(read_url, stream=True, allow_redirects=False, timeout=(10, 60)) as response, TemporaryFile() as stream:
+                    if response.status_code != 200:
+                        raise RuntimeError("Oracle object read failed")
                     size = 0
-                    while block := source.read(1024 * 1024):
+                    for block in response.iter_content(1024 * 1024):
                         size += len(block)
                         if size > row["reserved_bytes"]:
                             raise ValueError("Object exceeds reservation")

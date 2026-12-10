@@ -254,7 +254,10 @@ def complete_oracle_dataset_upload(
             objects = OracleDatasetObjects.from_environment()
             objects.finish_upload(org, upload_id, row["multipart_id"], row["reserved_bytes"])
             if os.environ.get("ORACLE_DATASET_JOB_QUEUE_ENABLED") == "1":
-                enqueue(db, upload_id, options)
+                read_url = objects.client.generate_presigned_url(
+                    "get_object", Params=objects._object(org, upload_id), ExpiresIn=3600,
+                )
+                enqueue(db, upload_id, options, read_url=read_url)
                 db.execute(text("UPDATE oracle_dataset_upload_reservations SET status='processing' "
                                 "WHERE upload_id=:id"), {"id": upload_id})
                 return JSONResponse(status_code=202, content={"upload_id": str(upload_id), "status": "queued"})

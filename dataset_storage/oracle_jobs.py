@@ -10,10 +10,13 @@ PUBLICATION_FIELDS = frozenset({
 })
 
 
-def enqueue(db, upload_id, options):
+def enqueue(db, upload_id, options, *, read_url=None):
     if set(options) - PUBLICATION_FIELDS:
         raise ValueError("Unexpected publication option")
-    data = json.dumps(options)
+    stored = dict(options)
+    if read_url is not None:
+        stored['object_read_url'] = read_url
+    data = json.dumps(stored)
     db.execute(text("""
         INSERT INTO oracle_dataset_jobs(upload_id, publication_options)
         VALUES (:id, CAST(:options AS jsonb)) ON CONFLICT (upload_id) DO NOTHING
@@ -21,7 +24,7 @@ def enqueue(db, upload_id, options):
     job = db.execute(text("""
         SELECT state, publication_options FROM oracle_dataset_jobs WHERE upload_id=:id
     """), {"id": upload_id}).mappings().one()
-    if job["publication_options"] != options:
+    if {k: v for k, v in job["publication_options"].items() if k != "object_read_url"} != options:
         raise ValueError("Upload was already submitted with different options")
     return job["state"]
 
