@@ -56,7 +56,7 @@ Feature status: analysis and transformation routes are implemented; broad end-to
 ## Phase 5 — Production operations — IN PROGRESS
 
 - Objective: keep CI, health checks, deployment, security, and rollback reliable.
-- Evidence: `.github/workflows/`, `render.yaml`, `RELEASE_PROCESS.md`, `PRIVACY_DEPLOYMENT.md`.
+- Evidence: `.github/workflows/`, `Dockerfile`, `RELEASE_PROCESS.md`, `PRIVACY_DEPLOYMENT.md`.
 - Completed: backend CI, PostgreSQL checks, Flutter build checks, Render health path, and GitHub Pages verification workflows exist.
 - Pending: unify release evidence and keep deployment docs synchronized with current branch policy.
 - Blockers: external secrets, provider availability, and deployment approvals.

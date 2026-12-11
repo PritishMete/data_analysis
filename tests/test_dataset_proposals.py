@@ -475,11 +475,8 @@ def test_manager_cannot_delete_original_dataset_directly():
     assert "authorize_dataset_upload_scope" in delete_service
 
 
-def test_production_release_branch_and_render_service_are_aligned():
-    render = Path("render.yaml").read_text(encoding="utf-8")
+def test_production_release_workflows_are_pinned_to_main():
     workflow = Path(".github/workflows/production-authz-migrations.yml").read_text(encoding="utf-8")
-    assert "name: data_analysis" in render
-    assert "branch: main" in render
     assert "workflow_dispatch:" in workflow
     assert "  push:" not in workflow
     assert "environment: production" in workflow
@@ -520,11 +517,11 @@ def test_release_ci_tracks_the_active_render_branch_and_not_historical_feature_b
     assert "fix/protected-original-upload-grant-20261025" not in triggers
 
 
-def test_release_process_documents_manual_render_and_production_migration_controls():
+def test_release_process_documents_lambda_and_manual_production_migration_controls():
     guide = Path("RELEASE_PROCESS.md").read_text(encoding="utf-8")
     assert "main" in guide
-    assert "Auto-deploy is disabled" in guide
-    assert "main" in guide
+    assert "AWS Lambda" in guide
+    assert "production backend smoke workflow" in " ".join(guide.split())
     assert "manual" in guide.lower()
     workflow = Path(".github/workflows/production-authz-migrations.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in workflow

@@ -195,7 +195,7 @@ data_analysis/
 ├── .github/workflows/      # CI and deployment workflows
 ├── main.py                 # FastAPI application entry point
 ├── requirements.txt        # Python dependencies
-└── render.yaml             # Render service configuration
+└── Dockerfile              # AWS Lambda container image
 ```
 
 The Python backend currently remains at the repository root because the Render start command and Python module imports use that layout. Keep backend changes compatible with `uvicorn main:app` until a dedicated backend relocation is planned and its import/deployment paths are updated together.

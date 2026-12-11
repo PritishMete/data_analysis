@@ -471,7 +471,7 @@ if _production_environment:
     for _origin in (
         "https://insightflow-3e8.pages.dev",
         "https://pritishmete.github.io",
-        "https://insightflow-admin-portal.onrender.com",
+        "https://insightflow-admin.pages.dev",
     ):
         if _origin not in _CORS_ORIGINS:
             _CORS_ORIGINS.append(_origin)

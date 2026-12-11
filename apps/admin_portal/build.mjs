@@ -29,6 +29,9 @@ for (const [name, value] of Object.entries({ apiOrigin: config.apiOrigin, supaba
   let parsed;
   try { parsed = new URL(value); } catch { throw new Error(`${name} must be a valid URL.`); }
   if (production && parsed.protocol !== 'https:') throw new Error(`${name} must use HTTPS in production.`);
+  if (production && name === 'apiOrigin' && /(?:^|\.)onrender\.com\.?$/i.test(parsed.hostname)) {
+    throw new Error('Production admin API must use the InsightFlow Lambda backend.');
+  }
   if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error(`${name} must not contain credentials, query parameters, or fragments.`);
   if (!parsed.hostname) throw new Error(`${name} must include a hostname.`);
   if (parsed.pathname !== '/') throw new Error(`${name} must be an origin without a path.`);
