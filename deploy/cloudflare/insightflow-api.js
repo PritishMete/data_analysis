@@ -1,6 +1,5 @@
 const FRONTEND_ORIGIN = "https://insightflow-3e8.pages.dev";
-const UPSTREAM_ORIGIN = "http://127.0.0.1:8000";
-
+const UPSTREAM_ORIGIN = "https://waicgx6cdisw2ahaxka4yb2kfu0tlxau.lambda-url.ap-southeast-2.on.aws";
 const ALLOWED_METHODS = "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS";
 const ALLOWED_HEADERS = [
   "Authorization",
@@ -21,36 +20,24 @@ function corsHeaders(origin) {
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   });
-
-  if (origin === FRONTEND_ORIGIN) {
-    headers.set("Access-Control-Allow-Origin", FRONTEND_ORIGIN);
-  }
-
+  if (origin === FRONTEND_ORIGIN) headers.set("Access-Control-Allow-Origin", FRONTEND_ORIGIN);
   return headers;
 }
 
 function mergeVary(headers, value) {
-  const existing = headers.get("Vary");
-  const values = new Set((existing || "").split(",").map((part) => part.trim()).filter(Boolean));
+  const values = new Set((headers.get("Vary") || "").split(",").map((part) => part.trim()).filter(Boolean));
   values.add(value);
   headers.set("Vary", [...values].join(", "));
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request) {
     const incoming = new URL(request.url);
     const origin = request.headers.get("Origin");
-
-    if (origin && origin !== FRONTEND_ORIGIN) {
-      return new Response("Origin not allowed", { status: 403 });
-    }
-
+    if (origin && origin !== FRONTEND_ORIGIN) return new Response("Origin not allowed", { status: 403 });
     if (request.method === "OPTIONS") {
       const headers = corsHeaders(origin);
-      if (origin !== FRONTEND_ORIGIN) {
-        return new Response(null, { status: 403, headers });
-      }
-      return new Response(null, { status: 204, headers });
+      return new Response(null, { status: origin === FRONTEND_ORIGIN ? 204 : 403, headers });
     }
 
     const target = new URL(incoming.pathname + incoming.search, UPSTREAM_ORIGIN);
@@ -58,29 +45,18 @@ export default {
     requestHeaders.delete("host");
     requestHeaders.set("X-Forwarded-Host", incoming.host);
     requestHeaders.set("X-Forwarded-Proto", "https");
-
-    const init = {
-      method: request.method,
-      headers: requestHeaders,
-      redirect: "manual",
-    };
-
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      init.body = request.body;
-    }
+    const init = { method: request.method, headers: requestHeaders, redirect: "manual" };
+    if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
 
     try {
-      const upstreamRequest = new Request(target, init);
-      const upstreamResponse = await env.ORACLE_VPC.fetch(upstreamRequest);
+      const upstreamResponse = await fetch(new Request(target, init));
       const responseHeaders = new Headers(upstreamResponse.headers);
-
       if (origin === FRONTEND_ORIGIN) {
         for (const [name, value] of corsHeaders(origin)) {
           if (name.toLowerCase() !== "vary") responseHeaders.set(name, value);
         }
         mergeVary(responseHeaders, "Origin");
       }
-
       return new Response(upstreamResponse.body, {
         status: upstreamResponse.status,
         statusText: upstreamResponse.statusText,
