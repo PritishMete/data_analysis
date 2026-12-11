@@ -347,7 +347,10 @@ if _production_environment and not _docs_enabled:
 async def _application_lifespan(_app):
     # Starlette 1.x removed the legacy add_event_handler API. Keep required
     # application database initialization in the supported lifespan lifecycle.
-    _initialize_production_database()
+    # Mangum opens a lifespan for every invocation. Reuse successful
+    # initialization in a warm Lambda process and retry after a failed startup.
+    if not (os.getenv("AWS_LAMBDA_FUNCTION_NAME") and _PRODUCTION_READY):
+        _initialize_production_database()
     yield
 
 

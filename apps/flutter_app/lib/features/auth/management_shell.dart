@@ -160,7 +160,8 @@ class _ManagementShellState extends State<ManagementShell> {
       : <Map<String, dynamic>>[];
 
   static const _managementRequestTimeout = Duration(seconds: 45);
-  static const _managementReadAttemptTimeout = Duration(seconds: 22);
+  // A cold Lambda environment may need to verify the database schema first.
+  static const _managementReadAttemptTimeout = Duration(seconds: 45);
   Future<void>? _refreshFuture;
 
   Future<http.Response> _sendManagementRequest(
