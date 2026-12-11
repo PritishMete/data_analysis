@@ -517,11 +517,11 @@ def test_release_ci_tracks_the_active_render_branch_and_not_historical_feature_b
     assert "fix/protected-original-upload-grant-20261025" not in triggers
 
 
-def test_release_process_documents_manual_render_and_production_migration_controls():
+def test_release_process_documents_lambda_and_manual_production_migration_controls():
     guide = Path("RELEASE_PROCESS.md").read_text(encoding="utf-8")
     assert "main" in guide
-    assert "Auto-deploy is disabled" in guide
-    assert "main" in guide
+    assert "AWS Lambda" in guide
+    assert "production backend smoke workflow" in guide
     assert "manual" in guide.lower()
     workflow = Path(".github/workflows/production-authz-migrations.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in workflow
