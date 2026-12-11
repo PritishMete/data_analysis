@@ -521,7 +521,7 @@ def test_release_process_documents_lambda_and_manual_production_migration_contro
     guide = Path("RELEASE_PROCESS.md").read_text(encoding="utf-8")
     assert "main" in guide
     assert "AWS Lambda" in guide
-    assert "production backend smoke workflow" in guide
+    assert "production backend smoke workflow" in " ".join(guide.split())
     assert "manual" in guide.lower()
     workflow = Path(".github/workflows/production-authz-migrations.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in workflow
