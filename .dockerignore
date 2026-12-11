@@ -1,0 +1,11 @@
+.git
+.github
+.pytest_cache
+__pycache__
+*.pyc
+apps/flutter_app/build
+*.csv
+*.xlsx
+*.parquet
+.env
+.env.*
