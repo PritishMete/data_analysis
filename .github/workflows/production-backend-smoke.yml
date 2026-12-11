@@ -88,9 +88,9 @@ jobs:
           check_preflight /v1/managed-datasets/duplicate-check
 
           check_denied POST /v1/authz/organizations/register '{"organization_name":"__smoke__"}'
-          check_denied POST /v1/authz/invitations '{"workspace_id":"__smoke__","email":"__smoke__@example.com","role_id":"employee"}'
+          check_denied POST /v1/authz/invitations '{"workspace_id":"__smoke__","email":"__smoke__@example.com","role_id":"employee","location_id":"__smoke__"}'
           check_denied GET /v1/managed-datasets
-          check_denied POST /v1/managed-datasets/duplicate-check '{"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}'
+          check_denied POST /v1/managed-datasets/duplicate-check '{"file_sha256":"0000000000000000000000000000000000000000000000000000000000000000"}'
 
       - name: Verify diagnostic endpoint rejects invalid credentials
         run: |
