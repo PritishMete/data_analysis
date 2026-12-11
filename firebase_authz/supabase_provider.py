@@ -21,6 +21,7 @@ from .schema import ROLE_LEVELS
 from . import registration_diagnostics
 from .profile_validation import validate_profile_fields
 from .profile_crypto import protect_profile_value
+from .oracle_email import send_email
 from .supabase_admin import (
     SupabaseAdminConfigurationError,
     SupabaseAdminOperationError,
@@ -615,6 +616,21 @@ def create_invitation(claims: dict[str, Any], workspace_id: str, email: str,
                    {"id": invitation_id, "org": workspace_id, "email": email,
                     "role": role_id, "expires": expiry, "creator": actor["principal_id"],
                     "auth_user": auth_user_id, "location": location_id, "delivery_status": delivery_status})
+    if delivery_status == "existing_account" and os.environ.get(
+        "ORACLE_EMAIL_DELIVERY_ENABLED", "false"
+    ).strip().lower() == "true":
+        try:
+            send_email(
+                email,
+                f"You have been added to {organization_name} on InsightFlow",
+                f"You have been added to {organization_name} with the {role_id.replace('_', ' ')} role. "
+                "Sign in to InsightFlow to continue.",
+            )
+        except Exception as exc:
+            logger.warning(
+                "oracle_invitation_notification_failed exception_class=%s",
+                exc.__class__.__name__,
+            )
     return {"invitation_id": invitation_id, "status": "invited",
             "email_delivery_status": delivery_status,
             "password_setup_required": password_setup_required}
