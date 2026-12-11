@@ -1,5 +1,6 @@
 """Startup readiness regressions for required Supabase authorization initialization."""
 
+import asyncio
 import os
 import unittest
 from unittest.mock import patch
@@ -9,6 +10,30 @@ from fastapi.testclient import TestClient
 
 
 class AuthorizationStartupReadinessTests(unittest.TestCase):
+    def test_lambda_reuses_successful_startup_and_retries_after_failure(self):
+        async def start():
+            async with main._application_lifespan(main.app):
+                self.assertTrue(main._PRODUCTION_READY)
+
+        def initialize():
+            main._PRODUCTION_READY = True
+
+        with (
+            patch.dict(os.environ, {"AWS_LAMBDA_FUNCTION_NAME": "insightflow-test"}),
+            patch.object(main, "_PRODUCTION_READY", False),
+            patch.object(
+                main, "_initialize_production_database",
+                side_effect=[RuntimeError("database unavailable"), None],
+            ) as startup,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "database unavailable"):
+                asyncio.run(start())
+            self.assertFalse(main._PRODUCTION_READY)
+            startup.side_effect = initialize
+            asyncio.run(start())
+            asyncio.run(start())
+            self.assertEqual(startup.call_count, 2)
+
     def test_schema_verification_rejects_missing_table(self):
         class Inspector:
             def has_table(self, name): return name != "diagnostic_events"
