@@ -1,3 +1,5 @@
+import json
+import re
 from pathlib import Path
 
 
@@ -28,3 +30,17 @@ def test_production_smoke_rejects_unauthenticated_dataset_access():
     assert "check_denied GET /v1/managed-datasets" in workflow
     assert "check_denied POST /v1/managed-datasets/duplicate-check" in workflow
     assert 'test "$status" = "401" || test "$status" = "403"' in workflow
+
+
+def test_production_smoke_posts_bodies_that_reach_authentication():
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+    bodies = {
+        path: json.loads(body)
+        for path, body in re.findall(r"check_denied POST (\S+) '([^']+)'", workflow)
+    }
+    assert {"workspace_id", "email", "role_id", "location_id"} <= bodies[
+        "/v1/authz/invitations"
+    ].keys()
+    assert re.fullmatch(
+        r"[0-9a-f]{64}", bodies["/v1/managed-datasets/duplicate-check"]["file_sha256"]
+    )
