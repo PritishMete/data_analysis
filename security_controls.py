@@ -26,7 +26,7 @@ def configured_origins() -> set[str]:
     raw = os.getenv("INSIGHTFLOW_CORS_ORIGINS", default)
     origins = {item.strip().rstrip("/") for item in raw.split(",") if item.strip()}
     if production:
-        origins.add("https://insightflow-admin-portal.onrender.com")
+        origins.add("https://insightflow-admin.pages.dev")
     return origins
 
 def validate_upload_filename(filename: str | None) -> str:

@@ -1,10 +1,10 @@
 # InsightFlow Deployment
 
-## Render backend
+## AWS Lambda backend
 
-`render.yaml` defines a Python web service named `data_analysis`, branch `main`, manual deploy trigger, build command `pip install -r requirements.txt`, start command `uvicorn main:app --host 0.0.0.0 --port $PORT`, and health check `/health`.
+Build the production commit with `docker buildx build --platform linux/amd64 --provenance=false --build-arg BUILD_GIT_SHA=<commit> --load -t insightflow-backend:<commit> .`. Push the image to the existing ECR repository and update the `insightflow-backend` Lambda function by image digest.
 
-The service depends on PostgreSQL/Supabase configuration. Secret values must be supplied through Render, not committed. Named variables include `DATABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_PROJECT_REF`, authentication/provider modes, privacy mode, and environment mode.
+Configure database and authentication credentials in Lambda. After deployment, verify `/health` and run the production backend smoke workflow from the deployed commit.
 
 ## Oracle Cloud VM backend
 
@@ -14,7 +14,7 @@ The backend can run on the Ubuntu Oracle VM without an application-code change. 
 
 Use the templates in `deploy/oracle/` for the systemd service and deployment starting point. Keep Supabase as the authentication and database provider. Store production values in the VM environment or a protected secrets file; never commit them.
 
-The Flutter Pages workflow reads the public API origin from the GitHub Actions repository variable `INSIGHTFLOW_BACKEND_URL`. Set it to the verified Oracle HTTPS origin only after health, authentication, authorization, CORS, upload, and TLS checks pass. Until then, Pages builds fail closed if the variable is missing.
+Use the Lambda Function URL for GitHub's `INSIGHTFLOW_BACKEND_URL` repository variable and the admin Cloudflare Pages production variable `INSIGHTFLOW_ADMIN_API`.
 
 ## GitHub Pages Flutter Web
 

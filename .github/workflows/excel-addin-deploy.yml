@@ -13,7 +13,7 @@ on:
       - 'migrations/**'
       - 'core/db.py'
       - 'requirements.txt'
-      - 'render.yaml'
+      - 'Dockerfile'
       - 'main.py'
       - 'tools/verify_excel_deployment.py'
       - '.github/workflows/excel-addin-deploy.yml'

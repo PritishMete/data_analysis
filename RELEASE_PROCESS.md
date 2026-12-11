@@ -2,41 +2,13 @@
 
 ## Canonical production architecture
 
-As verified on 24 November 2026, the production backend is the existing
-Render web service `data_analysis`
-(`https://data-analysis-oajs.onrender.com`). It deploys from `main`, uses
-`uvicorn main:app --host 0.0.0.0 --port $PORT`, checks `/health`. Auto-deploy is disabled.
+The production API runs on AWS Lambda as `insightflow-backend`. The Cloudflare
+API Worker forwards requests to its Function URL. Cloudflare Pages hosts the
+Flutter frontend and the admin portal. Both builds use the Lambda API origin.
+Oracle stores datasets and Supabase provides authentication and PostgreSQL.
 
-The Flutter web frontend is built and published to the repository's
-`gh-pages` branch by the GitHub Actions workflow
-`.github/workflows/flutter-web-pages.yml`. Its configured production URL is
-`https://pritishmete.github.io/data_analysis/`. The workflow builds the
-Flutter application, validates its auth integration and generated bundle,
-publishes the bundle to `gh-pages`, and deploys a GitHub Pages artifact.
-
-The repository source tree and workflow configuration contain no Cloudflare
-Worker/Wrangler configuration, Worker entry point, Cloudflare deployment
-workflow, or Cloudflare runtime dependency. The owner has explicitly removed
-the Cloudflare GitHub integration. Accordingly, Cloudflare Workers and Pages
-are not part of the current mandatory production release process. This is not
-a claim that the historical Cloudflare check succeeded, nor does it authorize
-deleting any separately hosted Cloudflare resource. If Cloudflare services
-are reintroduced into the production architecture, their ownership, runtime
-routes, deployment source, and health checks must be reviewed before they
-become release gates again.
-
-GitHub's existing check runs from before the integration was removed can
-remain visible on old PR commits. In particular, the historical
-`Workers Builds: insightflow` failure remains a failure in GitHub's record;
-it is retired from the current release gate because the owner removed that
-integration, not because the failed check was repaired or converted to a
-success. A historical Cloudflare Pages success is likewise not a current
-mandatory check.
-
-`main` is the canonical production source branch. Do not deploy a feature
-branch or assume that changing `render.yaml` updates the existing Render
-service. Any change to the production source branch requires a separately
-reviewed migration.
+The Flutter GitHub Pages workflow also publishes the repository's `gh-pages`
+bundle. The production source branch is `main`.
 
 ## Required validation before a release
 
@@ -83,9 +55,8 @@ reviewed migration.
    `confirm_production_migration` to true for the job to run. Do not dispatch
    it for a release unless a production migration has separately been reviewed
    and approved.
-8. Review the exact target commit and deployment plan before manually
-   deploying to Render. After deployment, verify the deployed SHA, service
-   status, `/health` response, and database readiness.
+8. Build and deploy the reviewed `main` commit to Lambda. Verify the deployed
+   SHA, service status, health response, and database readiness.
 
 ### Supabase Preview check: expected skip on this Free project
 
@@ -118,12 +89,9 @@ The `main` branch must have an active repository ruleset that:
 - Has no bypass actors and requires zero human approvals for this
   single-maintainer repository.
 
-Do not require Cloudflare Worker or Pages checks: the owner removed the
-Cloudflare GitHub integration and these checks are not part of the current
-production architecture. Do not require Supabase Preview while the documented
-Free-plan limitation applies. Verify the ruleset through GitHub repository
-settings or the rulesets API; documentation alone is not evidence that
-enforcement is active.
+Check the production Cloudflare deployment for changes affecting Pages or
+the API Worker. The Supabase Preview check remains optional while the
+documented Free-plan limitation applies.
 
 ## Production safety
 
@@ -134,7 +102,6 @@ enforcement is active.
 - Do not activate the Supabase Auth Hook as part of this release.
 - Do not claim an authentication protection is active unless its live
   production configuration has been independently verified.
-- The current Render Auto-deploy setting is disabled, so a new GitHub commit
-  does not itself deploy the service. Verify the exact commit in Render after
-  a manually triggered deployment.
+- Verify the exact Lambda build SHA after deployment and run the production
+  backend smoke workflow.
 - A documentation-only change does not require a production deployment.

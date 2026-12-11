@@ -1,8 +1,7 @@
 name: InsightFlow Production Backend Smoke
 
 on:
-  # Render auto-deploy is disabled. Run this only after manually deploying
-  # the selected release-branch commit, so the SHA check validates reality.
+  # Run after deploying the selected release-branch commit to Lambda.
   workflow_dispatch:
 
 permissions:
@@ -12,6 +11,8 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      API_ORIGIN: ${{ vars.INSIGHTFLOW_BACKEND_URL }}
     steps:
       - name: Require authoritative release branch
         run: |
@@ -24,10 +25,11 @@ jobs:
       - name: Verify production health and deployed commit
         run: |
           set -euo pipefail
+          test "${API_ORIGIN}" = "https://waicgx6cdisw2ahaxka4yb2kfu0tlxau.lambda-url.ap-southeast-2.on.aws"
           curl --fail --silent --show-error --retry 3 --retry-delay 5 \
-            https://data-analysis-oajs.onrender.com/health
+            "${API_ORIGIN}/health"
           echo
-          build_info="$(curl --fail --silent --show-error https://data-analysis-oajs.onrender.com/v1/build-info)"
+          build_info="$(curl --fail --silent --show-error "${API_ORIGIN}/v1/build-info")"
           echo "Production build info:"
           echo "$build_info"
           export BUILD_INFO="$build_info"
@@ -38,7 +40,7 @@ jobs:
           expected = os.environ["EXPECTED_SHA"]
           actual = info.get("backend_git_sha") or info.get("backend_commit")
           if actual != expected:
-              raise SystemExit(f"STALE_RENDER_BUILD: expected {expected}, got {actual}")
+              raise SystemExit(f"STALE_LAMBDA_BUILD: expected {expected}, got {actual}")
           PY
 
       - name: Verify registration and invitation CORS and auth boundaries
@@ -55,7 +57,7 @@ jobs:
               -H 'Access-Control-Request-Method: POST' \
               -H 'Access-Control-Request-Headers: authorization,content-type,x-insightflow-workspace-id,x-insightflow-branch-id' \
               -w '%{http_code}' \
-              "https://data-analysis-oajs.onrender.com$path")"
+              "${API_ORIGIN}$path")"
             echo "$path OPTIONS status: $status"
             cat "$headers_file"
             cat "$response_file"
@@ -69,11 +71,11 @@ jobs:
               status="$(curl --silent --show-error --output "$response_file" \
                 -X POST -H 'Content-Type: application/json' \
                 -d "$body" -w '%{http_code}' \
-                "https://data-analysis-oajs.onrender.com$path")"
+                "${API_ORIGIN}$path")"
             else
               status="$(curl --silent --show-error --output "$response_file" \
                 -X "$method" -w '%{http_code}' \
-                "https://data-analysis-oajs.onrender.com$path")"
+                "${API_ORIGIN}$path")"
             fi
             echo "Unauthenticated $method $path status: $status"
             cat "$response_file"
@@ -98,7 +100,7 @@ jobs:
           status="$(curl --silent --show-error --output "$response_file" \
             -H "Authorization: Bearer ${invalid_token}" \
             -w '%{http_code}' \
-            https://data-analysis-oajs.onrender.com/v1/authz/provider-diagnostics)"
+            "${API_ORIGIN}/v1/authz/provider-diagnostics")"
           echo "Diagnostic status: $status"
           cat "$response_file"
           test "$status" = "401"

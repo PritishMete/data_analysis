@@ -9,7 +9,8 @@ def test_production_smoke_is_manual_and_pinned_to_release_branch():
     assert "workflow_dispatch:" in workflow
     assert 'refs/heads/main' in workflow
     assert 'EXPECTED_SHA="${GITHUB_SHA}"' in workflow
-    assert "STALE_RENDER_BUILD" in workflow
+    assert "STALE_LAMBDA_BUILD" in workflow
+    assert "onrender.com" not in workflow
     assert "/health" in workflow
     assert "/v1/build-info" in workflow
 

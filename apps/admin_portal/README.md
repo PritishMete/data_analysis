@@ -6,7 +6,7 @@ The build writes a non-secret `dist/config.js` bootstrap file from environment v
 
 ```text
 ADMIN_PORTAL_ENV=production
-INSIGHTFLOW_ADMIN_API=https://<existing-fastapi-origin>
+INSIGHTFLOW_ADMIN_API=https://<production-lambda-function-url>
 INSIGHTFLOW_SUPABASE_URL=https://<project>.supabase.co
 INSIGHTFLOW_SUPABASE_ANON_KEY=<public-anon-key>
 ```
