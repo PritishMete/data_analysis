@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from firebase_authz import email_unsubscribe
+from security_hardening import OriginProtectionMiddleware
 
 
 RECIPIENT = "9c37b589-455c-4aaf-aa0d-198a20dcaa39"
@@ -30,6 +31,7 @@ def client(monkeypatch):
         """))
     monkeypatch.setattr(email_unsubscribe, "SessionLocal", sessionmaker(bind=engine))
     app = FastAPI()
+    app.add_middleware(OriginProtectionMiddleware)
     app.include_router(email_unsubscribe.router, prefix="/v1/authz")
     with TestClient(app) as browser:
         yield browser
@@ -48,8 +50,10 @@ def test_get_only_displays_confirmation_and_post_stops_future_notifications(clie
     assert email_unsubscribe.notification_unsubscribe_url(RECIPIENT) == url
 
     token = re.search(r'name="token" value="([a-f0-9.]+)"', page.text).group(1)
-    for _ in range(2):
-        response = client.post("/v1/authz/email/unsubscribe", data={"token": token})
+    for origin in ("null", "https://api.example.test"):
+        response = client.post(
+            "/v1/authz/email/unsubscribe", data={"token": token}, headers={"Origin": origin}
+        )
         assert response.status_code == 200
         assert "unsubscribed" in response.text.lower()
 
@@ -72,3 +76,13 @@ def test_notifications_fail_closed_when_unsubscribe_is_not_configured(client, mo
     with pytest.raises(email_unsubscribe.UnsubscribeConfigurationError):
         email_unsubscribe.notification_unsubscribe_url(RECIPIENT)
     assert client.get("/v1/authz/email/unsubscribe", params={"token": "invalid"}).status_code == 400
+
+def test_other_origins_cannot_submit_an_unsubscribe_confirmation(client):
+    token = email_unsubscribe.notification_unsubscribe_url(RECIPIENT).split("token=")[1]
+    response = client.post(
+        "/v1/authz/email/unsubscribe",
+        data={"token": token},
+        headers={"Origin": "https://unrelated.example.test"},
+    )
+    assert response.status_code == 403
+    assert email_unsubscribe.notification_unsubscribe_url(RECIPIENT) is not None

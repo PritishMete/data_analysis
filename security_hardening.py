@@ -136,10 +136,19 @@ class OriginProtectionMiddleware:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-        if scope.get("method", "GET").upper() in {"POST", "PUT", "PATCH", "DELETE"}:
+        method = scope.get("method", "GET").upper()
+        if method in {"POST", "PUT", "PATCH", "DELETE"}:
             headers = {key.lower(): value.decode("latin1") for key, value in scope.get("headers", [])}
             origin = headers.get(b"origin")
-            if origin and origin.rstrip("/") not in configured_origins():
+            # The public confirmation form relies on the signed opt-out token, never cookies.
+            unsubscribe_origin = os.getenv("INSIGHTFLOW_EMAIL_UNSUBSCRIBE_ORIGIN", "").strip().rstrip("/")
+            unsubscribe_form = (
+                method == "POST"
+                and scope.get("path") == "/v1/authz/email/unsubscribe"
+                and bool(unsubscribe_origin)
+                and origin in {unsubscribe_origin, "null"}
+            )
+            if origin and origin.rstrip("/") not in configured_origins() and not unsubscribe_form:
                 await JSONResponse({"detail": "Cross-origin request rejected."}, status_code=403)(scope, receive, send)
                 return
             if headers.get(b"cookie") and not origin:
