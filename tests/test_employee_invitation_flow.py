@@ -130,7 +130,7 @@ def test_existing_account_invitation_respects_notification_opt_out(monkeypatch, 
         provider, "notification_unsubscribe_url",
         lambda user_id: None if opted_out else unsubscribe_link,
     )
-    monkeypatch.setattr(provider, "send_email", lambda to, subject, body: sent.append((to, body)))
+    monkeypatch.setattr(provider, "send_email", lambda to, subject, body, *, unsubscribe_url: sent.append((to, body, unsubscribe_url)))
     db = _FakeDb(_actor())
     _patch_invitation_db(monkeypatch, db)
 
@@ -169,7 +169,8 @@ def test_existing_account_invitation_respects_notification_opt_out(monkeypatch, 
     else:
         assert len(sent) == 1
         assert sent[0][0] == "existing@example.com"
-        assert unsubscribe_link in sent[0][1]
+        assert unsubscribe_link not in sent[0][1]
+        assert sent[0][2] == unsubscribe_link
 
 
 def test_existing_unconfirmed_auth_user_is_rejected_without_local_invitation(monkeypatch):

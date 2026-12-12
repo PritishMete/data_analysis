@@ -25,13 +25,20 @@ def _settings() -> tuple[str, int, str, str, str]:
     return host, port, username, password, sender
 
 
-def send_email(to: str, subject: str, text_body: str, *, html_body: str | None = None) -> None:
+def send_email(to: str, subject: str, text_body: str, *, html_body: str | None = None, unsubscribe_url: str | None = None) -> None:
     """Send one application email through Oracle SMTP using STARTTLS."""
     recipient = str(to or "").strip()
     if not recipient or "@" not in recipient:
         raise ValueError("A valid recipient email address is required.")
     host, port, username, password, sender = _settings()
     message = EmailMessage()
+    if unsubscribe_url:
+        if not unsubscribe_url.startswith("https://") or any(c.isspace() or c in "<>" for c in unsubscribe_url):
+            raise ValueError("Invalid unsubscribe URL")
+        # Keep the signed URL on one ASCII header line during SMTP serialization.
+        message.policy = message.policy.clone(max_line_length=998)
+        message["List-Unsubscribe"] = f"<{unsubscribe_url}>"
+        message["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     message["From"] = sender
     message["To"] = recipient
     message["Subject"] = str(subject or "").strip()

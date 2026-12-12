@@ -86,3 +86,15 @@ def test_other_origins_cannot_submit_an_unsubscribe_confirmation(client):
     )
     assert response.status_code == 403
     assert email_unsubscribe.notification_unsubscribe_url(RECIPIENT) is not None
+
+
+def test_one_click_requires_signed_url_and_explicit_post(client):
+    url = email_unsubscribe.notification_unsubscribe_url(RECIPIENT)
+    assert client.post(url).status_code == 400
+    data = {"List-Unsubscribe": "One-Click"}
+    assert client.post(url + "x", data=data).status_code == 400
+    assert email_unsubscribe.notification_unsubscribe_url(RECIPIENT) == url
+    assert client.post(url, data=data).status_code == 200
+    assert client.post(url, files={"List-Unsubscribe": (None, "One-Click")}).status_code == 200
+    assert email_unsubscribe.notification_unsubscribe_url(RECIPIENT) is None
+    assert email_unsubscribe.notification_unsubscribe_url(OTHER_RECIPIENT)

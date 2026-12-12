@@ -627,8 +627,8 @@ def create_invitation(claims: dict[str, Any], workspace_id: str, email: str,
                     email,
                     f"You have been added to {organization_name} on InsightFlow",
                     f"You have been added to {organization_name} with the {role_id.replace('_', ' ')} role. "
-                    "Sign in to InsightFlow to continue."
-                    f"\n\nUnsubscribe from optional InsightFlow notifications: {unsubscribe_url}",
+                    "Sign in to InsightFlow to continue.",
+                    unsubscribe_url=unsubscribe_url,
                 )
         except Exception as exc:
             logger.warning(

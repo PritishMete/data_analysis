@@ -7,7 +7,7 @@ import re
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from fastapi import APIRouter, Form, HTTPException
+from fastapi import APIRouter, Form, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from sqlalchemy import text
 
@@ -88,7 +88,15 @@ def confirm_unsubscribe(token: str = "") -> HTMLResponse:
 
 
 @router.post(_PATH, response_class=HTMLResponse)
-def unsubscribe(token: str = Form(default="")) -> HTMLResponse:
+def unsubscribe(
+    token: str = Form(default=""),
+    signed_token: str = Query(default="", alias="token"),
+    one_click: str = Form(default="", alias="List-Unsubscribe"),
+) -> HTMLResponse:
+    if signed_token or one_click:
+        if token or not signed_token or one_click != "One-Click":
+            raise HTTPException(400, "Invalid one-click request.", headers=_HEADERS)
+        token = signed_token
     recipient_digest = _verified_recipient(token)
     with SessionLocal.begin() as db:
         db.execute(text("""
