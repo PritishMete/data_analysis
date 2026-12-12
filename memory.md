@@ -131,3 +131,7 @@ The analysis route now supplies a back action in place of the floating InsightFl
 ### 2026-12-07 — Scope dataset metadata and restrict control-table privileges
 
 Schema-intelligence reads use the managed original-dataset policy for the requested dataset and any linked dataset disclosed in the response. Migration 0046 revokes and verifies client `TRUNCATE` privileges on the ten audited control tables. The migration is applied through the separate production migration workflow.
+
+### 2026-12-12 - Optional Oracle notification email opt-out
+
+Added a signed, account-scoped unsubscribe confirmation and a private opt-out table. Existing-account invitation notifications honor opt-outs and include the link. Production requires the reviewed migration, Lambda unsubscribe settings, and a live smoke test.

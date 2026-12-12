@@ -10,9 +10,11 @@ from .supabase_admin import SupabaseAdminConfigurationError, SupabaseAdminOperat
 from .supabase_auth import SupabaseAuthUnavailable
 
 from .captcha import router as captcha_router
+from .email_unsubscribe import router as email_unsubscribe_router
 
 router=APIRouter(prefix="/v1/authz",tags=["authorization"])
 router.include_router(captcha_router)
+router.include_router(email_unsubscribe_router)
 logger = logging.getLogger(__name__)
 
 class BootstrapRequest(BaseModel):

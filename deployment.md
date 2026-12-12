@@ -45,3 +45,14 @@ Verify `/health`, service status, deployment logs, and expected build identity. 
 ## Verification boundary
 
 Repository configuration proves intended commands, not that a deployment is live. Live status must be verified from Render/GitHub provider results for the specific commit.
+
+### Oracle notification email unsubscribe
+
+Migration `0048_email_notification_opt_outs.sql` stores account-scoped opt-outs for optional Oracle notification emails. The public link opens a confirmation page. A confirmed request stops future optional notifications across workspaces for that account. The unsubscribe endpoint does not require login or change workspace roles. Supabase Auth invitation, confirmation, and recovery emails use their existing flows.
+
+Apply the migration through the reviewed authorization migration workflow before deploying the backend. Publish the Cloudflare API Worker from the same change so the confirmation form can reach Lambda. Configure these Lambda variables through the environment or secrets store:
+
+- `INSIGHTFLOW_EMAIL_UNSUBSCRIBE_ORIGIN` is the public HTTPS API origin, for example `https://insightflow-api.jaiphotoshoot.workers.dev`.
+- `INSIGHTFLOW_EMAIL_UNSUBSCRIBE_SECRET` is a dedicated, randomly generated signing secret of at least 32 bytes. Share the same value across backend instances. Rotating this secret invalidates prior links while preserving saved opt-outs.
+
+With Oracle email enabled, an unavailable opt-out table or missing unsubscribe configuration suppresses optional email. The invitation record can still be created. A production smoke test should check the confirmation page, confirm the opt-out for a designated test account, and verify that the next optional notification is skipped.

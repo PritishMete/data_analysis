@@ -119,9 +119,18 @@ def test_new_email_creates_invitation_with_new_auth_user(monkeypatch):
     assert db.inserts[0]["auth_user"] == "auth-new-user"
 
 
-def test_existing_confirmed_auth_user_creates_existing_account_invitation(monkeypatch):
+@pytest.mark.parametrize("opted_out", [False, True])
+def test_existing_account_invitation_respects_notification_opt_out(monkeypatch, opted_out):
     import firebase_authz.supabase_provider as provider
 
+    unsubscribe_link = "https://api.example.test/v1/authz/email/unsubscribe?token=example"
+    sent = []
+    monkeypatch.setenv("ORACLE_EMAIL_DELIVERY_ENABLED", "true")
+    monkeypatch.setattr(
+        provider, "notification_unsubscribe_url",
+        lambda user_id: None if opted_out else unsubscribe_link,
+    )
+    monkeypatch.setattr(provider, "send_email", lambda to, subject, body: sent.append((to, body)))
     db = _FakeDb(_actor())
     _patch_invitation_db(monkeypatch, db)
 
@@ -155,6 +164,12 @@ def test_existing_confirmed_auth_user_creates_existing_account_invitation(monkey
     assert result["email_delivery_status"] == "existing_account"
     assert result["password_setup_required"] is False
     assert db.inserts[0]["auth_user"] == "auth-existing-user"
+    if opted_out:
+        assert sent == []
+    else:
+        assert len(sent) == 1
+        assert sent[0][0] == "existing@example.com"
+        assert unsubscribe_link in sent[0][1]
 
 
 def test_existing_unconfirmed_auth_user_is_rejected_without_local_invitation(monkeypatch):
