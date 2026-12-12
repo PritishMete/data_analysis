@@ -618,7 +618,7 @@ def create_invitation(claims: dict[str, Any], workspace_id: str, email: str,
                     "role": role_id, "expires": expiry, "creator": actor["principal_id"],
                     "auth_user": auth_user_id, "location": location_id, "delivery_status": delivery_status})
     if delivery_status == "existing_account" and os.environ.get(
-        "ORACLE_EMAIL_DELIVERY_ENABLED", "false"
+        "INSIGHTFLOW_MAIL_ENABLED", os.getenv("ORACLE_EMAIL_DELIVERY_ENABLED", "false")
     ).strip().lower() == "true":
         try:
             unsubscribe_url = notification_unsubscribe_url(auth_user_id)
@@ -632,7 +632,7 @@ def create_invitation(claims: dict[str, Any], workspace_id: str, email: str,
                 )
         except Exception as exc:
             logger.warning(
-                "oracle_invitation_notification_failed exception_class=%s",
+                "invitation_notification_failed exception_class=%s",
                 exc.__class__.__name__,
             )
     return {"invitation_id": invitation_id, "status": "invited",

@@ -1,7 +1,13 @@
-"""Small, server-only Oracle Email Delivery SMTP client."""
+"""Optional notification mail via Oracle SMTP or Gmail API."""
 from __future__ import annotations
 
+import base64
+import json
 import os
+from email import policy
+from email.headerregistry import Address
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -26,12 +32,45 @@ def _settings() -> tuple[str, int, str, str, str]:
     return host, port, username, password, sender
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _send_gmail(message: EmailMessage) -> None:
+    opener = build_opener(_NoRedirect())
+    grant = urlencode({
+        "grant_type": "refresh_token",
+        "refresh_token": os.environ["INSIGHTFLOW_GMAIL_REFRESH_TOKEN"],
+        "client_id": os.environ["INSIGHTFLOW_GMAIL_CLIENT_ID"],
+        "client_secret": os.environ["INSIGHTFLOW_GMAIL_CLIENT_SECRET"],
+    }).encode()
+    with opener.open(Request("https://oauth2.googleapis.com/token", data=grant), timeout=10) as response:
+        access = json.load(response)["access_token"]
+    raw = base64.urlsafe_b64encode(message.as_bytes(policy=policy.SMTP.clone(max_line_length=998))).decode()
+    request = Request(
+        "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        data=json.dumps({"raw": raw}).encode(),
+        headers={"Authorization": f"Bearer {access}", "Content-Type": "application/json"},
+    )
+    with opener.open(request, timeout=15) as response:
+        if not json.load(response).get("id"):
+            raise RuntimeError("Gmail did not confirm submission")
+
+
 def send_email(to: str, subject: str, text_body: str, *, html_body: str | None = None, unsubscribe_url: str | None = None) -> None:
-    """Send one application email through Oracle SMTP using STARTTLS."""
+    """Send through exactly one provider to avoid duplicate delivery."""
     recipient = str(to or "").strip()
     if not recipient or "@" not in recipient:
         raise ValueError("A valid recipient email address is required.")
-    host, port, username, password, sender = _settings()
+    provider = os.getenv("INSIGHTFLOW_MAIL_PROVIDER", "oracle").strip().lower()
+    if provider == "gmail":
+        sender = Address("InsightFlow", addr_spec=os.environ["INSIGHTFLOW_GMAIL_FROM"])
+        recipient = Address(addr_spec=recipient)
+    elif provider == "oracle":
+        host, port, username, password, sender = _settings()
+    else:
+        raise ValueError("Unknown notification provider")
     message = EmailMessage()
     if unsubscribe_url:
         if not unsubscribe_url.startswith("https://") or any(c.isspace() or c in "<>" for c in unsubscribe_url):
@@ -51,6 +90,8 @@ def send_email(to: str, subject: str, text_body: str, *, html_body: str | None =
     message.set_content(str(text_body or ""))
     if html_body:
         message.add_alternative(html_body, subtype="html")
+    if provider == "gmail":
+        return _send_gmail(message)
     with smtplib.SMTP(host, port, timeout=20) as smtp:
         smtp.starttls(context=ssl.create_default_context())
         smtp.login(username, password)
