@@ -38,6 +38,9 @@ class OracleEmailTests(unittest.TestCase):
                 assert b"List-Unsubscribe: <https://example.test/?token=" + b"a"*129 + b">" in message.as_bytes()
                 assert message["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
                 assert isinstance(message, EmailMessage)
+                url = message["List-Unsubscribe"].strip("<>")
+                assert message.get_body(("plain",)).get_content().rstrip().endswith(url)
+                assert f'href="{url}">Unsubscribe' in message.get_body(("html",)).get_content()
                 assert message["From"] == "sender@example.test"
                 assert message["To"] == "recipient@example.test"
 
@@ -46,7 +49,7 @@ class OracleEmailTests(unittest.TestCase):
         original = oracle_email.smtplib.SMTP
         oracle_email.smtplib.SMTP = fake
         try:
-            send_email("recipient@example.test", "Subject", "Body", unsubscribe_url="https://example.test/?token=" + "a"*129)
+            send_email("recipient@example.test", "Subject", "Body", html_body="<body>Body</body>", unsubscribe_url="https://example.test/?token=" + "a"*129)
         finally:
             oracle_email.smtplib.SMTP = original
 

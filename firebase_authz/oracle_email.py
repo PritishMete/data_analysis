@@ -5,6 +5,7 @@ import os
 import smtplib
 import ssl
 from email.message import EmailMessage
+from html import escape
 
 
 class OracleEmailConfigurationError(RuntimeError):
@@ -39,6 +40,11 @@ def send_email(to: str, subject: str, text_body: str, *, html_body: str | None =
         message.policy = message.policy.clone(max_line_length=998)
         message["List-Unsubscribe"] = f"<{unsubscribe_url}>"
         message["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+        text_body = f"{text_body.rstrip()}\n\nUnsubscribe from optional InsightFlow emails:\n{unsubscribe_url}"
+        if html_body:
+            footer = f'<p><a href="{escape(unsubscribe_url)}">Unsubscribe from optional InsightFlow emails</a></p>'
+            end = html_body.lower().rfind("</body>")
+            html_body = html_body + footer if end == -1 else html_body[:end] + footer + html_body[end:]
     message["From"] = sender
     message["To"] = recipient
     message["Subject"] = str(subject or "").strip()
