@@ -21,6 +21,7 @@ from .schema import ROLE_LEVELS
 from . import registration_diagnostics
 from .profile_validation import validate_profile_fields
 from .profile_crypto import protect_profile_value
+from .email_unsubscribe import notification_unsubscribe_url
 from .oracle_email import send_email
 from .supabase_admin import (
     SupabaseAdminConfigurationError,
@@ -620,12 +621,15 @@ def create_invitation(claims: dict[str, Any], workspace_id: str, email: str,
         "ORACLE_EMAIL_DELIVERY_ENABLED", "false"
     ).strip().lower() == "true":
         try:
-            send_email(
-                email,
-                f"You have been added to {organization_name} on InsightFlow",
-                f"You have been added to {organization_name} with the {role_id.replace('_', ' ')} role. "
-                "Sign in to InsightFlow to continue.",
-            )
+            unsubscribe_url = notification_unsubscribe_url(auth_user_id)
+            if unsubscribe_url is not None:
+                send_email(
+                    email,
+                    f"You have been added to {organization_name} on InsightFlow",
+                    f"You have been added to {organization_name} with the {role_id.replace('_', ' ')} role. "
+                    "Sign in to InsightFlow to continue."
+                    f"\n\nUnsubscribe from optional InsightFlow notifications: {unsubscribe_url}",
+                )
         except Exception as exc:
             logger.warning(
                 "oracle_invitation_notification_failed exception_class=%s",
