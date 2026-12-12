@@ -1974,6 +1974,41 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       final successBody = await response.stream.bytesToString().timeout(const Duration(seconds: 45));
       dynamic successDecoded;
       try { successDecoded = jsonDecode(successBody); } catch (_) {}
+      if (response.statusCode == 202) {
+        final deadline = DateTime.now().add(const Duration(minutes: 30));
+        var delaySeconds = 2;
+        while (mounted && !_cancelUploadRequested) {
+          if (DateTime.now().isAfter(deadline)) {
+            throw StateError('Upload received. Processing status could not be confirmed.');
+          }
+          setState(() {
+            _uploadStatus = successDecoded is Map && successDecoded['status'] == 'processing'
+                ? 'Processing the stored CSV…'
+                : 'CSV stored. Waiting for the dataset worker…';
+          });
+          updateUploadDialog?.call(() {});
+          await Future<void>.delayed(Duration(seconds: delaySeconds));
+          if (!mounted || _cancelUploadRequested) return;
+          if (delaySeconds < 10) delaySeconds += 2;
+          final poll = http.Request('GET', Uri.parse(
+              '$insightFlowBackendBaseUrl/v1/managed-datasets/oracle/uploads/$uploadId/status'));
+          poll.headers.addAll(uploadHeaders);
+          final current = await uploadClient.send(poll).timeout(const Duration(seconds: 45));
+          final body = await current.stream.bytesToString().timeout(const Duration(seconds: 45));
+          if (current.statusCode == 429 || current.statusCode >= 500) continue;
+          if (current.statusCode != 200) {
+            throw StateError('Unable to check the stored upload status.');
+          }
+          successDecoded = jsonDecode(body);
+          if (successDecoded is! Map) throw StateError('Invalid upload status.');
+          final state = successDecoded['status'];
+          if (state == 'ready') break;
+          if (state != 'queued' && state != 'processing') {
+            throw StateError('The stored dataset could not be processed.');
+          }
+        }
+        if (!mounted || _cancelUploadRequested) return;
+      }
       if (successDecoded is! Map || successDecoded['dataset'] is! Map) {
         throw StateError('The server did not confirm a published dataset.');
       }

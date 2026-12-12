@@ -269,6 +269,7 @@ class DatasetRegistryService:
         dataset_name: str,
         uploaded_by: str | None,
         existing_dataset_id: str | None = None,
+        reserved_new_dataset_id: str | None = None,
         content_type: str | None = None,
         max_bytes: int,
         chunk_rows: int = DEFAULT_CHUNK_ROWS,
@@ -400,6 +401,7 @@ class DatasetRegistryService:
                 dataset = existing
             else:
                 dataset = Dataset(
+                    **({"dataset_id": reserved_new_dataset_id} if reserved_new_dataset_id else {}),
                     organization_id=organization_id,
                     dataset_name=display_name,
                     uploaded_by=uploaded_by,

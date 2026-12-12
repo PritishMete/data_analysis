@@ -155,6 +155,48 @@ def reserve_oracle_dataset_upload(
         raise _map_error(exc)
 
 
+
+@router.get("/oracle/uploads/{upload_id}/status")
+def oracle_dataset_upload_status(
+    upload_id: UUID,
+    authorization: str | None = Header(default=None),
+    workspace_id: str | None = Header(default=None, alias="X-InsightFlow-Workspace-ID"),
+):
+    from core.db import SessionLocal
+    from sqlalchemy import text
+    from .service import _authorize_upload, _claims
+
+    try:
+        token = _token(authorization)
+        workspace = _workspace(workspace_id, authorization)
+        claims = _claims(token)
+        with SessionLocal() as db:
+            row = db.execute(text("""
+                SELECT r.organization_id, r.location_id, r.dataset_id,
+                       r.status AS reservation_status, j.state AS job_state
+                FROM oracle_dataset_upload_reservations r
+                LEFT JOIN oracle_dataset_jobs j USING (upload_id)
+                WHERE r.upload_id=:id AND r.workspace_id=:workspace
+                  AND r.principal_id=:principal
+            """), {"id": upload_id, "workspace": workspace,
+                   "principal": str(claims["uid"])}).mappings().one_or_none()
+        if row is None:
+            raise FileNotFoundError("Upload reservation not found.")
+        scope = _authorize_upload(claims, workspace, location_id=row["location_id"])
+        if str(scope["organization_id"]) != row["organization_id"]:
+            raise PermissionDenied("Dataset upload scope changed.")
+        status = row["job_state"] or row["reservation_status"]
+        result = {"upload_id": str(upload_id), "status": status}
+        if status == "ready":
+            result["dataset"] = get_managed_dataset(
+                workspace_id=workspace, token=token, dataset_id=row["dataset_id"])
+        if status == "failed":
+            result["error"] = "Dataset processing failed."
+        return result
+    except Exception as exc:
+        raise _map_error(exc)
+
+
 @router.post("/oracle/uploads/{upload_id}/complete")
 def complete_oracle_dataset_upload(
     upload_id: UUID,
@@ -194,10 +236,31 @@ def complete_oracle_dataset_upload(
             if row["status"] == "ready":
                 return {"success": True, "dataset": get_managed_dataset(
                     workspace_id=workspace, token=token, dataset_id=row["dataset_id"])}
+            from .oracle_jobs import enqueue
+            from fastapi.responses import JSONResponse
+            import os
+
+            options = dict(filename=filename, dataset_name=dataset_name, dataset_id=dataset_id,
+                           replace_dataset_id=replace_dataset_id, confirm_duplicate=confirm_duplicate)
+            from firebase_authz.supabase_provider import _identity
+            provider, subject = _identity(claims)
+            options["verified_identity"] = {"uid": str(claims["uid"]), "provider": provider, "sub": subject}
+            if row["status"] == "processing":
+                state = enqueue(db, upload_id, options)
+                return JSONResponse(status_code=202 if state != "failed" else 422,
+                                    content={"upload_id": str(upload_id), "status": state})
             if row["status"] != "reserved" or not row["multipart_id"]:
                 raise ValueError("Upload is unavailable.")
             objects = OracleDatasetObjects.from_environment()
             objects.finish_upload(org, upload_id, row["multipart_id"], row["reserved_bytes"])
+            if os.environ.get("ORACLE_DATASET_JOB_QUEUE_ENABLED") == "1":
+                read_url = objects.client.generate_presigned_url(
+                    "get_object", Params=objects._object(org, upload_id), ExpiresIn=3600,
+                )
+                enqueue(db, upload_id, options, read_url=read_url)
+                db.execute(text("UPDATE oracle_dataset_upload_reservations SET status='processing' "
+                                "WHERE upload_id=:id"), {"id": upload_id})
+                return JSONResponse(status_code=202, content={"upload_id": str(upload_id), "status": "queued"})
             with TemporaryFile() as csv_file, closing(objects.open_version(org, upload_id)) as body:
                 copyfileobj(body, csv_file, length=1024 * 1024)
                 if csv_file.tell() != row["reserved_bytes"]:
