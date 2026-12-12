@@ -34,7 +34,13 @@ export default {
   async fetch(request) {
     const incoming = new URL(request.url);
     const origin = request.headers.get("Origin");
-    if (origin && origin !== FRONTEND_ORIGIN) return new Response("Origin not allowed", { status: 403 });
+    // The unsubscribe page uses a token-protected HTML form with no-referrer.
+    const unsubscribeForm = request.method === "POST"
+      && incoming.pathname === "/v1/authz/email/unsubscribe"
+      && (origin === incoming.origin || origin === "null");
+    if (origin && origin !== FRONTEND_ORIGIN && !unsubscribeForm) {
+      return new Response("Origin not allowed", { status: 403 });
+    }
     if (request.method === "OPTIONS") {
       const headers = corsHeaders(origin);
       return new Response(null, { status: origin === FRONTEND_ORIGIN ? 204 : 403, headers });
