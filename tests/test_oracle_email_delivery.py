@@ -35,6 +35,8 @@ class OracleEmailTests(unittest.TestCase):
 
             def send_message(self, message):
                 self.sent = message
+                assert b"List-Unsubscribe: <https://example.test/?token=" + b"a"*129 + b">" in message.as_bytes()
+                assert message["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
                 assert isinstance(message, EmailMessage)
                 assert message["From"] == "sender@example.test"
                 assert message["To"] == "recipient@example.test"
@@ -44,7 +46,7 @@ class OracleEmailTests(unittest.TestCase):
         original = oracle_email.smtplib.SMTP
         oracle_email.smtplib.SMTP = fake
         try:
-            send_email("recipient@example.test", "Subject", "Body")
+            send_email("recipient@example.test", "Subject", "Body", unsubscribe_url="https://example.test/?token=" + "a"*129)
         finally:
             oracle_email.smtplib.SMTP = original
 
