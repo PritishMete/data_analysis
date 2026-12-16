@@ -1,0 +1,23 @@
+[Unit]
+Description=InsightFlow dataset processing worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=insightflow-worker
+Group=insightflow-worker
+WorkingDirectory=/opt/insightflow/dataset-worker
+EnvironmentFile=/etc/insightflow/dataset-worker.env
+Environment=DATA_ANALYSIS_RUNTIME_DIR=/var/lib/insightflow-worker
+ExecStart=/opt/insightflow/venv/bin/python -m dataset_storage.worker
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/insightflow-worker
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
