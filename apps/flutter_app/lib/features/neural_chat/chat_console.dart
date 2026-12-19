@@ -141,14 +141,49 @@ class ChatConsole extends StatelessWidget {
           text: (msg['text'] ?? '').toString(),
           isUser: msg['sender'] == 'user',
         );
-        if (!identical(state.activeKeyMessage, msg) ||
-            state.keySource != state.selectedSourceSheet) return bubble;
+        final verification = msg['verification'] is Map
+            ? Map<String, dynamic>.from(msg['verification'] as Map)
+            : null;
+        final confidence = msg['confidence']?.toString() ??
+            verification?['confidence']?.toString();
+        final details = verification?['checks'] is Map
+            ? Map<String, dynamic>.from(verification!['checks'] as Map)
+            : null;
+        final resultCard = confidence == null && details == null
+            ? null
+            : Card(
+                color: const Color(0x33233A4D),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ListTile(
+                    dense: true,
+                    title: Text('Confidence: ${confidence ?? 'Needs review'}',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  ),
+                  if (details != null)
+                    ExpansionTile(
+                      title: const Text('Verification details', style: TextStyle(color: Colors.white)),
+                      children: [
+                        for (final entry in details.entries)
+                          ListTile(dense: true, title: Text(entry.key.replaceAll('_', ' '), style: const TextStyle(color: Colors.white70)), trailing: Text(entry.value == true ? 'Pass' : 'Review', style: TextStyle(color: entry.value == true ? Colors.greenAccent : Colors.orangeAccent))),
+                        if ((verification?['clarification_required'] == true) || verification?['warning'] != null)
+                          ListTile(dense: true, title: Text((verification?['warning'] ?? 'Clarification required').toString(), style: const TextStyle(color: Colors.orangeAccent))),
+                      ],
+                    ),
+                ]),
+              );
+        if ((!identical(state.activeKeyMessage, msg) ||
+            state.keySource != state.selectedSourceSheet) && resultCard == null) return bubble;
+        if (resultCard != null && (!identical(state.activeKeyMessage, msg) ||
+            state.keySource != state.selectedSourceSheet)) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [bubble, resultCard]);
+        }
         final choices = msg['keyOptions'] as List;
         if (choices.isEmpty && state.fills.isEmpty) return bubble;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             bubble,
+            if (resultCard != null) resultCard,
             if (choices.isNotEmpty) KeyPicker(
               choices: choices,
               selectedKey: state.selectedKey,
