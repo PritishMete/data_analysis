@@ -272,10 +272,12 @@ window.localExcelCounts = function(snapshot, source) {
     return new Promise(resolve => {
         const cacheKey = typeof source === 'string' ? source : JSON.stringify(source || {});
         if (localSchemaCache && localSchemaCache.key === cacheKey && localSchemaCache.snapshot === snapshot) {
+            if (window.InsightFlowMacObservability) window.InsightFlowMacObservability.cacheEvent('hit', null, cacheKey);
             resolve(localSchemaCache.value);
             return;
         }
         if (cancelScan || scanSource !== source) clearLocalScan();
+        if (localSchemaCache && window.InsightFlowMacObservability) window.InsightFlowMacObservability.cacheEvent('invalidated', 'source-or-snapshot-changed', cacheKey);
         clearTimeout(scanExpiry);
         cancelScan = resolve;
         scanSource = source;
@@ -292,6 +294,7 @@ window.localExcelCounts = function(snapshot, source) {
                 cancelScan = null;
                 scanExpiry = setTimeout(clearLocalScan, 60000);
                 localSchemaCache = {key: cacheKey, snapshot, value: data};
+                if (window.InsightFlowMacObservability) window.InsightFlowMacObservability.cacheEvent('miss', 'computed-local-summary', cacheKey);
                 window.localExcelScanProgress(1);
                 resolve(data);
             };
