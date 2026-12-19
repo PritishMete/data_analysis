@@ -58,6 +58,12 @@ quality checks, duplicate and key analysis, link-ID extraction, ambiguity, and
 a 5,000-row local dataset. The synthetic privacy audit contract remains in
 `excel_privacy_audit_test.js`.
 
+The local aggregation engine also supports explicit `median <measure> by
+<dimension>` and `mode <measure> by <dimension>` requests. These calculations
+run in the task pane and return `local_secure: true` with a statistic
+verification diagnostic. Unsupported or ambiguous requests continue to return
+an explicit review error.
+
 ## Scan timing
 
 During an Excel scan the task pane displays `Scanning… <seconds> s`. When the
