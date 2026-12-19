@@ -315,6 +315,14 @@ async function run() {
   assert.strictEqual(missingResult.success, true);
   assert.deepStrictEqual(clone(missingResult.operation.rows), [{ City: 'Delhi', 'Total Revenue': 100 }, { City: 'Mumbai', 'Total Revenue': 50 }]);
 
+  const statistics = [['Region', 'Sales', 'Status'], ['East', 1, 'Open'], ['East', 3, 'Open'], ['East', 3, 'Closed'], ['West', 5, 'Open']];
+  const median = await execute(statistics, 'median Sales by Region');
+  assert.strictEqual(median.success, true);
+  assert.strictEqual(median.operation.rows.find(row => row.Region === 'East')['Median Sales'], 3);
+  const mode = await execute(statistics, 'mode Status by Region');
+  assert.strictEqual(mode.success, true);
+  assert.strictEqual(mode.operation.rows.find(row => row.Region === 'East')['Mode Status'], 'Open');
+
   assert.ok(!aggregation.includes('fetch('));
   assert.ok(!aggregation.includes('XMLHttpRequest'));
   assert.deepStrictEqual(source, original);

@@ -140,3 +140,46 @@
 
   window.executeSecureExcelQuery=async function(optionsJson){try{const options=typeof optionsJson==='string'?JSON.parse(optionsJson):optionsJson,query=String(options&&options.query||'').trim(),normalized=normalize(query),rows=options&&Array.isArray(options.rows)?options.rows:[],existingGroupedCount=/\b(?:count|how many|number of)\b/.test(normalized)&&/\b(?:each|per|by|group(?:ed)?\s+by)\b/.test(normalized);if(looksLikeFilteredCount(query))return JSON.stringify(filteredCount(rows,query));if(existingGroupedCount && !/\b(?:for|where|with)\b/.test(normalized))return previousExecute(optionsJson);if(looksLikeAggregation(query))return JSON.stringify(conditionalAggregate(rows,query));return previousExecute(optionsJson);}catch(error){return JSON.stringify({success:false,route:'operation',error:`Local Excel operation failed: ${error}`,local_secure:true,source_mutated:false});}};
 })();
+
+// Mac-local statistical extensions. This wrapper keeps the existing planner
+// intact and handles explicit median/mode requests deterministically.
+(function () {
+  const previous = window.executeSecureExcelQuery;
+  const norm = value => String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const number = value => { const n = Number(String(value ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
+  window.executeSecureExcelQuery = async function (optionsJson) {
+    const options = typeof optionsJson === 'string' ? JSON.parse(optionsJson) : optionsJson;
+    const query = String(options?.query ?? '');
+    const normalized = norm(query);
+    const match = normalized.match(/\b(median|mode|most common)\s+(.+?)\s+by\s+(.+?)(?:\?|$)/);
+    if (!match || !Array.isArray(options?.rows)) return previous(optionsJson);
+    const matrix = options.rows;
+    const headers = matrix[0]?.map(value => String(value ?? '').trim()) ?? [];
+    const measure = headers.findIndex(value => norm(value) === norm(match[2]));
+    const group = headers.findIndex(value => norm(value) === norm(match[3]));
+    if (measure < 0 || group < 0) return JSON.stringify({success:false, route:'operation', error:'Could not resolve the requested statistical columns.', local_secure:true, source_mutated:false});
+    const buckets = new Map();
+    for (const row of matrix.slice(1)) {
+      const key = row[group];
+      const values = buckets.get(key) ?? [];
+      if (match[1] === 'mode' || match[1] === 'most common') values.push(String(row[measure] ?? ''));
+      else { const value = number(row[measure]); if (value !== null) values.push(value); }
+      buckets.set(key, values);
+    }
+    const rows = [];
+    for (const [key, values] of buckets) {
+      if (!values.length) continue;
+      let value;
+      if (match[1] === 'mode' || match[1] === 'most common') {
+        const counts = new Map(values.map(item => [item, values.filter(value => value === item).length]));
+        value = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+      } else {
+        values.sort((a, b) => a - b);
+        const middle = Math.floor(values.length / 2);
+        value = values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
+      }
+      rows.push({[headers[group]]: key, [match[1] === 'median' ? `Median ${headers[measure]}` : `Mode ${headers[measure]}`]: value});
+    }
+    return JSON.stringify({success:true, route:'operation', operation:{action:'aggregate', aggregation:match[1] === 'median' ? 'median' : 'mode', group_by:[headers[group]], columns:Object.keys(rows[0] ?? {}), rows, row_count:rows.length, source_mutated:false}, local_secure:true, diagnostics:{statistic_verified:true, data_rows:matrix.length - 1}, source_mutated:false});
+  };
+})();
