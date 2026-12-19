@@ -258,6 +258,7 @@ async function _resolveScannedSource(context) {
 // source change or cancellation. The Dart path remains available offline.
 let scanWorker, scanExpiry, cancelScan, scanSource;
 let localSchemaCache = null;
+window.localExcelScanProgress = window.localExcelScanProgress || function () {};
 function clearLocalScan() {
     clearTimeout(scanExpiry);
     if (scanWorker) scanWorker.terminate();
@@ -278,14 +279,20 @@ window.localExcelCounts = function(snapshot, source) {
         clearTimeout(scanExpiry);
         cancelScan = resolve;
         scanSource = source;
+        window.localExcelScanProgress(0);
         try {
             if (!scanWorker) scanWorker = new Worker('/excel_scan_worker.js');
             scanWorker.onerror = clearLocalScan;
             scanWorker.onmessage = ({data}) => {
+                if (data && data.progress !== undefined) {
+                    window.localExcelScanProgress(Number(data.progress));
+                    return;
+                }
                 clearTimeout(scanExpiry);
                 cancelScan = null;
                 scanExpiry = setTimeout(clearLocalScan, 60000);
                 localSchemaCache = {key: cacheKey, snapshot, value: data};
+                window.localExcelScanProgress(1);
                 resolve(data);
             };
             scanExpiry = setTimeout(clearLocalScan, 10000);
