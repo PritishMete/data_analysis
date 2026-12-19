@@ -12,7 +12,15 @@ function clean(value) {
 let previous = null;
 function profile(snapshot) {
     const matrix = JSON.parse(snapshot);
-    const rows = matrix.filter(row => row.some(v => v != null && String(v).trim()));
+    // Process bounded row windows so large local sheets do not require one
+    // unbounded pass. Results are merged deterministically below.
+    const rows = [];
+    const CHUNK_SIZE = 512;
+    for (let start = 0; start < matrix.length; start += CHUNK_SIZE) {
+        const chunk = matrix.slice(start, start + CHUNK_SIZE)
+            .filter(row => row.some(v => v != null && String(v).trim()));
+        rows.push(...chunk);
+    }
     const headers = rows[0].map(v => String(v ?? '').trim());
     if (new Set(headers).size !== headers.length) return null;
     const result = {missing_values: Object.create(null), unique_values: Object.create(null),

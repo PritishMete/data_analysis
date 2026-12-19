@@ -257,16 +257,23 @@ async function _resolveScannedSource(context) {
 // A single local worker per pane. Discard its cache on close, inactivity,
 // source change or cancellation. The Dart path remains available offline.
 let scanWorker, scanExpiry, cancelScan, scanSource;
+let localSchemaCache = null;
 function clearLocalScan() {
     clearTimeout(scanExpiry);
     if (scanWorker) scanWorker.terminate();
     scanWorker = null;
+    localSchemaCache = null;
     if (cancelScan) cancelScan(null);
     cancelScan = null;
 }
 if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', clearLocalScan);
 window.localExcelCounts = function(snapshot, source) {
     return new Promise(resolve => {
+        const cacheKey = typeof source === 'string' ? source : JSON.stringify(source || {});
+        if (localSchemaCache && localSchemaCache.key === cacheKey && localSchemaCache.snapshot === snapshot) {
+            resolve(localSchemaCache.value);
+            return;
+        }
         if (cancelScan || scanSource !== source) clearLocalScan();
         clearTimeout(scanExpiry);
         cancelScan = resolve;
@@ -278,6 +285,7 @@ window.localExcelCounts = function(snapshot, source) {
                 clearTimeout(scanExpiry);
                 cancelScan = null;
                 scanExpiry = setTimeout(clearLocalScan, 60000);
+                localSchemaCache = {key: cacheKey, snapshot, value: data};
                 resolve(data);
             };
             scanExpiry = setTimeout(clearLocalScan, 10000);
