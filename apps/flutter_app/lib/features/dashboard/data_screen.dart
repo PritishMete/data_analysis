@@ -3461,6 +3461,17 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           });
           return;
         }
+        if (action == 'supply_summary') {
+          setState(() {
+            isSearchingChat = false;
+            chatHistory.add({
+              'sender': 'system',
+              'text': localResult['message'],
+              'confidence': localResult['confidence'],
+            });
+          });
+          return;
+        }
         if (action == 'quality_check' && operation['source_mutated'] == true) {
           throw 'Local quality check unexpectedly reported source mutation.';
         }

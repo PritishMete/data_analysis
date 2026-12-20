@@ -2,6 +2,18 @@
 
 ## Current verified state
 
+### 2026-12-20 — DataCo local Excel questions
+
+The Excel web engine uses a fitted TF-IDF nearest-neighbor model for eight
+topics. Run python tools/train_supply.py to reproduce the browser model
+on stdout. Training uses authored questions only. Run
+node apps/flutter_app/test/excel_supply_test.js for synthetic evaluation.
+With --csv, pipe a pandas split JSON projection (index=False) of the late
+flag, shipping mode, order status, order profit, region, department and
+order date. DataCo rates use item rows and Late_delivery_risk, which differ
+from the report's cleaned KPIs. Section 8 informs the recommendations.
+The risk answer describes a proposed pilot. No predictive model is fitted.
+
 - PR #305 shipped local workbook planning. The follow-up routes both filter writers through a single fresh worksheet permission check, preserves the scanned range and creates a separate result. Repeat the synthetic Excel network audit after deployment.
 
 - Power BI Desktop has a dedicated HTTPS entry candidate. Live login verification is pending.

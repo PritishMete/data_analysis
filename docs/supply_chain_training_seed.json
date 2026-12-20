@@ -1,0 +1,13 @@
+{
+  "domain": "supply_chain_delivery",
+  "privacy": "sanitized_local_only",
+  "examples": [
+    {"text": "Why are First Class shipments delayed?", "intent": "supply_chain_shipping_delay", "answer_key": "shipping_mode_delay"},
+    {"text": "Which shipping mode has the highest late-delivery rate?", "intent": "supply_chain_shipping_delay", "answer_key": "shipping_mode_delay"},
+    {"text": "Can we predict late deliveries before fulfillment?", "intent": "supply_chain_risk_prediction", "answer_key": "late_delivery_prediction"},
+    {"text": "Which payment statuses create the most delays?", "intent": "supply_chain_payment_bottleneck", "answer_key": "payment_delay"},
+    {"text": "How much profit is at risk from delayed orders?", "intent": "supply_chain_profit_at_risk", "answer_key": "profit_at_risk"},
+    {"text": "Which regions and departments have the highest delay rates?", "intent": "supply_chain_delay_segmentation", "answer_key": "delay_segments"},
+    {"text": "Which months have the highest delivery delays?", "intent": "supply_chain_seasonality", "answer_key": "seasonal_delay"}
+  ]
+}
