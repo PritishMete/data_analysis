@@ -23,6 +23,24 @@ assert.match(run(),/Precision 100.00%, recall 100.00%/);
 assert.match(run(),/1 alerts among 3 blank outcomes; 2 unscored.*#201/);
 assert.equal(snapshot,JSON.stringify(rows));
 const check = async () => {
+  const full = [[...rows[0],'Type','Delivery Status','Days for shipping (real)']];
+  for (let i=0;i<400;i++) {
+    const late=i%2;
+    full.push([43000+Math.floor(i/2)+(late ? .75 : .25),'local',late,'CASH',late,late]);
+  }
+  const query='Backtest delivery delay alerts on final day';
+  const ask=async data=>JSON.parse(await window.executeSecureExcelQuery({rows:data,query})).message;
+  const before=JSON.stringify(full);
+  const msg=await ask(full);
+  assert.match(msg,/order time \+ payment type/);
+  assert.match(msg,/Updated: 1 alerts, 1 correct, 0 missed, accuracy 100.00%/);
+  assert.equal(JSON.stringify(full),before);
+  for(const row of full.slice(1)){row[4]=1-row[4];row[5]=1-row[5];}
+  assert.equal(await ask(full),msg);
+  full.at(-1)[2]=0;
+  assert.match(await ask(full),/Updated: 1 alerts, 0 correct/);
+  full.at(-1)[2]='';
+  assert.match(await ask(full),/fully labeled/);
   const answer=JSON.parse(await window.executeSecureExcelQuery({rows,query:'Show predictive delivery delay alerts'}));
   assert.match(answer.message,/#201/);
   for(let i=161;i<=200;i++) rows[i][2]=1-rows[i][2];
