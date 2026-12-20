@@ -20,6 +20,11 @@ async function run() {
     data:[[1,'Express','PAYMENT_REVIEW',10,'West','1/1/2018','private@example.com'],[0,'Slow','PENDING_PAYMENT',20,'East','2/1/2018','private@example.com']]
   };
   const rows = [data.columns,...data.data];
+  const serial = JSON.parse(await window.executeSecureExcelQuery({
+    rows:[['Late_delivery_risk','order date (DateOrders)'],[1,43101.5]],
+    query:'Late delivery rate by month'
+  }));
+  assert.match(serial.message, /Month 1 100\.00%/);
   const ask = async query => JSON.parse(await window.executeSecureExcelQuery({rows,query}));
   let passed = 0;
   for (const [q,label] of cases) {

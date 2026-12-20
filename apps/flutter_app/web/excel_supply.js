@@ -51,8 +51,13 @@
         let key = String(row[g.index] ?? '').trim();
         if (intent === 'seasonal_delay') {
           const m = key.match(/^(0?[1-9]|1[012])\/\d{1,2}\/\d{4}\b/);
-          if (!m) return review('Use DataCo month/day/year dates.');
-          key = 'Month ' + Number(m[1]);
+          // Excel for Windows imports CSV timestamps as serial days (1900 system).
+          const serial = row[g.index];
+          if (typeof serial === 'number' && serial >= 61 && serial < 2958466) {
+            key = 'Month ' + (new Date((Math.floor(serial)-25569)*86400000).getUTCMonth()+1);
+          } else if (m) {
+            key = 'Month ' + Number(m[1]);
+          } else return review('Use DataCo month/day/year dates.');
         }
         if (!key) return review('Missing group value.');
         if (intent === 'payment_delay' && !/PAYMENT/.test(key)) continue;
