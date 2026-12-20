@@ -319,6 +319,9 @@ async function run() {
   const median = await execute(statistics, 'median Sales by Region');
   assert.strictEqual(median.success, true);
   assert.strictEqual(median.operation.rows.find(row => row.Region === 'East')['Median Sales'], 3);
+  const even = await execute([['Group','Value'],['A',0],['A',null],['A',6],['A','']], 'median Value by Group');
+  assert.strictEqual(even.operation.rows[0]['Median Value'], 3);
+  assert.strictEqual((await execute(statistics, 'median Sales by Unknown')).success, false);
   const mode = await execute(statistics, 'mode Status by Region');
   assert.strictEqual(mode.success, true);
   assert.strictEqual(mode.operation.rows.find(row => row.Region === 'East')['Mode Status'], 'Open');

@@ -26,6 +26,11 @@ class SecureExcelLocalService {
   static bool supportsQuery(String text) {
     if (isLinkExtraction(text)) return true;
     final lower = text.trim().toLowerCase();
+    if (RegExp(r'\b(median|mode|most common)\s+.+\s+by\s+').hasMatch(lower)) return true;
+    if (RegExp(r'\b(late|delay(?:s|ed)?|profit at risk|on time delivery)\b').hasMatch(lower) &&
+        RegExp(r'\b(deliver\w*|ship\w*|payment|profit|region\w*|department\w*|month\w*|class|orders?)\b').hasMatch(lower)) {
+      return true;
+    }
     final hasCheckVerb = RegExp(r'\b(?:scan|check|inspect|find|show|report|identify)\b').hasMatch(lower);
     final hasMissing = RegExp(r'\b(?:missing|null|blank|empty)\b').hasMatch(lower);
     final hasDuplicate = RegExp(r'\b(?:duplicate|duplicates|duplicated)\b').hasMatch(lower);
