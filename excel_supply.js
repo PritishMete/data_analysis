@@ -22,7 +22,8 @@
     if (flag < 0 || !/\b(late|delay(?:s|ed)?|profit at risk|on time delivery)\b/i.test(query)) return;
     const review = question => ({success:true, route:'operation', local_secure:true,
       confidence:'Needs review', operation:{action:'clarification', question}});
-    const intent = /^(?:show |generate )?(?:predictive |local )?(?:late delivery|delivery delay) alerts[?.!]?$/i.test(query.trim())
+    const backtest = /^backtest delivery delay alerts on final day[?.!]?$/i.test(query.trim());
+    const intent = backtest || /^(?:show |generate )?(?:predictive |local )?(?:late delivery|delivery delay) alerts[?.!]?$/i.test(query.trim())
       ? 'late_delivery_prediction' : classify(query);
     if (/\b(filter|sort|where|show rows|count|median|mode of|average|group by|remove|extract)\b/i.test(query)) return;
     if (!intent || /\d|[<>=]|\b(except|only|where|excluding|not|in|last|before (?!fulfillment)|after|lowest)\b/i.test(query))
@@ -48,7 +49,7 @@
       try {
         calendar = window.insightDelivery.dates(rows,headers.indexOf(date));
         if (prediction) {
-          const output = window.insightDelivery.forecast(rows,calendar.days,headers.indexOf('Shipping Mode'),flag);
+          const output = window.insightDelivery.forecast(rows,calendar.days,headers.indexOf('Shipping Mode'),flag,backtest);
           if (calendar.swapped) output.push('Mixed Excel dates corrected assuming DataCo MDY. Verify source.');
           return result(output.join('\n'),'Needs review');
         }
