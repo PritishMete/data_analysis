@@ -138,5 +138,46 @@
     return result;
   }
 
-  window.executeSecureExcelQuery=async function(optionsJson){try{const options=typeof optionsJson==='string'?JSON.parse(optionsJson):optionsJson,query=String(options&&options.query||'').trim(),normalized=normalize(query),rows=options&&Array.isArray(options.rows)?options.rows:[],existingGroupedCount=/\b(?:count|how many|number of)\b/.test(normalized)&&/\b(?:each|per|by|group(?:ed)?\s+by)\b/.test(normalized);let raw;if(looksLikeFilteredCount(query))raw=filteredCount(rows,query);else if(existingGroupedCount && !/\b(?:for|where|with)\b/.test(normalized))raw=JSON.parse(await previousExecute(optionsJson));else if(looksLikeAggregation(query))raw=conditionalAggregate(rows,query);else raw=JSON.parse(await previousExecute(optionsJson));if(window.InsightFlowAnswerVerification){raw.verification=window.InsightFlowAnswerVerification.verify(rows,raw,query);raw.confidence=raw.verification.confidence;}return JSON.stringify(raw);}catch(error){return JSON.stringify({success:false,route:'operation',error:`Local Excel operation failed: ${error}`,local_secure:true,source_mutated:false,confidence:'Needs review'});}};
+  function groupedStatistic(matrix, match) {
+    const headers = (matrix[0] || []).map(String);
+    const resolve = text => {
+      const indexes = headers.map((h,i) => normalize(h) === normalize(text) ? i : -1).filter(i => i >= 0);
+      return indexes.length === 1 ? indexes[0] : -1;
+    };
+    const measure = resolve(match[2]), group = resolve(match[3]);
+    const fail = error => ({success:false, route:'operation', local_secure:true, error});
+    if (measure < 0 || group < 0) return fail('Specify a unique measure and grouping column.');
+    const median = match[1] === 'median';
+    const buckets = new Map();
+    for (let i = 1; i < matrix.length; i++) {
+      const key = matrix[i][group], cell = matrix[i][measure];
+      if (!String(cell ?? '').trim()) continue;
+      const value = median ? numeric(cell) : String(cell);
+      if (median && !Number.isFinite(value)) return fail('Median requires numeric values.');
+      if (!buckets.has(key)) buckets.set(key, median ? [] : new Map());
+      const bucket = buckets.get(key);
+      if (median) bucket.push(value);
+      else bucket.set(value, (bucket.get(value) || 0) + 1);
+    }
+    const rows = [], label = (median ? 'Median ' : 'Mode ') + headers[measure];
+    if (headers[group] === label) return fail('Result column conflicts with grouping column.');
+    for (const [key, values] of buckets) {
+      let value;
+      if (median) {
+        values.sort((a,b) => a-b);
+        const mid = Math.floor(values.length/2);
+        value = values.length % 2 ? values[mid] : (values[mid-1]+values[mid])/2;
+      } else {
+        value = [...values].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]))[0][0];
+      }
+      rows.push({[headers[group]]:key, [label]:value});
+    }
+    if (!rows.length) return fail('No nonblank values to summarize.');
+    return {success:true, route:'operation', local_secure:true, source_mutated:false,
+      message:label+' by '+headers[group], diagnostics:{data_rows:matrix.length-1},
+      operation:{action:'aggregate', aggregation:median?'median':'mode', group_by:[headers[group]],
+        columns:[headers[group], label], rows, row_count:rows.length, source_mutated:false}};
+  }
+
+  window.executeSecureExcelQuery=async function(optionsJson){try{const options=typeof optionsJson==='string'?JSON.parse(optionsJson):optionsJson,query=String(options&&options.query||'').trim(),normalized=normalize(query),rows=options&&Array.isArray(options.rows)?options.rows:[],existingGroupedCount=/\b(?:count|how many|number of)\b/.test(normalized)&&/\b(?:each|per|by|group(?:ed)?\s+by)\b/.test(normalized);let raw;const stat=normalized.match(/^(?:show |calculate |find )?(?:the )?(median|mode|most common) (?:of )?(.+?) by (.+)$/);if(stat)raw=groupedStatistic(rows,stat);else if(looksLikeFilteredCount(query))raw=filteredCount(rows,query);else if(existingGroupedCount && !/\b(?:for|where|with)\b/.test(normalized))raw=JSON.parse(await previousExecute(optionsJson));else if(looksLikeAggregation(query))raw=conditionalAggregate(rows,query);else raw=JSON.parse(await previousExecute(optionsJson));if(window.InsightFlowAnswerVerification){raw.verification=window.InsightFlowAnswerVerification.verify(rows,raw,query);raw.confidence=raw.verification.confidence;}return JSON.stringify(raw);}catch(error){return JSON.stringify({success:false,route:'operation',error:`Local Excel operation failed: ${error}`,local_secure:true,source_mutated:false,confidence:'Needs review'});}};
 })();
