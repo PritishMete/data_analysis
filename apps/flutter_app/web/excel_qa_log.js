@@ -47,12 +47,12 @@
 
       const sheet = existing.isNullObject ? worksheets.add(sheetName) : existing;
       const used = sheet.getUsedRangeOrNullObject(true);
-      used.load(["isNullObject", "rowCount", "columnCount"]);
+      used.load(["isNullObject", "rowCount", "columnCount", "rowIndex"]);
       await context.sync();
 
       let nextRow = 0;
       if (!used.isNullObject && used.rowCount > 0) {
-        nextRow = used.rowCount;
+        nextRow = used.rowIndex + used.rowCount;
       } else {
         const header = sheet.getRangeByIndexes(0, 0, 1, columns.length);
         header.values = [columns];
@@ -61,10 +61,19 @@
       }
 
       const output = sheet.getRangeByIndexes(nextRow, 0, 1, columns.length);
-      output.values = row;
-      sheet.getUsedRange().format.autofitColumns();
+      output.values = [row[0].map(value => /^[\s]*[=+@-]/.test(value) ? "'" + value : value)];
+      if (nextRow === 1) sheet.getUsedRange().format.autofitColumns();
       await context.sync();
-      sheet.activate();
+      {
+        sheet.getRangeByIndexes(0,1,nextRow+1,1).format.columnWidth = 260;
+        sheet.getRangeByIndexes(0,2,nextRow+1,1).format.columnWidth = 430;
+        sheet.getRangeByIndexes(0,3,nextRow+1,1).format.columnWidth = 230;
+        output.format.wrapText = true;
+        output.format.autofitRows();
+      }
+      if (!opts.keepSourceActive) {
+        sheet.activate();
+      }
       await context.sync();
       return { success: true, processedRows: 1, error: null, sheetName: sheetName };
     }).catch(function (err) {

@@ -12,7 +12,15 @@ With --csv, pipe a pandas split JSON projection (index=False) of the late
 flag, shipping mode, order status, order profit, region, department and
 order date. DataCo rates use item rows and Late_delivery_risk, which differ
 from the report's cleaned KPIs. Section 8 informs the recommendations.
-The risk answer describes a proposed pilot. No predictive model is fitted.
+Delivery alerts now fit a local smoothed shipping-mode classifier per query.
+Use a complete DataCo order date, shipping mode and binary outcome, leaving
+only future outcomes blank. Validate chronologically on the last ~20% with
+a 7-day gap. Alert at 70% with 20+ examples and positive precision lift.
+No fitted parameters persist. Dates assume Windows 1900 and DataCo MDY.
+Mixed MDY text days >12 plus only ambiguous numeric dates (10+ each) trigger
+an in-memory swap with review notice. Fully numeric locale errors cannot
+always be inferred. Save as XLSX to retain InsightFlow_QA. Run the synthetic
+excel_delivery_test.js and excel_supply_test.js before changing these paths.
 
 - PR #305 shipped local workbook planning. The follow-up routes both filter writers through a single fresh worksheet permission check, preserves the scanned range and creates a separate result. Repeat the synthetic Excel network audit after deployment.
 
