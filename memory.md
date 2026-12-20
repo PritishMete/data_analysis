@@ -12,7 +12,13 @@ With --csv, pipe a pandas split JSON projection (index=False) of the late
 flag, shipping mode, order status, order profit, region, department and
 order date. DataCo rates use item rows and Late_delivery_risk, which differ
 from the report's cleaned KPIs. Section 8 informs the recommendations.
-Delivery alerts now fit a local smoothed shipping-mode classifier per query.
+Delivery alerts fit local shipping-mode rates per query. For groups of at
+least 50 rows, smooth AM/PM order-time rates toward mode with 50 prior
+observations and give recognized payment Type a one-third subgroup weight.
+Only order-time information is used. Missing time or type backs off to
+coarser rates. Integer serial dates are treated as time unknown. Compare
+against mode-only at the same threshold. "Backtest delivery delay alerts
+on final day" hides the last date in memory and requires complete labels.
 Use a complete DataCo order date, shipping mode and binary outcome, leaving
 only future outcomes blank. Validate chronologically on the last ~20% with
 a 7-day gap. Alert at 70% with 20+ examples and positive precision lift.
