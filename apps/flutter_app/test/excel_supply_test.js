@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 global.window = {executeSecureExcelQuery:async ()=>'{}'};
 require('../web/supply_model.js');
+require('../web/excel_delivery.js');
 require('../web/excel_supply.js');
 const cases = [
   ['What is our overall late delivery rate?', 'overall'],

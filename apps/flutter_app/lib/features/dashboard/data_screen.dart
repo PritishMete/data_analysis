@@ -3462,11 +3462,33 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           return;
         }
         if (action == 'supply_summary') {
+          var note = '';
+          if (dataSourceMode != DataSourceMode.uploadedFile) {
+            note = '\n\nAnswer calculated locally. Q&A history could not be saved.';
+            try {
+              final saved = await _withWorksheetCreationAuthorization(
+                () => appendInsightFlowQaEntry(json.encode({
+                  'question': userText,
+                  'answer': localResult['message'],
+                  'result': localResult['confidence'],
+                  'sourceWorksheet': selectedSourceSheet ?? activeSheetName ?? '',
+                  'privacyMode': 'Local only',
+                  'keepSourceActive': true,
+                })),
+              );
+              if (saved['success'] == true) {
+                note = '\n\nSaved to InsightFlow_QA.';
+              }
+            } catch (_) {
+              // A denied worksheet write must not hide the local answer.
+            }
+          }
+          if (!mounted) return;
           setState(() {
             isSearchingChat = false;
             chatHistory.add({
               'sender': 'system',
-              'text': localResult['message'],
+              'text': "${localResult['message']}$note",
               'confidence': localResult['confidence'],
             });
           });
