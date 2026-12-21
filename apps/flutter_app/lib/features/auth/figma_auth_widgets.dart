@@ -481,6 +481,7 @@ class FigmaAuthScaffold extends StatelessWidget {
     const accent = Color(0xFF3DDC97);
     return InsightFlowDialogSurface(
       key: const ValueKey('auth-account-card'),
+      showAmbientGlow: false,
       padding: const EdgeInsets.all(28),
       child: Column(
         mainAxisSize: MainAxisSize.min,

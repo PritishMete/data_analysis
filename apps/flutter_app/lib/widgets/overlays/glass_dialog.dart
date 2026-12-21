@@ -142,6 +142,7 @@ class InsightFlowDialogSurface extends StatelessWidget {
     this.settings,
     this.quality = GlassQuality.standard,
     this.maxWidth,
+    this.showAmbientGlow = true,
     super.key,
   });
 
@@ -151,10 +152,14 @@ class InsightFlowDialogSurface extends StatelessWidget {
   final GlassQuality quality;
   final double? maxWidth;
 
+  /// Paint the theme glow behind the glass surface.
+  final bool showAmbientGlow;
+
   @override
   Widget build(BuildContext context) {
     final surface = GlassCard(
       useOwnLayer: true,
+      showAmbientGlow: showAmbientGlow,
       settings: settings,
       quality: quality,
       padding: padding,
