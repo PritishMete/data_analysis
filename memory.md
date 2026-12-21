@@ -2,6 +2,15 @@
 
 ## Current verified state
 
+### Excel connection route
+
+Excel opens /?excel=connect with the completion request in the fragment.
+The top-level browser removes the fragment before loading Office scripts.
+The same tab can restore its original unexpired request through a reload
+or one isolated retry. A missing request stops before sign-in and cannot
+open the retired code screen. Successful approval clears the pending
+browser record. The workbook still holds the separate claim capability.
+
 ### Excel browser session recovery
 
 PR #335 shipped in f023ebded1bb3ca7713875162101cc62f9f9448c.
@@ -275,12 +284,10 @@ route is separate. Do not infer live traffic behavior from mock HTTP tests.
 
 ## Power BI Desktop authentication
 The sandbox cannot reliably run CAPTCHA and the API rejected opaque preflights.
-The existing /powerbi test entry offers a one-time code field. Open
-https://insightflow-3e8.pages.dev/?powerbi=connect in a top-level browser,
-sign in, then explicitly generate a code. Only enter it in a trusted report.
-The browser uses nonpersistent auth and the existing encrypted, single-use
-180-second handoff. Magic links require the connect callback URL to be allowed
-in Supabase and opened in the same browser profile. Verify this on release.
+Start the browser connection from the visual so a live request exists.
+Confirm only when the reference matches. The encrypted, single-use handoff
+expires after 180 seconds. Google redirects must return to the same tab.
+Email links require a permitted callback and the original tab context.
 The API permits credential-free sandbox CORS only for capability claim and
 bearer-authenticated account, invitation and overview reads. Other API calls
 remain subject to existing origin restrictions. No report data is imported.
