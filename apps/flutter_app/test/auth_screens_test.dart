@@ -149,7 +149,7 @@ void main() {
     expect(find.byType(TextField), findsNWidgets(2));
     final form = find.byKey(const ValueKey('auth-centered-form'));
     expect(find.byKey(const ValueKey('auth-account-card')), findsNothing);
-    expect(find.descendant(of: form, matching: find.byType(BackdropFilter)), findsNWidgets(5));
+    expect(find.descendant(of: form, matching: find.byType(AdaptiveGlass)), findsNWidgets(5));
     expect(tester.getSize(form).width, 440);
     expect(tester.getCenter(form).dx, closeTo(1080, 0.5));
     expect(tester.getCenter(form).dy, closeTo(520, 0.5));
@@ -164,7 +164,7 @@ void main() {
     expect(tester.getTopLeft(find.text('Create account')).dx, greaterThan(720));
     expect(find.byType(TextField), findsNWidgets(4));
     expect(find.byKey(const ValueKey('auth-account-card')), findsNothing);
-    expect(find.descendant(of: form, matching: find.byType(BackdropFilter)), findsNWidgets(5));
+    expect(find.descendant(of: form, matching: find.byType(AdaptiveGlass)), findsNWidgets(5));
     expect(tester.getSize(form).width, 440);
     expect(tester.getCenter(form).dx, closeTo(1080, 0.5));
     expect(tester.getCenter(form).dy, closeTo(520, 0.5));
