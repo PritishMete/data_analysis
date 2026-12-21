@@ -759,14 +759,15 @@ class _SignInScreenState extends State<SignInScreen> {
       return PowerBiSignIn(onContinue: _openBrowser, error: _error);
     }
     if (!_showCreateAccount) {
-      return FigmaAuthScaffold(signInLayout: true, child: _signInForm());
+      return FigmaAuthScaffold(signInLayout: true, accountCard: true, child: _signInForm());
     }
-    return FigmaAuthFormScaffold(
+    return FigmaAuthScaffold(
+      accountCard: true,
       title: 'Create account',
       subtitle: 'Set up your InsightFlow workspace access.',
       eyebrow: 'CREATE YOUR ACCOUNT',
       centerContent: true,
-      children: [_signUpForm()],
+      child: _signUpForm(),
     );
   }
 }

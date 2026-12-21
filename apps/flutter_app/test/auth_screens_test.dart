@@ -148,6 +148,7 @@ void main() {
     expect(tester.getTopLeft(find.text('Your next insight starts here.')).dx, greaterThan(720));
     expect(find.byType(TextField), findsNWidgets(2));
     final form = find.byKey(const ValueKey('auth-centered-form'));
+    expect(find.byKey(const ValueKey('auth-account-card')), findsOneWidget);
     expect(tester.getSize(form).width, 440);
     expect(tester.getCenter(form).dx, closeTo(1080, 0.5));
     expect(tester.getCenter(form).dy, closeTo(520, 0.5));
@@ -161,6 +162,7 @@ void main() {
     expect(brand, findsOneWidget);
     expect(tester.getTopLeft(find.text('Create account')).dx, greaterThan(720));
     expect(find.byType(TextField), findsNWidgets(4));
+    expect(find.byKey(const ValueKey('auth-account-card')), findsOneWidget);
     expect(tester.getSize(form).width, 440);
     expect(tester.getCenter(form).dx, closeTo(1080, 0.5));
     expect(tester.getCenter(form).dy, closeTo(520, 0.5));
