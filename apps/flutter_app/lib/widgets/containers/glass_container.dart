@@ -91,7 +91,6 @@ class GlassContainer extends StatelessWidget {
     this.alignment,
     this.allowElevation = false,
     this.glowIntensity = 0.0,
-    this.showAmbientGlow = true,
     this.platformViewBackdrop = false,
   });
 
@@ -218,9 +217,6 @@ class GlassContainer extends StatelessWidget {
   /// drives a shader-based highlight layer. Defaults to 0.0 (no glow).
   final double glowIntensity;
 
-  /// Paint the theme glow behind the glass surface.
-  final bool showAmbientGlow;
-
   /// When true (typically for iOS PlatformViews), forces the BackdropFilter
   /// fallback render path instead of the Impeller-native shader. Forwarded to
   /// the underlying [AdaptiveGlass].
@@ -302,14 +298,12 @@ class GlassContainer extends StatelessWidget {
     );
 
     // Shared ambient glow keeps glass surfaces visually consistent with the top-tab reference.
-    if (showAmbientGlow) {
-      glassWidget = DecoratedBox(
-        decoration: BoxDecoration(
-          boxShadow: [GlowDesignSystem.ambientShadow(context)],
-        ),
-        child: glassWidget,
-      );
-    }
+    glassWidget = DecoratedBox(
+      decoration: BoxDecoration(
+        boxShadow: [GlowDesignSystem.ambientShadow(context)],
+      ),
+      child: glassWidget,
+    );
 
     // 5. Apply width/height constraints
     if (width != null || height != null) {

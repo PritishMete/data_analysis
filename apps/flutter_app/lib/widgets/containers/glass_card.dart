@@ -97,7 +97,6 @@ class GlassCard extends StatelessWidget {
     this.useOwnLayer = false,
     this.quality,
     this.clipBehavior = Clip.none,
-    this.showAmbientGlow = true,
     this.width,
     this.height,
   });
@@ -207,9 +206,6 @@ class GlassCard extends StatelessWidget {
   /// Defaults to [Clip.none].
   final Clip clipBehavior;
 
-  /// Paint the theme glow behind the glass surface.
-  final bool showAmbientGlow;
-
   @override
   Widget build(BuildContext context) {
     // Build upon GlassContainer with card-specific defaults
@@ -223,7 +219,6 @@ class GlassCard extends StatelessWidget {
       useOwnLayer: useOwnLayer,
       quality: quality,
       clipBehavior: clipBehavior,
-      showAmbientGlow: showAmbientGlow,
       child: child,
     );
   }
