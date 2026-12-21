@@ -74,7 +74,8 @@ void main() {
     final source = _authSource('sign_in_screen');
 
     expect(source, contains('height: 80'));
-    expect(source, contains('borderRadius: BorderRadius.circular(16)'));
+    expect(source, contains('LiquidRoundedSuperellipse(borderRadius: 12)'));
+    expect(source, contains('LiquidRoundedRectangle(borderRadius: 24)'));
     expect(source, contains('height: 48'));
     expect(source, contains("label: 'Continue with Google'"));
     expect(source, contains("label: 'Sign in →'"));
