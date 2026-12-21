@@ -58,12 +58,15 @@ jobs:
         working-directory: apps/flutter_app
         run: |
           node test/excel_auth_bridge_test.js
+          node test/powerbi_entry_test.cjs
+          node test/powerbi_browser_test.cjs
           node --test test/auth_captcha_bridge_test.cjs
 
       - name: Test authentication state recovery and logout
         working-directory: apps/flutter_app
         run: |
           flutter test test/auth_regression_contract_test.dart test/refresh_navigation_test.dart
+          flutter test test/powerbi_sign_in_test.dart test/powerbi_browser_return_test.dart test/powerbi_pairing_test.dart test/excel_auth_gate_recovery_test.dart
           flutter test test/auth_screens_test.dart --name 'auth stream stays subscribed'
 
       - name: Run auth and onboarding regression tests
@@ -191,7 +194,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID}"
-          sed -i "s/__INSIGHTFLOW_BUILD_COMMIT__/${GITHUB_SHA}/g" build/web/index.html
+          sed -i "s/__INSIGHTFLOW_BUILD_COMMIT__/${GITHUB_SHA}/g" build/web/index.html build/web/powerbi.html
           sed -i "s/__INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID__/${INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID}/g" build/web/index.html
 
       - name: Generate Cloudflare Pages SPA fallback

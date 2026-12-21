@@ -2,6 +2,17 @@
 
 ## Current verified state
 
+### 2026-12-21 — Browser sign-in from the Power BI visual and Excel
+
+The InsightFlow Refresh visual accepts `insightflow:login:` messages from
+its report frame and invokes the host launcher. The report sign-in view
+uses that bridge and skips embedded credential fields and CAPTCHA.
+Excel uses Office's browser launcher. Both show the reference to compare
+before choosing Connect in the top-level browser. The website can restore
+an existing session for a validated request. The report stays in memory.
+The generic request also survives a Google redirect in the same tab.
+The web build stamps both entry pages to avoid loading stale sign-in code.
+
 ### 2026-12-20 — DataCo local Excel questions
 
 The Excel web engine uses a fitted TF-IDF nearest-neighbor model for eight

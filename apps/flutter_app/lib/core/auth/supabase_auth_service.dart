@@ -74,7 +74,14 @@ class InsightFlowSupabaseAuthService {
   InsightFlowSupabaseAuthService._();
 
   static SupabaseClient get client => Supabase.instance.client;
-  static bool get isInitialized => Supabase.instance.isInitialized;
+  static bool get isInitialized {
+    // In debug builds the SDK asserts on instance access before initialize().
+    try {
+      return Supabase.instance.isInitialized;
+    } on AssertionError {
+      return false;
+    }
+  }
 
   /// Persists and refreshes this device's session independently.
   ///
@@ -85,9 +92,11 @@ class InsightFlowSupabaseAuthService {
       FlutterAuthClientOptions(
         authFlowType: AuthFlowType.pkce,
         detectSessionInUri: true,
-        persistSession: !powerBiConnect && !powerBiReport && shouldPersistSupabaseSession(
-          isExcelAuthDialog: ExcelAuthBridge.isAuthDialog,
-        ),
+        // A validated top-level request can restore the website session.
+        // PowerBiApproval still requires a separate confirmation to share it.
+        persistSession: !powerBiReport &&
+            (!powerBiConnect || powerBiPending != null) &&
+            shouldPersistSupabaseSession(isExcelAuthDialog: ExcelAuthBridge.isAuthDialog),
         autoRefreshToken: !powerBiConnect,
       );
 

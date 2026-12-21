@@ -13,9 +13,10 @@
       sessionStorage.removeItem(key);
       if (!valid.test(value)) return;
       window.__powerBiPending = value;
+      // A generic browser launch can also lead to Google on the website.
+      sessionStorage.setItem(key, JSON.stringify({value,time:Date.now()}));
       if (value.startsWith('google.')) {
         window.__powerBiStartGoogle = true;
-        sessionStorage.setItem(key, JSON.stringify({value,time:Date.now()}));
       }
     } else if (params.has('code') && !params.has('powerbi') && !location.hash) {
       const saved = sessionStorage.getItem(key);
@@ -23,9 +24,11 @@
       sessionStorage.removeItem(key);
       const {value,time} = JSON.parse(saved);
       const age = Date.now()-time;
-      if (age>=0 && age<180000 && valid.test(value) && value.startsWith('google.')) {
+      if (age>=0 && age<180000 && typeof value === 'string' && valid.test(value)) {
         window.__powerBiPending = value;
       }
+    } else {
+      sessionStorage.removeItem(key);
     }
   } catch (_) { /* No transfer without an explicit browser approval. */ }
 })();

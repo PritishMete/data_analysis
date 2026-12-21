@@ -5,7 +5,6 @@ import 'package:http/http.dart' as http;
 import '../../core/auth/authenticated_http.dart' show insightFlowBackendBaseUrl;
 import '../../core/auth/powerbi_pairing.dart';
 import '../../core/auth/powerbi_mode.dart';
-import '../../core/services/diagnostic_telemetry_service.dart';
 import '../../core/auth/auth_captcha.dart';
 import '../../core/auth/captcha_timeout.dart';
 import '../../core/auth/supabase_auth_service.dart';
@@ -28,6 +27,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   http.Client? _reportAttempt;
   String? _match;
+  String? _browserRequest;
   bool _loading = false;
   bool _sendingLink = false;
   DateTime? _lastLinkRequest;
@@ -45,7 +45,7 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   void initState() {
     super.initState();
-    if (powerBiReport) _rememberDevice = false;
+    if (powerBiReport) return;
     InsightFlowAuthCaptcha.prewarm();
     if (powerBiStartGoogle) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -138,13 +138,6 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _signIn() async {
     _retrySignIn = null;
     if (_loading || _showCreateAccount) return;
-    // Power BI uses the system browser as the authentication surface. This
-    // avoids password/CAPTCHA failures inside the sandboxed report webview.
-    if (powerBiReport) {
-      InsightFlowDiagnosticTelemetry.reportFailure = null;
-      return _openBrowser(google: false);
-    }
-    if (powerBiReport) InsightFlowDiagnosticTelemetry.reportFailure = null;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
@@ -183,10 +176,6 @@ class _SignInScreenState extends State<SignInScreen> {
       }
     } catch (error) {
       if (!mounted) return;
-      if (powerBiReport && error is PowerBiChallengeFailure) {
-        setState(() => _loading = false);
-        return _openBrowser(google: false);
-      }
       _retrySignIn = error is CaptchaTimeout ? _signIn : null;
       final unverified =
           InsightFlowSupabaseAuthService.isEmailVerificationError(error);
@@ -204,8 +193,8 @@ class _SignInScreenState extends State<SignInScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _openBrowser({required bool google}) async {
-    if (_loading) return;
+  Future<void> _openBrowser() async {
+    if (!powerBiReport || _loading) return;
     final client = http.Client();
     _passwordController.clear();
     setState(() {
@@ -218,12 +207,13 @@ class _SignInScreenState extends State<SignInScreen> {
         InsightFlowSupabaseAuthService.currentSession == null;
     try {
       final refresh = await PowerBiPairing(client, insightFlowBackendBaseUrl)
-          .followBrowser(google: google, active: active, launch: (request, match) {
-        setState(() => _match = match);
-        // Power BI does not provide a reliable parent-window message handler
-        // for this visual. Use the same direct system-browser handoff as
-        // Excel so the existing Chrome session can complete authentication.
-        openSystemBrowser(request);
+          .followBrowser(google: false, active: active, launch: (request, match) {
+        setState(() {
+          _match = match;
+          _browserRequest = request;
+        });
+        // The visual owns Power BI's launchUrl API. Popups are sandboxed.
+        openPowerBiBrowser(request);
       });
       if (active()) {
         await InsightFlowSupabaseAuthService.client.auth.setSession(refresh);
@@ -232,7 +222,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (active()) {
         setState(() {
           _messageIsError = true;
-          _error = 'Browser sign-in did not finish. Try again in the latest InsightFlow report.';
+          _error = 'Sign-in did not finish. Try again and allow Power BI to open your browser.';
         });
       }
     } finally {
@@ -245,16 +235,13 @@ class _SignInScreenState extends State<SignInScreen> {
     _reportAttempt?.close();
     setState(() {
       _reportAttempt = null;
+      _browserRequest = null;
       _match = null;
       _loading = false;
     });
   }
 
   Future<void> _signInWithGoogle() async {
-    if (powerBiReport) {
-      InsightFlowDiagnosticTelemetry.reportFailure = null;
-      return _openBrowser(google: true);
-    }
     if (_loading || _showCreateAccount || _transitioning) return;
     FocusManager.instance.primaryFocus?.unfocus();
     _retrySignIn = null;
@@ -622,17 +609,11 @@ class _SignInScreenState extends State<SignInScreen> {
             onSubmitted: _signIn,
           ),
           const SizedBox(height: 24),
-          if (!powerBiReport) _figmaRememberControl()
-          else const Text('This session lasts while the report is open.'),
+          _figmaRememberControl(),
           if (_error != null) ...[
             const SizedBox(height: 12),
             FigmaAuthMessage(text: _error!, error: _messageIsError),
           ],
-          if (powerBiReport && _error != null && InsightFlowDiagnosticTelemetry.reportFailure != null)
-            SelectableText('Support reference  ${InsightFlowDiagnosticTelemetry.reportFailure}'),
-          if (powerBiReport && _error != null && _messageIsError)
-            TextButton(onPressed: _loading ? null : () => _openBrowser(google: false),
-              child: const Text('Finish sign-in in browser')),
           if (_error != null && _retrySignIn != null)
             TextButton(onPressed: _loading ? null : _retrySignIn, child: const Text('Try again')),
           if (_emailVerificationRequired)
@@ -756,20 +737,26 @@ class _SignInScreenState extends State<SignInScreen> {
       return Scaffold(body: Center(child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (InsightFlowDiagnosticTelemetry.reportFailure?.endsWith('hc_challenge_error') == true)
-            const Text('Power BI could not load the image challenge. Your password was cleared. Sign in on the InsightFlow page to continue.'),
-          const Text('Continue in your browser', style: TextStyle(fontSize: 21)),
+          Text(_match == null ? 'Preparing sign-in…' : 'Continue in your browser',
+              style: const TextStyle(fontSize: 21)),
           const SizedBox(height: 16),
           if (_match != null) ...[
-            const Text('Approve only if this reference matches. No typing required.'),
+            const Text('Choose Connect in your browser only if the reference matches. You don’t need to type it.'),
             const SizedBox(height: 12),
             Text(_match!, style: const TextStyle(fontSize: 26, letterSpacing: 3)),
+            TextButton(
+              onPressed: () => openPowerBiBrowser(_browserRequest!),
+              child: const Text('Open browser again'),
+            ),
           ],
           const SizedBox(height: 16),
           const LinearProgressIndicator(),
           TextButton(onPressed: _cancelBrowser, child: const Text('Cancel')),
         ]),
       )));
+    }
+    if (powerBiReport) {
+      return PowerBiSignIn(onContinue: _openBrowser, error: _error);
     }
     if (!_showCreateAccount) {
       return FigmaAuthScaffold(signInLayout: true, child: _signInForm());
@@ -782,4 +769,35 @@ class _SignInScreenState extends State<SignInScreen> {
       children: [_signUpForm()],
     );
   }
+}
+
+class PowerBiSignIn extends StatelessWidget {
+  const PowerBiSignIn({super.key, required this.onContinue, this.error});
+
+  final VoidCallback onContinue;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) => FigmaAuthFormScaffold(
+    eyebrow: 'POWER BI',
+    title: 'Sign in to InsightFlow',
+    subtitle: 'Use your browser to sign in with Google or email. This report connects automatically after you confirm.',
+    centerContent: true,
+    children: [
+      if (error != null) ...[
+        FigmaAuthMessage(text: error!, error: true),
+        const SizedBox(height: 12),
+      ],
+      FilledButton.icon(
+        onPressed: onContinue,
+        icon: const Icon(Icons.open_in_new_rounded),
+        label: const Text('Continue with browser'),
+        style: FilledButton.styleFrom(
+          backgroundColor: FigmaAuthColors.primary,
+          foregroundColor: FigmaAuthColors.background,
+          minimumSize: const Size(0, 48),
+        ),
+      ),
+    ],
+  );
 }
