@@ -8,10 +8,14 @@ import '../../core/interop/excel_interop_web.dart';
 import '../../widgets/overlays/synthetic_data_confirmation_dialog.dart';
 import 'synthetic_data_result_decoder.dart';
 
+import 'delivery_query.dart';
 import 'link_extraction.dart';
 
 @JS('executeSecureExcelQuery')
 external JSPromise<JSString> _executeSecureExcelQuery(JSString optionsJson);
+
+@JS('queryVisibleSupply')
+external JSPromise<JSString?> _queryVisibleSupply(JSString query);
 
 @JS('executeSyntheticData')
 external JSPromise<JSAny?> _executeSyntheticData(JSString optionsJson);
@@ -23,9 +27,20 @@ class SecureExcelLocalService {
 
   static bool isLinkExtraction(String text) => matchesLinkExtraction(text);
 
+  static Future<Map<String, dynamic>?> visibleSupply(String query) async {
+    try {
+      final reply = await _queryVisibleSupply(query.toJS).toDart;
+      if (reply == null) return null;
+      return jsonDecode(reply.toDart) as Map<String, dynamic>;
+    } catch (_) {
+      throw StateError('Could not read visible orders. Check the source sheet, unhide required columns and reload InsightFlow.');
+    }
+  }
+
   static bool supportsQuery(String text) {
     if (isLinkExtraction(text)) return true;
     final lower = text.trim().toLowerCase();
+    if (isDeliveryAnalysis(text)) return true;
     if (RegExp(r'\b(median|mode|most common)\s+.+\s+by\s+').hasMatch(lower)) return true;
     if (RegExp(r'\b(late|delay(?:s|ed)?|profit at risk|on time delivery)\b').hasMatch(lower) &&
         RegExp(r'\b(deliver\w*|ship\w*|payment|profit|region\w*|department\w*|month\w*|class|orders?)\b').hasMatch(lower)) {

@@ -2,6 +2,27 @@
 
 ## Current verified state
 
+### Excel DataCo delivery calculations
+
+The complete DataCo schema uses whole elapsed days from order to shipment
+minus scheduled days, following the Power BI report. The Excel task pane
+reads the scanned range in chunks, projecting the 11 analysis fields for
+visible rows. Group rates use order lines. Explicit per-order profit,
+loss and late counts use distinct order IDs and sum visible profit per ID
+before classification. The shipping-mode risk estimate uses orders placed
+before June 24, 2017 and shipped before July 1 for training, and orders from
+July 1 for evaluation. It is specific to this historical dataset.
+
+Explicit flag rates still read Late_delivery_risk. Partial extracts retain
+the previous flag-based fallback and the existing alerts and backtest
+commands. The full schema requires visible analysis columns, valid DataCo
+MDY dates or Excel 1900 serials and consistent shipping details within an
+order. Run node apps/flutter_app/test/excel_orders_test.js for synthetic
+calculations and mocked Office filter checks. A live task pane test remains
+separate. The Excel tab row exposes the existing
+device-only sign-out through the InsightFlow account menu. Authentication,
+authorization and backend policy are unchanged.
+
 ### 2026-12-21 — Recovery when a saved browser session is rejected
 
 The browser approval page distinguishes rejected sessions, expired
