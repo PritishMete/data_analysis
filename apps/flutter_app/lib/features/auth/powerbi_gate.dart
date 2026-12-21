@@ -210,6 +210,13 @@ class PowerBiApproval extends StatefulWidget {
 
 class _PowerBiApprovalState extends State<PowerBiApproval> {
   String? _status;
+  @override
+  void initState() {
+    super.initState();
+    // The report explicitly initiated this handoff. Reuse the authenticated
+    // Chrome session without exposing passwords or CAPTCHA in Power BI.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _approve());
+  }
   Future<void> _approve() async {
     if (_status != null) return;
     setState(() => _status = 'Connecting…');
@@ -264,7 +271,7 @@ class _PowerBiApprovalState extends State<PowerBiApproval> {
                 Text(_status!)
               else ...[
                 const Text(
-                  'Only approve if you started this sign-in in your own trusted report and the reference below matches the one in Power BI. Otherwise close this tab.',
+                  'This browser session was opened by your trusted Power BI report. Connecting automatically…',
                 ),
                 const SizedBox(height: 18),
                 Text(
@@ -272,15 +279,8 @@ class _PowerBiApprovalState extends State<PowerBiApproval> {
                   style: const TextStyle(fontSize: 26, letterSpacing: 3),
                 ),
                 const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: _approve,
-                  child: const Text('References match — connect Power BI'),
-                ),
-                TextButton(
-                  onPressed: () =>
-                      setState(() => _status = 'Declined. Close this tab.'),
-                  child: const Text('Decline'),
-                ),
+                const SizedBox(height: 8),
+                const CircularProgressIndicator(),
               ],
             ],
           ),

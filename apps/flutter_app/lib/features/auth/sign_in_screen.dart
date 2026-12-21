@@ -138,6 +138,12 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _signIn() async {
     _retrySignIn = null;
     if (_loading || _showCreateAccount) return;
+    // Power BI uses the system browser as the authentication surface. This
+    // avoids password/CAPTCHA failures inside the sandboxed report webview.
+    if (powerBiReport) {
+      InsightFlowDiagnosticTelemetry.reportFailure = null;
+      return _openBrowser(google: false);
+    }
     if (powerBiReport) InsightFlowDiagnosticTelemetry.reportFailure = null;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
