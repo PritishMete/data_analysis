@@ -1050,5 +1050,8 @@ class _RenderLightweightGlass extends RenderProxyBox {
     shader.setFloat(index++, bgOrigin.dy);
     shader.setFloat(index++, bgSize.width);
     shader.setFloat(index++, bgSize.height);
+    // Slots 32 and 33 follow the eight packed vectors.
+    shader.setFloat(index++, _settings.fresnelStrength);
+    shader.setFloat(index++, _settings.edgeAbsorption);
   }
 }
