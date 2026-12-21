@@ -17,6 +17,8 @@
   }
 
   function answer(rows, query) {
+    const detailed = window.insightOrderAnalysis?.run(rows,query,classify);
+    if (detailed) return detailed;
     const headers = rows[0] || [];
     const flag = headers.indexOf('Late_delivery_risk');
     if (flag < 0 || !/\b(late|delay(?:s|ed)?|profit at risk|on time delivery)\b/i.test(query)) return;
@@ -99,6 +101,53 @@
       operation:{action:'supply_summary', intent}, message:lines.join('\n'),
       confidence:advice || calendar?.swapped ? 'Needs review' : 'High'};
   }
+  // Direct Office reads stay in the task pane. Do not serialize the whole
+  // worksheet through Flutter, especially for multi-million-cell sources.
+  window.queryVisibleSupply = async query => {
+    const engine = window.insightOrderAnalysis;
+    if (!engine) throw Error('Reload InsightFlow to load Excel order analysis.');
+    await window.waitForOfficeReady();
+    return Excel.run(async context => {
+      const resolved = await _resolveScannedSource(context);
+      if (!resolved) throw Error('No scanned source');
+      const range = await _scannedRange(context,resolved.source,resolved.sheet);
+      const header = range.getRow(0);
+      header.load('values');
+      range.load('rowCount');
+      await context.sync();
+      const names = header.values[0].map(h => String(h).trim());
+      const flagOnly = engine.flagRate(query) && names.includes('Late_delivery_risk');
+      if (!flagOnly && !engine.eligible(names,query)) return null;
+      const fields = flagOnly ? ['Late_delivery_risk'] : engine.fields;
+      const indices = fields.map(h => names.indexOf(h));
+      if (indices.some((j,i) => names.lastIndexOf(fields[i]) !== j))
+        return JSON.stringify(engine.result('Duplicate order field. Check worksheet headers.',true));
+      const rows = [fields];
+      for (let offset=1; offset<range.rowCount; offset+=6000) {
+        const size = Math.min(6000,range.rowCount-offset);
+        const views = indices.map(j => {
+          const column = range.getCell(offset,j).getResizedRange(size-1,0);
+          column.load('columnHidden');
+          const view = column.getVisibleView();
+          view.load('values');
+          return {column,view};
+        });
+        await context.sync();
+        const values = views.map(({view}) => view.values);
+        const length = values[0].length;
+        if (length>size || views.some(({column,view}) =>
+          column.columnHidden !== false || view.values.length!==length))
+          throw Error('Unable to align visible columns');
+        for (let i=0;i<length;i++) {
+          const row = values.map(column => column[i][0]);
+          if (row.some(v=>v!=='' && v!=null)) rows.push(row);
+        }
+      }
+      const response = engine.run(rows,query,classify);
+      response.message += '\nVisible order lines · '+(rows.length-1).toLocaleString('en-US');
+      return JSON.stringify(response);
+    });
+  };
   window.executeSecureExcelQuery = async input => {
     const options = typeof input === 'string' ? JSON.parse(input) : input;
     const result = options?.rows && answer(options.rows, String(options.query));
