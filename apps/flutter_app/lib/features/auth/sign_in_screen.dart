@@ -415,13 +415,14 @@ class _SignInScreenState extends State<SignInScreen> {
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(color: primary ? const Color(0x99C2FFE2) : const Color(0x40FFFFFF)),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: primary
-                  ? const [Color(0xF59AF3CC), Color(0xCC60DCA6)]
-                  : const [Color(0x29FFFFFF), Color(0x122F415D), Color(0x16FFFFFF)],
-            ),
+            color: primary ? null : const Color(0x1AFFFFFF),
+            gradient: primary
+                ? const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xF59AF3CC), Color(0xCC60DCA6)],
+                  )
+                : null,
           ),
           child: child,
         ),
