@@ -19,7 +19,9 @@ commands. The full schema requires visible analysis columns, valid DataCo
 MDY dates or Excel 1900 serials and consistent shipping details within an
 order. Run node apps/flutter_app/test/excel_orders_test.js for synthetic
 calculations and mocked Office filter checks. A live task pane test remains
-separate. Authentication, authorization and backend policy are unchanged.
+separate. The Excel tab row exposes the existing
+device-only sign-out through the InsightFlow account menu. Authentication,
+authorization and backend policy are unchanged.
 
 ### 2026-12-21 — Recovery when a saved browser session is rejected
 

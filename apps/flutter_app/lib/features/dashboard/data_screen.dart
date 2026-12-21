@@ -7092,7 +7092,35 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                     // ── Navigation tabs (only when data is loaded) ─────────
                     // Keep navigation visible before the first scan so users
                     // can open AI Analytics directly from a fresh Data Screen.
-                    NavigationTabs(state: this),
+                    if (requiresExcelScanPrivacy)
+                      Row(
+                        children: [
+                          Expanded(child: NavigationTabs(state: this)),
+                          PopupMenuButton<String>(
+                            tooltip: 'InsightFlow account',
+                            icon: const Icon(Icons.account_circle_outlined),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'sign-out',
+                                child: Text('Sign out of InsightFlow in Excel'),
+                              ),
+                            ],
+                            onSelected: (action) async {
+                              if (action != 'sign-out') return;
+                              try {
+                                await InsightFlowSupabaseAuthService.signOutCurrentDevice();
+                              } catch (_) {
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Could not sign out. Please try again.')),
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      )
+                    else
+                      NavigationTabs(state: this),
                     if (requiresExcelScanPrivacy)
                       ExcelScanPrivacyPanel(
                         status: excelScanPrivacy,
