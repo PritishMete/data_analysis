@@ -233,6 +233,25 @@ class FigmaAuthSurface extends StatelessWidget {
   );
 }
 
+class ConnectionReference extends StatelessWidget {
+  const ConnectionReference(this.value, {super.key});
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => FigmaAuthSurface(
+    child: Column(children: [
+      const Text('Connection reference', style: TextStyle(
+        fontSize: 13, color: FigmaAuthColors.muted,
+      )),
+      const SizedBox(height: 6),
+      FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: const TextStyle(
+        color: FigmaAuthColors.text, fontSize: 24, letterSpacing: 3,
+        fontWeight: FontWeight.w600,
+      ))),
+    ]),
+  );
+}
+
 class FigmaAuthMessage extends StatelessWidget {
   const FigmaAuthMessage({super.key, required this.text, this.error = true});
   final String text;

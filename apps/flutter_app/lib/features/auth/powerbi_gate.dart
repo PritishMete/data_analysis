@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+import 'figma_auth_widgets.dart';
 import '../../core/auth/authenticated_http.dart' show insightFlowBackendBaseUrl;
 import '../../core/auth/powerbi_pairing.dart';
 import '../../core/auth/powerbi_mode.dart';
@@ -196,126 +198,178 @@ class _PowerBiGateState extends State<PowerBiGate> {
   }
 }
 
-/// A browser login never releases a session without a separate user gesture.
+/// A saved account label is not evidence that the session is still valid.
+/// Verification never submits the handoff. Only Connect can do that.
+class BrowserApprovalService {
+  const BrowserApprovalService();
+
+  Future<void> verify(String email) async {
+    final auth = InsightFlowSupabaseAuthService.client.auth;
+    final session = auth.currentSession;
+    if (session == null || session.isExpired || session.refreshToken == null) {
+      throw ReportApprovalFailure.sessionRejected;
+    }
+    try {
+      final user =
+          (await auth
+                  .getUser(session.accessToken)
+                  .timeout(const Duration(seconds: 8)))
+              .user;
+      if (user == null ||
+          user.id != session.user.id ||
+          user.email != email ||
+          user.emailConfirmedAt == null) {
+        throw ReportApprovalFailure.sessionRejected;
+      }
+    } on AuthException catch (error) {
+      if (error.statusCode == '401' ||
+          error.code == 'session_not_found' ||
+          error.code == 'bad_jwt' ||
+          error.code == 'user_not_found') {
+        throw ReportApprovalFailure.sessionRejected;
+      }
+      if (error.statusCode == '429') throw ReportApprovalFailure.busy;
+      throw ReportApprovalFailure.unavailable;
+    }
+  }
+
+  bool recover(String request) =>
+      !freshReportLogin && retryReportLogin(request);
+
+  Future<void> approve(String request, String email) async {
+    final auth = InsightFlowSupabaseAuthService.client.auth;
+    final session = auth.currentSession;
+    if (session == null ||
+        session.isExpired ||
+        session.user.emailConfirmedAt == null ||
+        session.user.email != email ||
+        session.refreshToken == null) {
+      throw ReportApprovalFailure.sessionRejected;
+    }
+    final client = http.Client();
+    try {
+      auth.stopAutoRefresh();
+      await PowerBiPairing(
+        client,
+        insightFlowBackendBaseUrl,
+      ).approve(request, session.accessToken, session.refreshToken!);
+    } finally {
+      client.close();
+    }
+  }
+}
+
 class PowerBiApproval extends StatefulWidget {
   const PowerBiApproval({
     super.key,
     required this.request,
     required this.email,
+    this.service = const BrowserApprovalService(),
   });
   final String request;
   final String email;
+  final BrowserApprovalService service;
   @override
   State<PowerBiApproval> createState() => _PowerBiApprovalState();
 }
 
 class _PowerBiApprovalState extends State<PowerBiApproval> {
-  String? _status;
-  bool _canSignInAgain = false;
+  String? _status = 'Checking your browser session…';
+  bool _error = false;
+  bool _retryCheck = false;
+  bool _approved = false;
   static const _restart =
-      'This connection is no longer available. Choose Continue with browser again in your report or workbook.';
+      'Start again from your workbook or report using Continue with browser.';
 
-  void _signInAgain() {
-    if (!_canSignInAgain) return;
-    setState(() {
-      _canSignInAgain = false;
-      _status = 'Opening sign-in…';
-    });
-    if (!retryReportLogin(widget.request) && mounted) {
-      setState(() => _status = _restart);
-    }
+  @override
+  void initState() {
+    super.initState();
+    _run(approve: false);
   }
 
-  Future<void> _approve() async {
-    if (_status != null) return;
-    setState(() => _status = 'Connecting…');
-    final client = http.Client();
+  Future<void> _run({required bool approve}) async {
+    if (approve && _status != null) return;
+    setState(() {
+      _status = approve ? 'Connecting…' : 'Checking your browser session…';
+      _error = false;
+      _retryCheck = false;
+    });
     try {
-      final auth = InsightFlowSupabaseAuthService.client.auth;
-      final session = auth.currentSession!;
-      if (session.user.emailConfirmedAt == null ||
-          session.user.email != widget.email) {
-        throw StateError('Account changed');
+      if (approve) {
+        await widget.service.approve(widget.request, widget.email);
+      } else {
+        await widget.service.verify(widget.email);
       }
-      auth.stopAutoRefresh();
-      await PowerBiPairing(
-        client,
-        insightFlowBackendBaseUrl,
-      ).approve(widget.request, session.accessToken, session.refreshToken!);
-      if (mounted)
-        setState(
-          () =>
-              _status = 'Approved. You can close this tab and return to your report or workbook.',
-        );
-    } on ReportApprovalFailure catch (failure) {
       if (!mounted) return;
       setState(() {
-        _canSignInAgain = failure == ReportApprovalFailure.sessionRejected &&
-            !freshReportLogin;
-        _status = switch (failure) {
-          ReportApprovalFailure.sessionRejected => _canSignInAgain
-              ? 'Your saved session could not be verified. Sign in again in this tab, then confirm the matching reference.'
-              : _restart,
-          ReportApprovalFailure.expired => _restart,
-          ReportApprovalFailure.busy =>
-            'Too many attempts. Wait a minute, then start again from your report or workbook.',
-          ReportApprovalFailure.unavailable =>
-            'The connection service is unavailable. Try again from your report or workbook.',
-        };
+        _approved = approve;
+        _status = approve
+            ? 'Return to Excel or Power BI. It will connect automatically.'
+            : null;
       });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _status =
-            'Connection could not be confirmed. Check your report or workbook before trying again.');
+    } catch (error) {
+      if (!mounted) return;
+      if (error == ReportApprovalFailure.sessionRejected &&
+          widget.service.recover(widget.request)) {
+        setState(() => _status = 'Sign in again in this tab to continue.');
+        return;
       }
-    } finally {
-      client.close();
+      setState(() {
+        _error = true;
+        _status = switch (error) {
+          ReportApprovalFailure.sessionRejected =>
+            'Your session could not be verified. $_restart',
+          ReportApprovalFailure.expired => 'This connection expired. $_restart',
+          ReportApprovalFailure.busy =>
+            'Too many attempts. Wait a minute. $_restart',
+          _ when !approve =>
+            'Could not check your account. Check your connection and try again.',
+          _ =>
+            'Connection could not be confirmed. Check Excel or Power BI before trying again.',
+        };
+        _retryCheck =
+            !approve &&
+            (error == ReportApprovalFailure.unavailable ||
+                error is! ReportApprovalFailure);
+      });
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Connect InsightFlow',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 18),
-              Text(widget.email),
-              const SizedBox(height: 18),
-              if (_status != null) ...[
-                Text(_status!),
-                if (_canSignInAgain) ...[
-                  const SizedBox(height: 18),
-                  FilledButton(
-                    onPressed: _signInAgain,
-                    child: const Text('Sign in again'),
-                  ),
-                ],
-              ] else ...[
-                const Text(
-                  'Connect this account only if you started sign-in in Power BI or Excel and the reference below matches the one shown there.',
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  widget.request.split('.')[1].substring(0, 8),
-                  style: const TextStyle(fontSize: 26, letterSpacing: 3),
-                ),
-                const SizedBox(height: 18),
-                FilledButton(onPressed: _approve, child: const Text('Connect')),
-              ],
-            ],
-          ),
+  Widget build(BuildContext context) => FigmaAuthFormScaffold(
+    eyebrow: 'BROWSER SIGN-IN',
+    title: _approved ? 'Connection approved' : 'Connect InsightFlow',
+    subtitle:
+        _status ??
+        'Only connect if you started this request and the reference matches Excel or Power BI.',
+    centerContent: true,
+    children: [
+      if (_status == null) ...[
+        Text(
+          widget.email,
+          style: const TextStyle(color: FigmaAuthColors.text, fontSize: 16),
         ),
-      ),
-    ),
+        const SizedBox(height: 16),
+        ConnectionReference(widget.request.split('.')[1].substring(0, 8)),
+        const SizedBox(height: 20),
+        FigmaAuthButton(
+          label: 'Connect',
+          enabled: true,
+          onTap: () => _run(approve: true),
+          child: const Text('Connect'),
+        ),
+      ] else if (_retryCheck)
+        FigmaAuthButton(
+          label: 'Try again',
+          enabled: true,
+          onTap: () => _run(approve: false),
+          child: const Text('Try again'),
+        )
+      else if (!_error && !_approved)
+        const LinearProgressIndicator(
+          color: FigmaAuthColors.primary,
+          backgroundColor: FigmaAuthColors.raised,
+        ),
+    ],
   );
 }

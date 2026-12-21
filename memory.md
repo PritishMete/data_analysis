@@ -2,7 +2,26 @@
 
 ## Current verified state
 
+### Excel browser session recovery
+
+Excel and the browser confirmation screen use the website authentication
+components. The browser verifies the account before offering Connect.
+An expired or rejected session can restart sign-in once in the same tab
+using the existing isolated retry. The original three-minute deadline
+and explicit approval still apply. A temporary account lookup failure
+can retry the lookup without approving. Cancel stops the Excel pane from
+claiming that attempt. Authentication policies and API routes are unchanged.
+Check with the Flutter powerbi_sign_in, powerbi_browser_return and
+excel_auth_gate_recovery tests and the Node powerbi_browser_test.cjs suite.
+
 ### Excel DataCo delivery calculations
+
+PR #334 shipped in 9329b9a03dbe241b119920fcb073ec13d6d6a771.
+Pages run 50814964602 succeeded. The live build stamp and both Excel
+analysis scripts matched the tested build. The Excel pane exposed the
+account menu and returned to Continue with browser after local sign-out.
+Rollback target for Pages is 80ceba63c826c5da1a9ee6588e7dca8e7e57e8fe.
+This release involved no database migration or backend deployment.
 
 The complete DataCo schema uses whole elapsed days from order to shipment
 minus scheduled days, following the Power BI report. The Excel task pane

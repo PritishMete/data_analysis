@@ -94,7 +94,7 @@ class _AuthGateState extends State<AuthGate> {
         }
         if (snapshot.hasError) {
           return isRunningInsideOffice
-              ? const SignInScreen()
+              ? const ExcelAuthGate()
               : const _AuthError();
         }
         if (snapshot.data?.event == AuthChangeEvent.signedOut &&
@@ -112,7 +112,7 @@ class _AuthGateState extends State<AuthGate> {
           RefreshNavigation.unbind();
           return const _SupabaseEmailVerificationScreen();
         }
-        if (powerBiPending != null) return PowerBiApproval(request: powerBiPending!, email: InsightFlowSupabaseAuthService.currentSession?.user.email ?? '');
+        if (powerBiPending != null) return PowerBiApproval(key: ValueKey(user.uid), request: powerBiPending!, email: InsightFlowSupabaseAuthService.currentSession?.user.email ?? '');
         if (powerBiConnect) return PowerBiGate(email: InsightFlowSupabaseAuthService.currentSession?.user.email ?? '');
         return _AuthenticatedGate(key: ValueKey(user.uid), user: user, onOnboardingCancelled: _onOnboardingCancelled);
       },

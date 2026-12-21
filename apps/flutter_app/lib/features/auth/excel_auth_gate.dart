@@ -10,7 +10,7 @@ import '../../core/auth/powerbi_mode.dart' show openSystemBrowser;
 import '../../core/auth/powerbi_pairing.dart';
 import '../../core/auth/excel_auth_diagnostics.dart';
 import '../../core/interop/excel_auth_bridge.dart';
-import 'auth_glass_widgets.dart';
+import 'figma_auth_widgets.dart';
 import 'sign_in_screen.dart';
 
 /// Shared decision helper so late dialog failures cannot displace an
@@ -38,7 +38,7 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
   bool _checking = true;
   bool _openingDialog = false;
   String? _error;
-  bool _attempted = false;
+  Object? _attempt;
   String? _match;
 
   @override
@@ -99,8 +99,9 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
       });
 
   Future<void> _openDialog() async {
-    if (_openingDialog || _attempted || !mounted) return;
-    _attempted = true;
+    if (_openingDialog || !mounted) return;
+    final attempt = _attempt = Object();
+    bool active() => mounted && identical(_attempt, attempt);
     setState(() {
       _openingDialog = true;
       _match = null;
@@ -120,9 +121,11 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
               setState(() => _match = match);
               openSystemBrowser(request);
             },
-            active: () => mounted &&
+            active: () => active() &&
                 InsightFlowSupabaseAuthService.currentSession == null,
           );
+      if (!active()) return;
+      setState(() => _match = null);
       ExcelAuthDiagnostics.record(
         'task_pane_dialog_message_received',
         result: 'validated',
@@ -131,7 +134,8 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
       // A different auth callback may already have established this pane's
       // own authoritative session while the Office dialog was open. Never
       // overwrite that valid session with a late handoff.
-      if (await _hasVerifiedTaskPaneSession()) {
+      if (InsightFlowSupabaseAuthService.currentSession != null &&
+          await _hasVerifiedTaskPaneSession()) {
         ExcelAuthDiagnostics.record(
           'task_pane_existing_session_preserved',
           result: 'verified',
@@ -140,6 +144,7 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
         return;
       }
 
+      if (!active()) return;
       ExcelAuthDiagnostics.record('task_pane_set_session', result: 'started');
       await InsightFlowSupabaseAuthService.client.auth
           .setSession(refreshToken)
@@ -154,6 +159,7 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
         sessionAvailable: true,
       );
     } catch (error) {
+      if (!active()) return;
       // Treat a late dialog-close/message failure as harmless when this pane
       // already has a valid session. This is deliberately an authoritative
       // getUser check, not a cached-session or UI-state check.
@@ -171,39 +177,48 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
         result: 'failed',
         errorCode: _safeErrorCode(error),
       );
-      if (!mounted) return;
+      if (!active()) return;
       setState(() {
-        _error = 'InsightFlow could not complete sign-in. Please try again.';
+        _error = error is TimeoutException
+            ? 'The connection timed out. Start again and confirm the new reference.'
+            : 'Excel could not connect. Start again and confirm the new reference.';
       });
     } finally {
       handoffClient.close();
-      if (mounted) setState(() => _openingDialog = false);
+      if (active()) setState(() => _openingDialog = false);
     }
   }
+
+  void _cancel() {
+    setState(() {
+      _attempt = null;
+      _openingDialog = false;
+      _match = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_checking || _openingDialog) {
-      return _ExcelAuthStatus(
-        title: _checking ? 'Checking your InsightFlow sign-in…' : 'Continue in your browser',
-        detail: _checking ? 'Your Excel session is being verified.'
-            : _match == null ? 'Preparing sign-in…'
-            : 'Choose Connect only if the reference matches $_match. You don’t need to type it.',
+      return ExcelAuthStatus(
+        title: _checking || _match == null ? 'Connecting to InsightFlow' : 'Continue in your browser',
+        detail: _checking ? 'Checking your Excel session…'
+            : _match == null ? 'Preparing your connection…'
+            : 'Sign in if asked. Choose Connect only if the reference below matches your browser. No typing needed.',
+        reference: _match,
+        onCancel: _match == null ? null : _cancel,
         busy: true,
         messageIsError: false,
       );
     }
 
-    return _ExcelAuthStatus(
-      title: 'Sign in to InsightFlow',
-      detail:
-          _error ??
+    return ExcelAuthStatus(
+      title: 'Your next insight starts here.',
+      detail: _error ??
           'Sign in with Google or email in your browser. Excel connects automatically after you confirm.',
       messageIsError: _error != null,
       actionLabel: 'Continue with browser',
-      onAction: () {
-        _attempted = false;
-        _openDialog();
-      },
+      onAction: _openDialog,
     );
   }
 }
@@ -439,7 +454,7 @@ class _ExcelAuthDialogGateState extends State<ExcelAuthDialogGate> {
   @override
   Widget build(BuildContext context) {
     if (_completed) {
-      return const _ExcelAuthStatus(
+      return const ExcelAuthStatus(
         title: 'You’re signed in',
         detail:
             'Return to Excel. Your InsightFlow workspace will open automatically.',
@@ -448,7 +463,7 @@ class _ExcelAuthDialogGateState extends State<ExcelAuthDialogGate> {
       );
     }
     if (_needsVerification || _error != null) {
-      return _ExcelAuthStatus(
+      return ExcelAuthStatus(
         title: _needsVerification
             ? 'Verify your email first'
             : 'Sign-in could not finish',
@@ -470,8 +485,11 @@ String _safeErrorCode(Object error) {
   return error.runtimeType.toString();
 }
 
-class _ExcelAuthStatus extends StatelessWidget {
-  const _ExcelAuthStatus({
+class ExcelAuthStatus extends StatelessWidget {
+  const ExcelAuthStatus({
+    super.key,
+    this.reference,
+    this.onCancel,
     required this.title,
     required this.detail,
     this.busy = false,
@@ -481,6 +499,8 @@ class _ExcelAuthStatus extends StatelessWidget {
   });
 
   final String title;
+  final String? reference;
+  final VoidCallback? onCancel;
   final String detail;
   final bool busy;
   final bool messageIsError;
@@ -489,20 +509,25 @@ class _ExcelAuthStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AuthGlassScaffold(
+    return FigmaAuthFormScaffold(
+      eyebrow: 'INSIGHTFLOW FOR EXCEL',
+      centerContent: true,
       title: title,
-      subtitle: 'Sign in to continue to InsightFlow.',
+      subtitle: messageIsError ? 'Sign in to your InsightFlow workspace.' : detail,
       children: [
-        AuthGlassMessage(text: detail, error: messageIsError),
+        if (messageIsError) FigmaAuthMessage(text: detail),
+        if (reference != null) ConnectionReference(reference!),
         if (busy) ...[
-          const SizedBox(height: 20),
-          const Center(child: CircularProgressIndicator()),
+          const SizedBox(height: 16),
+          const LinearProgressIndicator(color: FigmaAuthColors.primary, backgroundColor: FigmaAuthColors.raised),
         ],
+        if (onCancel != null)
+          TextButton(onPressed: onCancel, child: const Text('Cancel', style: TextStyle(color: FigmaAuthColors.muted))),
         if (actionLabel != null && onAction != null) ...[
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+          if (messageIsError) const SizedBox(height: 20),
+          FigmaAuthButton(
+            onTap: onAction!, enabled: true, label: actionLabel!,
+            child: Text(actionLabel!),
           ),
         ],
         if (ExcelAuthDiagnostics.isEnabled) ...[

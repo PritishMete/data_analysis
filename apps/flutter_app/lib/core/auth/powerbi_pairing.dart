@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
@@ -97,6 +98,9 @@ class PowerBiPairing {
       final token = jsonDecode(r.body)['refresh_token'];
       if (active() && token is String && token.isNotEmpty) return token;
       break;
+    }
+    if (active() && timer.elapsed >= const Duration(minutes: 3)) {
+      throw TimeoutException('Browser connection expired');
     }
     throw StateError('Sign-in stopped');
   }
