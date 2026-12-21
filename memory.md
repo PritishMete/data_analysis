@@ -4,6 +4,12 @@
 
 ### Excel browser session recovery
 
+PR #335 shipped in f023ebded1bb3ca7713875162101cc62f9f9448c.
+Pages run 50818099626 passed. The website, browser approval and report
+entry pages served this commit. The compiled bundle contains the new
+approval flow and the installed Excel pane displayed the new sign-in
+screen. Rollback target is 9329b9a03dbe241b119920fcb073ec13d6d6a771.
+
 Excel and the browser confirmation screen use the website authentication
 components. The browser verifies the account before offering Connect.
 An expired or rejected session can restart sign-in once in the same tab
