@@ -4,6 +4,13 @@
 
 ### Excel DataCo delivery calculations
 
+PR #334 shipped in 9329b9a03dbe241b119920fcb073ec13d6d6a771.
+Pages run 50814964602 succeeded. The live build stamp and both Excel
+analysis scripts matched the tested build. The Excel pane exposed the
+account menu and returned to Continue with browser after local sign-out.
+Rollback target for Pages is 80ceba63c826c5da1a9ee6588e7dca8e7e57e8fe.
+This release involved no database migration or backend deployment.
+
 The complete DataCo schema uses whole elapsed days from order to shipment
 minus scheduled days, following the Power BI report. The Excel task pane
 reads the scanned range in chunks, projecting the 11 analysis fields for
