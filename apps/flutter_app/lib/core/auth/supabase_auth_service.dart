@@ -326,7 +326,8 @@ class InsightFlowSupabaseAuthService {
         email: email.trim(),
         shouldCreateUser: false,
         captchaToken: captchaToken,
-        emailRedirectTo: powerBiConnect ? powerBiUrl : InsightFlowSupabaseConfig.authRedirectUrl,
+        emailRedirectTo: excelConnection ? excelBrowserUrl :
+            powerBiConnect ? powerBiUrl : InsightFlowSupabaseConfig.authRedirectUrl,
       ).timeout(const Duration(seconds: 30));
     } on AuthException catch (error) {
       // Give unknown addresses the same acknowledgement as registered ones.

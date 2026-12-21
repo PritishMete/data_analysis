@@ -70,6 +70,9 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (powerBiConnect && powerBiPending == null) {
+      return const MissingBrowserConnection();
+    }
     final redirectError = _redirectErrorDismissed ? null : _redirectErrorMessage();
     if (redirectError != null) {
       return _SupabaseRedirectErrorScreen(
@@ -113,7 +116,6 @@ class _AuthGateState extends State<AuthGate> {
           return const _SupabaseEmailVerificationScreen();
         }
         if (powerBiPending != null) return PowerBiApproval(key: ValueKey(user.uid), request: powerBiPending!, email: InsightFlowSupabaseAuthService.currentSession?.user.email ?? '');
-        if (powerBiConnect) return PowerBiGate(email: InsightFlowSupabaseAuthService.currentSession?.user.email ?? '');
         return _AuthenticatedGate(key: ValueKey(user.uid), user: user, onOnboardingCancelled: _onOnboardingCancelled);
       },
     );
