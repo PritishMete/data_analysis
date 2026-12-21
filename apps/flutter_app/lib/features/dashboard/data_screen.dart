@@ -3408,31 +3408,43 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         final extracting = SecureExcelLocalService.isLinkExtraction(userText);
         final uploaded = dataSourceMode == DataSourceMode.uploadedFile;
         Map? extractionSource;
-        final String? jsonString = await _fetchSourceData(linkQuery: extracting ? userText : null);
-        if (jsonString == null || jsonString.isEmpty) {
-          throw "No data found. Select a range or load a file first.";
+        List<List<dynamic>> rows = const [];
+        Map<String, dynamic>? visibleResult;
+        if (kIsWeb && isRunningInsideOffice && !uploaded && !extracting &&
+            RegExp(r'\b(late|delay\w*|on[ -]time|overdue|orders?|lateness|late_delivery_risk)\b', caseSensitive: false).hasMatch(userText)) {
+          await _ensureAnalyticalSourceSheet();
+          visibleResult = await SecureExcelLocalService.visibleSupply(userText);
         }
-        final List<dynamic> rawRows = decodeSourceMatrix(
-          jsonString,
-          onSourceRef: (ref) => extractionSource = ref,
-        );
-        if (rawRows.isEmpty || rawRows.first is! List) {
-          throw "Unrecognised data shape — expected a 2D array from Excel or file.";
+        final Map<String, dynamic> localResult;
+        if (visibleResult != null) {
+          localResult = visibleResult;
+        } else {
+          final String? jsonString = await _fetchSourceData(linkQuery: extracting ? userText : null);
+          if (jsonString == null || jsonString.isEmpty) {
+            throw "No data found. Select a range or load a file first.";
+          }
+          final List<dynamic> rawRows = decodeSourceMatrix(
+            jsonString,
+            onSourceRef: (ref) => extractionSource = ref,
+          );
+          if (rawRows.isEmpty || rawRows.first is! List) {
+            throw "Unrecognised data shape — expected a 2D array from Excel or file.";
+          }
+          final preserveRows = extracting || RegExp(
+            r'\b(primary\s+key|duplicates?|missing|candidate\s+keys?)\b',
+            caseSensitive: false,
+          ).hasMatch(userText);
+          rows = rawRows
+              .whereType<List<dynamic>>()
+              .where(
+                (r) => preserveRows || r.any((c) => c != null && c.toString().trim().isNotEmpty),
+              )
+              .toList();
+          localResult = await SecureExcelLocalService.execute(
+            sourceRows: rows,
+            query: userText,
+          );
         }
-        final preserveRows = extracting || RegExp(
-          r'\b(primary\s+key|duplicates?|missing|candidate\s+keys?)\b',
-          caseSensitive: false,
-        ).hasMatch(userText);
-        final rows = rawRows
-            .whereType<List<dynamic>>()
-            .where(
-              (r) => preserveRows || r.any((c) => c != null && c.toString().trim().isNotEmpty),
-            )
-            .toList();
-        final localResult = await SecureExcelLocalService.execute(
-          sourceRows: rows,
-          query: userText,
-        );
         if (localResult['success'] != true) {
           throw localResult['error']?.toString() ??
               'Local secure Excel analysis failed.';

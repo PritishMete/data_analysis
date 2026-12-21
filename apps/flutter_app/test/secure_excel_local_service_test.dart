@@ -3,6 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/core/services/secure_excel_local_service.dart';
 
 void main() {
+  test('routes order and delay questions to the local Excel engine', () {
+    for (final query in [
+      'What share of orders are loss-making?',
+      'What is the 90th percentile delay in days?',
+      'Which payment statuses create the most delays?',
+      'Which day of the week has the highest delay rate?',
+      'What is the on-time delivery rate?',
+      'What is the average profit by delay days?',
+      'How many order lines are there in total?',
+      'Can we predict late deliveries before fulfillment?',
+    ]) {
+      expect(SecureExcelLocalService.supportsQuery(query), isTrue, reason: query);
+    }
+  });
+
   test('extracts product IDs locally without requiring a scan verb', () {
     expect(SecureExcelLocalService.supportsQuery(
       'Extract the product ID from product_link, place product_id as the first '
