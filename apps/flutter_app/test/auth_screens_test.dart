@@ -197,6 +197,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final size in const [Size(1366, 640), Size(1280, 720), Size(1024, 680), Size(390, 740)]) {
+    testWidgets('both auth forms fit the viewport at $size', (tester) async {
+      await pumpFigmaAuth(tester, const SignInScreen(), size);
+      final scroll = find.descendant(
+        of: find.byKey(ValueKey(size.width >= 1280 ? 'auth-right-panel-scroll' : 'auth-compact-scroll')),
+        matching: find.byType(Scrollable),
+      ).first;
+      expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, closeTo(0, 0.01));
+      await tester.tap(find.text('Create an account'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Create Account').hitTestable(), findsOneWidget);
+      expect(tester.state<ScrollableState>(scroll).position.maxScrollExtent, closeTo(0, 0.01));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('compact signup scrolls and preserves password visibility control', (tester) async {
     await pumpFigmaAuth(tester, const SignUpScreen(), const Size(330, 556));
     expect(find.byKey(const ValueKey('auth-compact-scroll')), findsOneWidget);

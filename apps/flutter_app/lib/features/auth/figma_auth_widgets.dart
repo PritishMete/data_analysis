@@ -1,8 +1,34 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+Widget authGlassControl({required Widget child, bool primary = false}) {
+  final radius = BorderRadius.circular(16);
+  return ClipRRect(
+    borderRadius: radius,
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(color: primary ? const Color(0x99C2FFE2) : const Color(0x40FFFFFF)),
+          color: primary ? null : const Color(0x1AFFFFFF),
+          gradient: primary
+              ? const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xF59AF3CC), Color(0xCC60DCA6)],
+                )
+              : null,
+        ),
+        child: child,
+      ),
+    ),
+  );
+}
 
 abstract final class FigmaAuthColors {
   static const background = Color(0xFF0B0D12);
@@ -61,7 +87,7 @@ class FigmaAuthFormScaffold extends StatelessWidget {
   const FigmaAuthFormScaffold({
     super.key, required this.title, required this.subtitle,
     required this.children, this.eyebrow = 'GET STARTED',
-    this.wideContent = false, this.centerContent = false,
+    this.wideContent = false, this.centerContent = false, this.fitAuthHeight = false,
   });
   final String title;
   final String subtitle;
@@ -69,11 +95,12 @@ class FigmaAuthFormScaffold extends StatelessWidget {
   final List<Widget> children;
   final bool wideContent;
   final bool centerContent;
+  final bool fitAuthHeight;
 
   @override
   Widget build(BuildContext context) => FigmaAuthScaffold(
     eyebrow: eyebrow, title: title, subtitle: subtitle, wideContent: wideContent,
-    centerContent: centerContent,
+    centerContent: centerContent, fitAuthHeight: fitAuthHeight,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
@@ -115,16 +142,16 @@ class FigmaAuthTextField extends StatelessWidget {
   Widget build(BuildContext context) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
-      borderSide: const BorderSide(color: FigmaAuthColors.line),
+      borderSide: const BorderSide(color: Colors.transparent),
     );
-    return TextField(
+    return authGlassControl(child: TextField(
       controller: controller, enabled: enabled, obscureText: obscureText,
       keyboardType: keyboardType, textInputAction: textInputAction,
       onSubmitted: onSubmitted, inputFormatters: inputFormatters,
       cursorColor: FigmaAuthColors.violet,
       style: const TextStyle(color: FigmaAuthColors.text, fontSize: 14),
       decoration: InputDecoration(
-        filled: true, fillColor: FigmaAuthColors.panel,
+        filled: false,
         hintText: placeholder,
         hintStyle: const TextStyle(color: FigmaAuthColors.muted, fontSize: 14),
         isDense: true,
@@ -135,7 +162,7 @@ class FigmaAuthTextField extends StatelessWidget {
         ),
         suffixIcon: suffixIcon,
       ),
-    );
+    ));
   }
 }
 
@@ -186,13 +213,13 @@ class FigmaAuthSelectField extends StatelessWidget {
       FigmaAuthLabel(label),
       SizedBox(
         height: 46,
-        child: OutlinedButton(
+        child: authGlassControl(child: OutlinedButton(
           onPressed: onTap,
           style: OutlinedButton.styleFrom(
-            backgroundColor: FigmaAuthColors.panel,
+            backgroundColor: Colors.transparent,
             foregroundColor: FigmaAuthColors.text,
             disabledForegroundColor: FigmaAuthColors.muted,
-            side: const BorderSide(color: FigmaAuthColors.line),
+            side: BorderSide.none,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             padding: const EdgeInsets.symmetric(horizontal: 12),
           ),
@@ -211,7 +238,7 @@ class FigmaAuthSelectField extends StatelessWidget {
               const Icon(Icons.keyboard_arrow_down, size: 18),
             ],
           ),
-        ),
+        )),
       ),
     ],
   );
@@ -276,7 +303,7 @@ class FigmaAuthButton extends StatelessWidget {
   const FigmaAuthButton({
     super.key, required this.onTap, required this.enabled,
     required this.label, required this.child,
-    this.width = double.infinity, this.height = 48, this.primary = true,
+    this.width = double.infinity, this.height = 48, this.primary = true, this.glass = false,
   });
   final VoidCallback onTap;
   final bool enabled;
@@ -285,26 +312,32 @@ class FigmaAuthButton extends StatelessWidget {
   final double width;
   final double height;
   final bool primary;
+  final bool glass;
   @override
   Widget build(BuildContext context) => Semantics(
     label: label,
     child: SizedBox(
       width: width, height: height,
-      child: FilledButton(
+      child: _button(),
+    ),
+  );
+
+  Widget _button() {
+    final button = FilledButton(
         onPressed: enabled ? onTap : null,
         style: FilledButton.styleFrom(
-          backgroundColor: primary ? FigmaAuthColors.primary : FigmaAuthColors.raised,
+          backgroundColor: glass ? Colors.transparent : primary ? FigmaAuthColors.primary : FigmaAuthColors.raised,
           foregroundColor: primary ? FigmaAuthColors.background : FigmaAuthColors.text,
-          disabledBackgroundColor: FigmaAuthColors.raised,
+          disabledBackgroundColor: glass ? Colors.transparent : FigmaAuthColors.raised,
           disabledForegroundColor: FigmaAuthColors.muted,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
         child: child,
-      ),
-    ),
-  );
+      );
+    return glass ? authGlassControl(primary: primary && enabled, child: button) : button;
+  }
 }
 
 /// Shared desktop reference: the sign-in brand panel never changes with the form.
@@ -317,7 +350,7 @@ class FigmaAuthScaffold extends StatelessWidget {
     this.subtitle = 'Sign in to your InsightFlow workspace.',
     this.signInLayout = false,
     this.wideContent = false,
-    this.centerContent = false,
+    this.centerContent = false, this.fitAuthHeight = false,
   });
 
   final String eyebrow;
@@ -326,6 +359,7 @@ class FigmaAuthScaffold extends StatelessWidget {
   final bool signInLayout;
   final bool wideContent;
   final bool centerContent;
+  final bool fitAuthHeight;
 
   static const double referenceWidth = 1440;
   static const double referenceHeight = 1040;
@@ -354,6 +388,7 @@ class FigmaAuthScaffold extends StatelessWidget {
             return _buildCompact(
               context,
               tablet: constraints.maxWidth >= 768,
+              height: constraints.maxHeight,
             );
           }
 
@@ -472,16 +507,31 @@ class FigmaAuthScaffold extends StatelessWidget {
     );
   }
 
+  // Keep enlarged text and keyboard-constrained layouts scrollable.
+  Widget _fitForm(BuildContext context, double height, Widget form) {
+    if (!fitAuthHeight || MediaQuery.textScalerOf(context).scale(14) > 15 ||
+        MediaQuery.viewInsetsOf(context).bottom > 0) {
+      return form;
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: math.max(480.0, height)),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(width: formWidth, child: form),
+      ),
+    );
+  }
+
   Widget _buildRightPanel() {
     if (signInLayout || centerContent) {
       return ColoredBox(
         color: FigmaAuthColors.background,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            const verticalPadding = 32.0;
+            final verticalPadding = fitAuthHeight ? 12.0 : 32.0;
             return SingleChildScrollView(
               key: const ValueKey('auth-right-panel-scroll'),
-              padding: const EdgeInsets.symmetric(vertical: verticalPadding),
+              padding: EdgeInsets.symmetric(vertical: verticalPadding),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: math.max(0.0, constraints.maxHeight - verticalPadding * 2),
@@ -490,7 +540,7 @@ class FigmaAuthScaffold extends StatelessWidget {
                   child: SizedBox(
                     key: const ValueKey('auth-centered-form'),
                     width: formWidth,
-                    child: _formContents(),
+                    child: _fitForm(context, constraints.maxHeight - verticalPadding * 2, _formContents(tight: fitAuthHeight && constraints.maxHeight < 850)),
                   ),
                 ),
               ),
@@ -517,7 +567,7 @@ class FigmaAuthScaffold extends StatelessWidget {
     );
   }
 
-  Widget _formContents() {
+  Widget _formContents({bool tight = false}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -526,62 +576,63 @@ class FigmaAuthScaffold extends StatelessWidget {
           color: FigmaAuthColors.violet, fontSize: 11,
           fontWeight: FontWeight.w600, height: 1.45,
         )),
-        const SizedBox(height: 24),
+        SizedBox(height: tight ? 12 : 24),
         Text(title, style: const TextStyle(
           color: FigmaAuthColors.text, fontSize: 30,
           fontWeight: FontWeight.w600, height: 1.45,
         )),
-        const SizedBox(height: 12),
+        SizedBox(height: tight ? 6 : 12),
         Text(subtitle, style: const TextStyle(
           color: FigmaAuthColors.muted, fontSize: 15, height: 1.45,
         )),
-        const SizedBox(height: 32),
+        SizedBox(height: tight ? 16 : 32),
         child,
       ],
     );
   }
 
-  Widget _buildCompact(BuildContext context, {required bool tablet}) {
+  Widget _buildCompact(BuildContext context, {required bool tablet, required double height}) {
     return ColoredBox(
       color: FigmaAuthColors.background,
       child: SafeArea(
         child: SingleChildScrollView(
           key: const ValueKey('auth-compact-scroll'),
           padding: EdgeInsets.fromLTRB(
-            tablet ? 64 : 24, tablet ? 56 : 28, tablet ? 64 : 24, 40,
+            tablet ? 64 : 24, fitAuthHeight ? 12 : (tablet ? 56 : 28),
+            tablet ? 64 : 24, fitAuthHeight ? 12 : 40,
           ),
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: wideContent ? 560 : formWidth),
-              child: Column(
+              child: _fitForm(context, height - MediaQuery.paddingOf(context).vertical - 24, Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const _FigmaBrandMark(),
-                  const SizedBox(height: 48),
+                  SizedBox(height: fitAuthHeight ? 16 : 48),
                   if (signInLayout) ...[
                     Text(eyebrow, style: const TextStyle(
                       color: FigmaAuthColors.violet, fontSize: 10,
                       fontWeight: FontWeight.w600,
                     )),
-                    const SizedBox(height: 28),
+                    SizedBox(height: fitAuthHeight ? 14 : 28),
                     Text(title, style: const TextStyle(
                       color: FigmaAuthColors.text, fontSize: 24,
                       fontWeight: FontWeight.w700, height: 1.2,
                     )),
-                    const SizedBox(height: 14),
+                    SizedBox(height: fitAuthHeight ? 7 : 14),
                     Text(subtitle, style: const TextStyle(
                       color: FigmaAuthColors.muted, fontSize: 13, height: 1.45,
                     )),
-                    const SizedBox(height: 36),
+                    SizedBox(height: fitAuthHeight ? 18 : 36),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.topLeft,
                       child: SizedBox(width: formWidth, child: child),
                     ),
                   ] else
-                    _formContents(),
+                    _formContents(tight: fitAuthHeight),
                 ],
-              ),
+              )),
             ),
           ),
         ),

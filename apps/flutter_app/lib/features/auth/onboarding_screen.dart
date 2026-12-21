@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../app_colors.dart';
+import 'figma_auth_widgets.dart';
 
 /// Frontend-only onboarding presentation for the two InsightFlow entry paths.
 /// The invited member's role is informational and is never user-selectable.
@@ -27,13 +28,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     saturation: 1.1,
     glassColor: Color(0x1A123A8C),
   );
-  static const _field = LiquidGlassSettings(
-    thickness: 10,
-    blur: 4,
-    glassColor: Color(0x14FFFFFF),
-    refractiveIndex: 1.04,
-  );
-
   String? _flow;
   int _step = 0;
   bool _showPassword = false;
@@ -205,18 +199,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _flowCard({required IconData icon, required String title, required String subtitle, required String tag, required VoidCallback onTap}) {
-    return Material(
+    return authGlassControl(child: Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
-        child: Container(
+        child: Padding(
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .035),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: TechColors.brandBlue.withValues(alpha: .35)),
-          ),
           child: Row(
             children: [
               Container(
@@ -238,7 +227,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   Widget _branchHeadFlow() {
@@ -367,11 +356,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _input(TextEditingController controller, String hint, IconData icon, {TextInputType keyboard = TextInputType.text, bool obscure = false, Widget? suffix}) {
-    return GlassContainer(
-      useOwnLayer: true,
-      settings: _field,
-      quality: GlassQuality.minimal,
-      shape: const LiquidRoundedSuperellipse(borderRadius: 12),
+    return authGlassControl(child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       child: TextField(
         controller: controller,
@@ -387,7 +372,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           border: InputBorder.none,
         ),
       ),
-    );
+    ));
   }
 
   Widget _sectionLabel(String text) => Text(text, style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.3));
@@ -405,18 +390,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _primaryAction(String label) {
-    return SizedBox(
+    return FigmaAuthButton(
+      glass: true,
       height: 50,
-      child: GlassButton.custom(
-        onTap: _continue,
-        enabled: true,
-        shape: const LiquidRoundedSuperellipse(borderRadius: 28),
-        interactionScale: 1.015,
-        stretch: 0,
-        anchorStretch: false,
-        glowColor: TechColors.brandBlue.withValues(alpha: .35),
-        child: Text(label, style: const TextStyle(color: Colors.black, fontSize: 14, fontWeight: FontWeight.w700, letterSpacing: .2)),
-      ),
+      enabled: true,
+      label: label,
+      onTap: _continue,
+      child: Text(label),
     );
   }
 }
