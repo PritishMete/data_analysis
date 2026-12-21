@@ -2,6 +2,18 @@
 
 ## Current verified state
 
+### Excel browser session recovery
+
+Excel and the browser confirmation screen use the website authentication
+components. The browser verifies the account before offering Connect.
+An expired or rejected session can restart sign-in once in the same tab
+using the existing isolated retry. The original three-minute deadline
+and explicit approval still apply. A temporary account lookup failure
+can retry the lookup without approving. Cancel stops the Excel pane from
+claiming that attempt. Authentication policies and API routes are unchanged.
+Check with the Flutter powerbi_sign_in, powerbi_browser_return and
+excel_auth_gate_recovery tests and the Node powerbi_browser_test.cjs suite.
+
 ### Excel DataCo delivery calculations
 
 PR #334 shipped in 9329b9a03dbe241b119920fcb073ec13d6d6a771.
