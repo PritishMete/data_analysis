@@ -86,6 +86,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       title: 'Create account',
       eyebrow: 'CREATE YOUR ACCOUNT',
       centerContent: true,
+      fitAuthHeight: true,
       subtitle: 'Set up your InsightFlow workspace access.',
       children: [
         const FigmaAuthLabel('Full name'),
@@ -127,6 +128,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ],
         const SizedBox(height: 14),
         FigmaAuthButton(
+          glass: true,
           onTap: _loading ? () {} : _signUp,
           enabled: !_loading,
           width: double.infinity,

@@ -189,6 +189,7 @@ class _OrganizationOnboardingScreenState
         ),
         const SizedBox(height: 10),
         FigmaAuthButton(
+          glass: true,
           onTap: _busy ? () {} : () => _handleInvitation(invitation),
           enabled: !_busy,
           width: double.infinity,

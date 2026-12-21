@@ -216,6 +216,7 @@ class _EmployeeInvitationPasswordSetupScreenState
           const SizedBox(height: 10),
         ],
         FigmaAuthButton(
+          glass: true,
           onTap: _busy ? () {} : _complete,
           enabled: !_busy,
           width: double.infinity,

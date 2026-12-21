@@ -511,6 +511,7 @@ class _EmployeeProfileOnboardingScreenState
           ),
           const SizedBox(height: 10),
           FigmaAuthButton(
+            glass: true,
             onTap: _busy ? () {} : _complete,
             enabled: !_busy,
             width: double.infinity,
@@ -533,6 +534,7 @@ class _EmployeeProfileOnboardingScreenState
           ),
         if (_step < 1)
           FigmaAuthButton(
+            glass: true,
             onTap: _busy ? () {} : _next,
             enabled: !_busy,
             width: double.infinity,

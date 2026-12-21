@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -405,31 +403,6 @@ class _SignInScreenState extends State<SignInScreen> {
     onPressed: _loading || _transitioning ? null : () => _switchMode(createAccount),
   );
 
-  Widget _glassControl({required Widget child, bool primary = false}) {
-    final radius = BorderRadius.circular(16);
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            border: Border.all(color: primary ? const Color(0x99C2FFE2) : const Color(0x40FFFFFF)),
-            color: primary ? null : const Color(0x1AFFFFFF),
-            gradient: primary
-                ? const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xF59AF3CC), Color(0xCC60DCA6)],
-                  )
-                : null,
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
-
   Widget _figmaAuthField({
     required TextEditingController controller,
     required String label,
@@ -440,7 +413,7 @@ class _SignInScreenState extends State<SignInScreen> {
     Widget? suffixIcon,
     required VoidCallback onSubmitted,
   }) {
-    return _glassControl(child: SizedBox(
+    return authGlassControl(child: SizedBox(
       height: 80,
       child: Stack(
         children: [
@@ -502,7 +475,7 @@ class _SignInScreenState extends State<SignInScreen> {
     required VoidCallback onTap,
     bool primary = false,
   }) {
-    return _glassControl(primary: primary, child: SizedBox(
+    return authGlassControl(primary: primary, child: SizedBox(
       height: 48,
       width: double.infinity,
       child: Material(
@@ -637,7 +610,7 @@ class _SignInScreenState extends State<SignInScreen> {
           const SizedBox(height: 12),
           Tooltip(
             message: 'Sign in by email without a password',
-            child: _glassControl(child: OutlinedButton.icon(
+            child: authGlassControl(child: OutlinedButton.icon(
               onPressed: _loading || _transitioning ? null : _sendMagicLink,
               icon: _sendingLink
                   ? const CupertinoActivityIndicator()
@@ -768,12 +741,13 @@ class _SignInScreenState extends State<SignInScreen> {
       return PowerBiSignIn(onContinue: _openBrowser, error: _error);
     }
     if (!_showCreateAccount) {
-      return FigmaAuthScaffold(signInLayout: true, child: _signInForm());
+      return FigmaAuthScaffold(signInLayout: true, fitAuthHeight: true, child: _signInForm());
     }
     return FigmaAuthFormScaffold(
       title: 'Create account',
       subtitle: 'Set up your InsightFlow workspace access.',
       eyebrow: 'CREATE YOUR ACCOUNT',
+      fitAuthHeight: true,
       centerContent: true,
       children: [_signUpForm()],
     );

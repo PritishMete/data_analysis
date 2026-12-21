@@ -785,6 +785,7 @@ class _CompanyRegistrationScreenState
       children: [
         if (!authenticated)
           FigmaAuthButton(
+            glass: true,
             onTap: _busy ? () {} : _startRegistrationGoogleSignIn,
             enabled: !_busy,
             width: double.infinity,
@@ -1141,6 +1142,7 @@ class _CompanyRegistrationScreenState
           Expanded(
             flex: 2,
             child: FigmaAuthButton(
+              glass: true,
               onTap: _busy
                   ? () {}
                   : (_step == 2 ? _register : _next),
