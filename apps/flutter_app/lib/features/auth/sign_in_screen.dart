@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -403,6 +405,30 @@ class _SignInScreenState extends State<SignInScreen> {
     onPressed: _loading || _transitioning ? null : () => _switchMode(createAccount),
   );
 
+  Widget _glassControl({required Widget child, bool primary = false}) {
+    final radius = BorderRadius.circular(16);
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: primary ? const Color(0x99C2FFE2) : const Color(0x40FFFFFF)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: primary
+                  ? const [Color(0xF59AF3CC), Color(0xCC60DCA6)]
+                  : const [Color(0x29FFFFFF), Color(0x122F415D), Color(0x16FFFFFF)],
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
   Widget _figmaAuthField({
     required TextEditingController controller,
     required String label,
@@ -413,13 +439,8 @@ class _SignInScreenState extends State<SignInScreen> {
     Widget? suffixIcon,
     required VoidCallback onSubmitted,
   }) {
-    return Container(
+    return _glassControl(child: SizedBox(
       height: 80,
-      decoration: BoxDecoration(
-        color: const Color(0xFF151922),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF2B3344)),
-      ),
       child: Stack(
         children: [
           Positioned(
@@ -471,7 +492,7 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
         ],
       ),
-    );
+    ));
   }
 
   Widget _figmaActionButton({
@@ -480,13 +501,7 @@ class _SignInScreenState extends State<SignInScreen> {
     required VoidCallback onTap,
     bool primary = false,
   }) {
-    final background = primary
-        ? const Color(0xFF78DEAF)
-        : const Color(0xFF1C2230);
-    final border = primary
-        ? const Color(0xFF2B3344)
-        : const Color(0xFF2B3344);
-    return SizedBox(
+    return _glassControl(primary: primary, child: SizedBox(
       height: 48,
       width: double.infinity,
       child: Material(
@@ -494,33 +509,26 @@ class _SignInScreenState extends State<SignInScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: busy ? null : onTap,
-          child: Ink(
-            decoration: BoxDecoration(
-              color: background,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: border),
-            ),
-            child: Center(
-              child: busy && !_sendingLink
-                  ? CupertinoActivityIndicator(
-                      color: primary
-                          ? const Color(0xFF0B0D12)
-                          : const Color(0xFFF3F5FA),
-                    )
-                  : Text(
-                      label,
-                      style: TextStyle(
-                        color: const Color(0xFFF3F5FA),
-                        fontSize: 14,
-                        height: 1.45,
-                        fontWeight: FontWeight.w600,
-                      ),
+          child: Center(
+            child: busy && !_sendingLink
+                ? CupertinoActivityIndicator(
+                    color: primary
+                        ? const Color(0xFF0B0D12)
+                        : const Color(0xFFF3F5FA),
+                  )
+                : Text(
+                    label,
+                    style: TextStyle(
+                      color: primary ? FigmaAuthColors.background : FigmaAuthColors.text,
+                      fontSize: 14,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
                     ),
-            ),
+                  ),
           ),
         ),
       ),
-    );
+    ));
   }
 
   Widget _figmaRememberControl() {
@@ -628,7 +636,7 @@ class _SignInScreenState extends State<SignInScreen> {
           const SizedBox(height: 12),
           Tooltip(
             message: 'Sign in by email without a password',
-            child: OutlinedButton.icon(
+            child: _glassControl(child: OutlinedButton.icon(
               onPressed: _loading || _transitioning ? null : _sendMagicLink,
               icon: _sendingLink
                   ? const CupertinoActivityIndicator()
@@ -641,9 +649,9 @@ class _SignInScreenState extends State<SignInScreen> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
-                side: const BorderSide(color: Color(0xFF45516A)),
+                side: BorderSide.none,
               ),
-            ),
+            )),
           ),
           const SizedBox(height: 20),
           _modeSwitch(
@@ -759,15 +767,14 @@ class _SignInScreenState extends State<SignInScreen> {
       return PowerBiSignIn(onContinue: _openBrowser, error: _error);
     }
     if (!_showCreateAccount) {
-      return FigmaAuthScaffold(signInLayout: true, accountCard: true, child: _signInForm());
+      return FigmaAuthScaffold(signInLayout: true, child: _signInForm());
     }
-    return FigmaAuthScaffold(
-      accountCard: true,
+    return FigmaAuthFormScaffold(
       title: 'Create account',
       subtitle: 'Set up your InsightFlow workspace access.',
       eyebrow: 'CREATE YOUR ACCOUNT',
       centerContent: true,
-      child: _signUpForm(),
+      children: [_signUpForm()],
     );
   }
 }

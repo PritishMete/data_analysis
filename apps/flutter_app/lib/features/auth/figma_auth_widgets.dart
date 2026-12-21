@@ -1,11 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-
-import '../../widgets/overlays/glass_dialog.dart' show InsightFlowDialogSurface;
 
 abstract final class FigmaAuthColors {
   static const background = Color(0xFF0B0D12);
@@ -319,7 +316,6 @@ class FigmaAuthScaffold extends StatelessWidget {
     this.title = 'Your next insight starts here.',
     this.subtitle = 'Sign in to your InsightFlow workspace.',
     this.signInLayout = false,
-    this.accountCard = false,
     this.wideContent = false,
     this.centerContent = false,
   });
@@ -328,7 +324,6 @@ class FigmaAuthScaffold extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool signInLayout;
-  final bool accountCard;
   final bool wideContent;
   final bool centerContent;
 
@@ -477,62 +472,6 @@ class FigmaAuthScaffold extends StatelessWidget {
     );
   }
 
-  Widget _accountCard() {
-    const accent = Color(0xFF3DDC97);
-    return InsightFlowDialogSurface(
-      key: const ValueKey('auth-account-card'),
-      showAmbientGlow: false,
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (signInLayout) ...[
-            Text(eyebrow, style: const TextStyle(
-              color: Color(0xFFB8A7FF), fontSize: 10,
-              fontWeight: FontWeight.w700, letterSpacing: 0.35,
-            )),
-            const SizedBox(height: 22),
-            Text(title, style: const TextStyle(
-              color: Colors.white, fontSize: 24, height: 1.2, fontWeight: FontWeight.w700,
-            )),
-            const SizedBox(height: 12),
-            Text(subtitle, style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.66), fontSize: 13, height: 1.5,
-            )),
-          ] else
-            Row(children: [
-              Container(
-                width: 40, height: 40,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: accent.withValues(alpha: 0.35)),
-                ),
-                child: const Icon(CupertinoIcons.lock_shield_fill, color: accent, size: 19),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(
-                    color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700,
-                    letterSpacing: 0.1,
-                  )),
-                  const SizedBox(height: 4),
-                  Text(subtitle, style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.58), fontSize: 16, height: 1.5,
-                  )),
-                ],
-              )),
-            ]),
-          const SizedBox(height: 24),
-          child,
-        ],
-      ),
-    );
-  }
-
   Widget _buildRightPanel() {
     if (signInLayout || centerContent) {
       return ColoredBox(
@@ -551,7 +490,7 @@ class FigmaAuthScaffold extends StatelessWidget {
                   child: SizedBox(
                     key: const ValueKey('auth-centered-form'),
                     width: formWidth,
-                    child: accountCard ? _accountCard() : _formContents(),
+                    child: _formContents(),
                   ),
                 ),
               ),
