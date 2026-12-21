@@ -220,7 +220,10 @@ class _SignInScreenState extends State<SignInScreen> {
       final refresh = await PowerBiPairing(client, insightFlowBackendBaseUrl)
           .followBrowser(google: google, active: active, launch: (request, match) {
         setState(() => _match = match);
-        openPowerBiBrowser(request);
+        // Power BI does not provide a reliable parent-window message handler
+        // for this visual. Use the same direct system-browser handoff as
+        // Excel so the existing Chrome session can complete authentication.
+        openSystemBrowser(request);
       });
       if (active()) {
         await InsightFlowSupabaseAuthService.client.auth.setSession(refresh);
