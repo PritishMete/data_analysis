@@ -11,6 +11,11 @@ external JSBoolean? get _topLevel;
 
 @JS('window.__powerBiPending')
 external JSString? get _pending;
+@JS('window.__excelConnection')
+external JSBoolean? get _excelConnection;
+@JS('window.__finishReportLogin')
+external void _finishLogin(JSString request);
+void finishReportLogin(String request) => _finishLogin(request.toJS);
 @JS('window.__powerBiStartGoogle')
 external JSBoolean? get _startGoogle;
 @JS('window.__freshReportLogin')
@@ -33,7 +38,7 @@ void openPowerBiBrowser(String request) {
 external void _openExcelBrowser(JSString url);
 
 void openSystemBrowser(String request) {
-  final url = '$_site/?powerbi=connect#report=$request';
+  final url = '$_site/?excel=connect#report=$request';
   try {
     _openExcelBrowser(url.toJS);
   } catch (_) {
@@ -56,7 +61,13 @@ final powerBiConnect =
     web.window.origin == _site &&
     _topLevel?.toDart == true &&
     Uri.base.path == '/' &&
-    (Uri.base.queryParameters['powerbi'] == 'connect' || _pending != null);
+    (Uri.base.queryParameters['powerbi'] == 'connect' ||
+        Uri.base.queryParameters['excel'] == 'connect' ||
+        _pending != null);
+
+final excelConnection = powerBiConnect &&
+    (Uri.base.queryParameters['excel'] == 'connect' ||
+        _excelConnection?.toDart == true);
 
 @JS('window.__askPowerBi')
 external JSPromise<JSString> _askPowerBi(JSString query);

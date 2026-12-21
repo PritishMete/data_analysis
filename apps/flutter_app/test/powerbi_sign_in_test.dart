@@ -60,6 +60,29 @@ void main() {
     expect(launches, 1);
   });
 
+  testWidgets('a missing browser request cannot offer a manual code', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: MissingBrowserConnection()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Start a new connection'), findsOneWidget);
+    expect(find.byType(EditableText), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+    expect(
+      gate.indexOf('return const MissingBrowserConnection()'),
+      inInclusiveRange(0, gate.indexOf('return StreamBuilder<AuthState>')),
+    );
+    expect(gate, isNot(contains('PowerBiGate(')));
+    final auth = File('lib/features/auth/powerbi_gate.dart').readAsStringSync();
+    expect(auth, isNot(contains('.issue(')));
+    expect(auth, isNot(contains('.redeem(')));
+    final mode = File('lib/core/auth/powerbi_mode_web.dart').readAsStringSync();
+    expect(mode, contains('?excel=connect#report='));
+  });
+
   test('report routes through the visual before the website form', () {
     final source = File(
       'lib/features/auth/sign_in_screen.dart',

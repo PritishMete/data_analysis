@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 const powerBiUrl = 'https://insightflow-3e8.pages.dev/?powerbi=connect';
+const excelBrowserUrl = 'https://insightflow-3e8.pages.dev/?excel=connect';
 
 String _random(int length) {
   final rng = Random.secure();

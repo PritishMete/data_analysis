@@ -1,5 +1,7 @@
 const powerBiReport = false;
 const powerBiConnect = false;
+const excelConnection = false;
+void finishReportLogin(String request) {}
 const String? powerBiPending = null;
 const powerBiStartGoogle = false;
 const freshReportLogin = false;
