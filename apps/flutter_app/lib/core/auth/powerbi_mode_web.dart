@@ -21,9 +21,17 @@ void openPowerBiBrowser(String request) {
   web.window.parent!.postMessage('insightflow:login:$request'.toJS, '*'.toJS);
 }
 
+@JS('Office.context.ui.openBrowserWindow')
+external void _openExcelBrowser(JSString url);
+
 void openSystemBrowser(String request) {
   final url = '$_site/?powerbi=connect#report=$request';
-  web.window.open(url, '_blank');
+  try {
+    _openExcelBrowser(url.toJS);
+  } catch (_) {
+    // Older Office hosts may lack OpenBrowserWindowApi.
+    web.window.open(url, '_blank', 'noopener');
+  }
 }
 
 const _site = 'https://insightflow-3e8.pages.dev';

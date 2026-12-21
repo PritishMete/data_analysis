@@ -26,7 +26,7 @@ Future<bool> isAuthoritativeExcelSessionAvailable(
 }
 
 /// Task-pane gate. It restores the add-in's own Supabase session first, then
-/// opens an Office dialog for sign-in only when the task pane has no valid one.
+/// offers browser sign-in only when the task pane has no valid one.
 class ExcelAuthGate extends StatefulWidget {
   const ExcelAuthGate({super.key});
 
@@ -39,6 +39,7 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
   bool _openingDialog = false;
   String? _error;
   bool _attempted = false;
+  String? _match;
 
   @override
   void initState() {
@@ -86,7 +87,6 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
 
     if (!mounted) return;
     setState(() => _checking = false);
-    await _openDialog();
   }
 
   Future<bool> _hasVerifiedTaskPaneSession() =>
@@ -103,18 +103,23 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
     _attempted = true;
     setState(() {
       _openingDialog = true;
+      _match = null;
       _error = null;
     });
 
+    final handoffClient = http.Client();
     try {
       final correlationId =
           'excel-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
       ExcelAuthDiagnostics.start(correlationId);
       ExcelAuthDiagnostics.record('task_pane_dialog_open_started');
-      final refreshToken = await PowerBiPairing(http.Client(), insightFlowBackendBaseUrl)
+      final refreshToken = await PowerBiPairing(handoffClient, insightFlowBackendBaseUrl)
           .followBrowser(
             google: false,
-            launch: (request, _) => openSystemBrowser(request),
+            launch: (request, match) {
+              setState(() => _match = match);
+              openSystemBrowser(request);
+            },
             active: () => mounted &&
                 InsightFlowSupabaseAuthService.currentSession == null,
           );
@@ -171,15 +176,18 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
         _error = 'InsightFlow could not complete sign-in. Please try again.';
       });
     } finally {
+      handoffClient.close();
       if (mounted) setState(() => _openingDialog = false);
     }
   }
   @override
   Widget build(BuildContext context) {
     if (_checking || _openingDialog) {
-      return const _ExcelAuthStatus(
-        title: 'Checking your InsightFlow sign-in…',
-        detail: 'Your Excel session is being verified.',
+      return _ExcelAuthStatus(
+        title: _checking ? 'Checking your InsightFlow sign-in…' : 'Continue in your browser',
+        detail: _checking ? 'Your Excel session is being verified.'
+            : _match == null ? 'Preparing sign-in…'
+            : 'Choose Connect only if the reference matches $_match. You don’t need to type it.',
         busy: true,
         messageIsError: false,
       );
@@ -189,9 +197,9 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
       title: 'Sign in to InsightFlow',
       detail:
           _error ??
-          'A secure sign-in window will open. After you sign in, Excel will continue automatically.',
+          'Sign in with Google or email in your browser. Excel connects automatically after you confirm.',
       messageIsError: _error != null,
-      actionLabel: 'Continue to sign in',
+      actionLabel: 'Continue with browser',
       onAction: () {
         _attempted = false;
         _openDialog();

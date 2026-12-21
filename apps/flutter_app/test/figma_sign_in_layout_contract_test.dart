@@ -2,11 +2,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+String _authSource(String file) =>
+    File('lib/features/auth/$file.dart').readAsStringSync().replaceAll('\r\n', '\n');
+
 void main() {
   test('sign-in desktop layout is pinned to Figma frame 2:3 geometry', () {
     final source =
-        File('lib/features/auth/figma_auth_widgets.dart').readAsStringSync() +
-        File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
+        _authSource('figma_auth_widgets') + _authSource('sign_in_screen');
 
     expect(source, contains('static const double referenceWidth = 1440;'));
     expect(source, contains('static const double referenceHeight = 1040;'));
@@ -37,8 +39,7 @@ void main() {
 
   test('sign-in uses the Figma dark tokens and no outer glass card', () {
     final source =
-        File('lib/features/auth/figma_auth_widgets.dart').readAsStringSync() +
-        File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
+        _authSource('figma_auth_widgets') + _authSource('sign_in_screen');
 
     expect(source, contains('Color(0xFF0B0D12)'));
     expect(source, contains('Color(0xFF151922)'));
@@ -51,7 +52,7 @@ void main() {
     expect(source, contains('Color(0xFF78DEAF)'));
     expect(source, contains('GoogleFonts.interTextTheme'));
 
-    final signIn = File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
+    final signIn = _authSource('sign_in_screen');
     expect(signIn, contains('FigmaAuthScaffold(signInLayout: true'));
     expect(signIn, contains('FigmaAuthFormScaffold('));
     expect(signIn, isNot(contains('InsightFlowDialogSurface')));
@@ -61,8 +62,8 @@ void main() {
   });
 
   test('auth field labels are pure white while hints remain muted', () {
-    final shared = File('lib/features/auth/figma_auth_widgets.dart').readAsStringSync();
-    final signIn = File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
+    final shared = _authSource('figma_auth_widgets');
+    final signIn = _authSource('sign_in_screen');
     expect(shared, contains('static const fieldLabel = Color(0xFFFFFFFF);'));
     expect(shared, contains('child: Text(text.toUpperCase(), style: const TextStyle(\n      color: FigmaAuthColors.fieldLabel,'));
     expect(signIn, contains('label,\n              style: const TextStyle(\n                color: FigmaAuthColors.fieldLabel,'));
@@ -70,8 +71,7 @@ void main() {
   });
 
   test('desktop sign-in controls keep the Figma component dimensions', () {
-    final source =
-        File('lib/features/auth/sign_in_screen.dart').readAsStringSync();
+    final source = _authSource('sign_in_screen');
 
     expect(source, contains('height: 80'));
     expect(source, contains('borderRadius: BorderRadius.circular(16)'));
