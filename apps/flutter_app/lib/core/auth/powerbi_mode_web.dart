@@ -21,6 +21,11 @@ void openPowerBiBrowser(String request) {
   web.window.parent!.postMessage('insightflow:login:$request'.toJS, '*'.toJS);
 }
 
+void openSystemBrowser(String request) {
+  final url = '$_site/?powerbi=connect#report=$request';
+  web.window.open(url, '_blank');
+}
+
 const _site = 'https://insightflow-3e8.pages.dev';
 final powerBiReport =
     !insightFlowStagingBuild &&

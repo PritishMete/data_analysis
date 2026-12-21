@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:http/http.dart' as http;
 
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/auth/authenticated_http.dart' show insightFlowBackendBaseUrl;
+import '../../core/auth/powerbi_mode.dart' show openSystemBrowser;
+import '../../core/auth/powerbi_pairing.dart';
 import '../../core/auth/excel_auth_diagnostics.dart';
 import '../../core/interop/excel_auth_bridge.dart';
 import 'auth_glass_widgets.dart';
@@ -108,10 +111,13 @@ class _ExcelAuthGateState extends State<ExcelAuthGate> {
           'excel-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
       ExcelAuthDiagnostics.start(correlationId);
       ExcelAuthDiagnostics.record('task_pane_dialog_open_started');
-      final refreshToken = await ExcelAuthBridge.openSignInDialog(
-        correlationId,
-        insightFlowBackendBaseUrl,
-      );
+      final refreshToken = await PowerBiPairing(http.Client(), insightFlowBackendBaseUrl)
+          .followBrowser(
+            google: false,
+            launch: (request, _) => openSystemBrowser(request),
+            active: () => mounted &&
+                InsightFlowSupabaseAuthService.currentSession == null,
+          );
       ExcelAuthDiagnostics.record(
         'task_pane_dialog_message_received',
         result: 'validated',
