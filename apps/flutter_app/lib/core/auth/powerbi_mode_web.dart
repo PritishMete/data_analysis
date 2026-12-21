@@ -13,6 +13,14 @@ external JSBoolean? get _topLevel;
 external JSString? get _pending;
 @JS('window.__powerBiStartGoogle')
 external JSBoolean? get _startGoogle;
+@JS('window.__freshReportLogin')
+external JSBoolean? get _freshLogin;
+@JS('window.__retryReportLogin')
+external JSBoolean _retryLogin(JSString request);
+
+final freshReportLogin = powerBiPending != null && _freshLogin?.toDart == true;
+bool retryReportLogin(String request) =>
+    powerBiPending == request && !freshReportLogin && _retryLogin(request.toJS).toDart;
 
 final String? powerBiPending = powerBiConnect ? _pending?.toDart : null;
 final powerBiStartGoogle = powerBiConnect && _startGoogle?.toDart == true;

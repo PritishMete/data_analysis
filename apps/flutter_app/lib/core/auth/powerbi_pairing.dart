@@ -28,6 +28,8 @@ Map<String, String> _claim(String code) {
   };
 }
 
+enum ReportApprovalFailure { sessionRejected, expired, busy, unavailable }
+
 class PowerBiPairing {
   PowerBiPairing(this.client, this.origin);
   final http.Client client;
@@ -46,6 +48,14 @@ class PowerBiPairing {
     final response = await http.Response.fromStream(await client.send(request));
     if (action == 'claim' && response.statusCode == 202) return response;
     if (response.statusCode != expected) {
+      if (action == 'complete') {
+        throw switch (response.statusCode) {
+          401 => ReportApprovalFailure.sessionRejected,
+          409 => ReportApprovalFailure.expired,
+          429 => ReportApprovalFailure.busy,
+          _ => ReportApprovalFailure.unavailable,
+        };
+      }
       throw StateError('Pairing unavailable');
     }
     return response;

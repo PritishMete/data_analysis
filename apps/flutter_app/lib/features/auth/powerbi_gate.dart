@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/auth/authenticated_http.dart' show insightFlowBackendBaseUrl;
 import '../../core/auth/powerbi_pairing.dart';
+import '../../core/auth/powerbi_mode.dart';
 import '../../core/auth/supabase_auth_service.dart';
 
 class PowerBiGate extends StatefulWidget {
@@ -210,6 +211,20 @@ class PowerBiApproval extends StatefulWidget {
 
 class _PowerBiApprovalState extends State<PowerBiApproval> {
   String? _status;
+  bool _canSignInAgain = false;
+  static const _restart =
+      'This connection is no longer available. Choose Continue with browser again in your report or workbook.';
+
+  void _signInAgain() {
+    if (!_canSignInAgain) return;
+    setState(() {
+      _canSignInAgain = false;
+      _status = 'Opening sign-in…';
+    });
+    if (!retryReportLogin(widget.request) && mounted) {
+      setState(() => _status = _restart);
+    }
+  }
 
   Future<void> _approve() async {
     if (_status != null) return;
@@ -232,12 +247,27 @@ class _PowerBiApprovalState extends State<PowerBiApproval> {
           () =>
               _status = 'Approved. You can close this tab and return to your report or workbook.',
         );
+    } on ReportApprovalFailure catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _canSignInAgain = failure == ReportApprovalFailure.sessionRejected &&
+            !freshReportLogin;
+        _status = switch (failure) {
+          ReportApprovalFailure.sessionRejected => _canSignInAgain
+              ? 'Your saved session could not be verified. Sign in again in this tab, then confirm the matching reference.'
+              : _restart,
+          ReportApprovalFailure.expired => _restart,
+          ReportApprovalFailure.busy =>
+            'Too many attempts. Wait a minute, then start again from your report or workbook.',
+          ReportApprovalFailure.unavailable =>
+            'The connection service is unavailable. Try again from your report or workbook.',
+        };
+      });
     } catch (_) {
-      if (mounted)
-        setState(
-          () => _status =
-              'Unable to connect. Close this tab and start again from your report or workbook.',
-        );
+      if (mounted) {
+        setState(() => _status =
+            'Connection could not be confirmed. Check your report or workbook before trying again.');
+      }
     } finally {
       client.close();
     }
@@ -261,9 +291,16 @@ class _PowerBiApprovalState extends State<PowerBiApproval> {
               const SizedBox(height: 18),
               Text(widget.email),
               const SizedBox(height: 18),
-              if (_status != null)
-                Text(_status!)
-              else ...[
+              if (_status != null) ...[
+                Text(_status!),
+                if (_canSignInAgain) ...[
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _signInAgain,
+                    child: const Text('Sign in again'),
+                  ),
+                ],
+              ] else ...[
                 const Text(
                   'Connect this account only if you started sign-in in Power BI or Excel and the reference below matches the one shown there.',
                 ),

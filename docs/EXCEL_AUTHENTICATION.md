@@ -2,7 +2,20 @@
 
 InsightFlow's Excel task pane uses the same Supabase Auth identity as the website and other clients. It does not read Chrome cookies or copy credentials from another browser profile.
 
-## Runtime flow
+## Browser confirmation in Excel and Power BI
+
+When **Continue with browser** starts a connection, confirm that the
+reference in the browser matches the one in the workbook or report.
+Choose **Connect** to approve the account. The host receives the result
+automatically. No reference needs to be typed.
+
+If the service rejects the saved session, choose **Sign in again** in the
+same tab. That attempt uses an in-memory session and keeps the original
+connection request through a Google redirect. Check the reference again
+after sign-in. A retry does not extend the three-minute deadline. Start
+from the workbook or report again if the request expires.
+
+## Office dialog flow
 
 1. Office.js resolves the Office host before Flutter starts.
 2. The task pane restores and authoritatively validates its own persisted Supabase session.
