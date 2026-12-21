@@ -5,6 +5,25 @@ import 'package:http/testing.dart';
 import '../lib/core/auth/powerbi_pairing.dart';
 
 void main() {
+  for (final entry in {
+    401: ReportApprovalFailure.sessionRejected,
+    409: ReportApprovalFailure.expired,
+    429: ReportApprovalFailure.busy,
+    503: ReportApprovalFailure.unavailable,
+  }.entries) {
+    test('browser approval distinguishes HTTP ${entry.key}', () async {
+      final client = MockClient((r) async {
+        expect(r.url.pathSegments.last, 'complete');
+        return http.Response('private error details', entry.key);
+      });
+      final service = PowerBiPairing(client, 'https://example.invalid');
+      await expectLater(
+        service.approve('password.id.fixture', 'access', 'refresh'),
+        throwsA(equals(entry.value)),
+      );
+      client.close();
+    });
+  }
   for (final cancel in [true, false]) {
     test(
       'automatic return isolates claim capability, cancellation = $cancel',

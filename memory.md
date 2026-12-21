@@ -2,6 +2,14 @@
 
 ## Current verified state
 
+### 2026-12-21 — Recovery when a saved browser session is rejected
+
+The browser approval page distinguishes rejected sessions, expired
+requests, rate limits and service errors. A rejected saved session offers
+one in-tab sign-in with session persistence disabled. The original
+three-minute handoff and explicit confirmation still apply. The report
+or workbook retains its claim capability. No API or database changes.
+
 ### 2026-12-21 — Browser sign-in from the Power BI visual and Excel
 
 The InsightFlow Refresh visual accepts `insightflow:login:` messages from

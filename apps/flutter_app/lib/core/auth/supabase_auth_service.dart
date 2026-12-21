@@ -95,7 +95,7 @@ class InsightFlowSupabaseAuthService {
         // A validated top-level request can restore the website session.
         // PowerBiApproval still requires a separate confirmation to share it.
         persistSession: !powerBiReport &&
-            (!powerBiConnect || powerBiPending != null) &&
+            (!powerBiConnect || (powerBiPending != null && !freshReportLogin)) &&
             shouldPersistSupabaseSession(isExcelAuthDialog: ExcelAuthBridge.isAuthDialog),
         autoRefreshToken: !powerBiConnect,
       );
