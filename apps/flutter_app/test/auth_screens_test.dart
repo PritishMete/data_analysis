@@ -140,6 +140,29 @@ void main() {
     expect(find.textContaining('If this email is registered'), findsOneWidget);
   });
 
+  testWidgets('glass animates to the flat rim preset on both forms', (tester) async {
+    await pumpFigmaAuth(tester, const SignInScreen(), const Size(1440, 1040));
+    final controls = find.byType(AdaptiveGlass);
+    await tester.pump(const Duration(milliseconds: 100));
+    final mid = tester.widget<AdaptiveGlass>(controls.first).settings;
+    expect(mid.thickness, inExclusiveRange(10, 14.67));
+    expect(mid.fresnelStrength, inExclusiveRange(0.12, 1));
+    void checkPreset() {
+      expect(controls, findsNWidgets(5));
+      for (final glass in tester.widgetList<AdaptiveGlass>(controls)) {
+        expect(glass.settings.thickness, 14.67);
+        expect(glass.settings.fresnelStrength, 0.12);
+        expect(glass.settings.edgeAbsorption, 0.0);
+      }
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    checkPreset();
+    await tester.tap(find.text('Create an account'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    checkPreset();
+  });
+
   testWidgets('desktop sign-in and signup share the brand and right form panel', (tester) async {
     await pumpFigmaAuth(tester, const SignInScreen(), const Size(1440, 1040));
     final brand = find.text('Find the signal.\nMove forward.');

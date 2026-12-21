@@ -29,6 +29,8 @@ class LiquidGlassSettings with EquatableMixin {
     this.refractiveIndex = 1.2,
     this.saturation = 1.5,
     this.glowIntensity = 0.75,
+    this.fresnelStrength = 1.0,
+    this.edgeAbsorption = 0.0,
     this.specularSharpness = GlassSpecularSharpness.medium,
     this.standardOpacityMultiplier = 1.0,
     this.shadowElevation = 1.0,
@@ -56,6 +58,8 @@ class LiquidGlassSettings with EquatableMixin {
     required this.refractiveIndex,
     required this.saturation,
     required this.glowIntensity,
+    required this.fresnelStrength,
+    required this.edgeAbsorption,
     required this.specularSharpness,
     required this.standardOpacityMultiplier,
     required this.shadowElevation,
@@ -200,6 +204,8 @@ class LiquidGlassSettings with EquatableMixin {
   ///
   /// Defaults to 0.75.
   final double glowIntensity;
+  final double fresnelStrength;
+  final double edgeAbsorption;
 
   /// The sharpness of the specular highlight on the glass rim.
   ///
@@ -315,6 +321,8 @@ class LiquidGlassSettings with EquatableMixin {
         refractiveIndex: refractiveIndex,
         saturation: saturation,
         glowIntensity: glowIntensity,
+        fresnelStrength: fresnelStrength,
+        edgeAbsorption: edgeAbsorption,
         specularSharpness: specularSharpness,
         standardOpacityMultiplier: standardOpacityMultiplier,
         shadowElevation: shadowElevation,
@@ -396,6 +404,8 @@ class LiquidGlassSettings with EquatableMixin {
         refractiveIndex: lerpDouble(a.refractiveIndex, b.refractiveIndex, t)!,
         saturation: lerpDouble(a.saturation, b.saturation, t)!,
         glowIntensity: lerpDouble(a.glowIntensity, b.glowIntensity, t)!,
+        fresnelStrength: lerpDouble(a.fresnelStrength, b.fresnelStrength, t)!,
+        edgeAbsorption: lerpDouble(a.edgeAbsorption, b.edgeAbsorption, t)!,
         specularSharpness: t < 0.5 ? a.specularSharpness : b.specularSharpness,
         standardOpacityMultiplier: lerpDouble(
             a.standardOpacityMultiplier, b.standardOpacityMultiplier, t)!,
@@ -435,6 +445,8 @@ class LiquidGlassSettings with EquatableMixin {
     double? refractiveIndex,
     double? saturation,
     double? glowIntensity,
+    double? fresnelStrength,
+    double? edgeAbsorption,
     GlassSpecularSharpness? specularSharpness,
     double? standardOpacityMultiplier,
     double? shadowElevation,
@@ -456,6 +468,8 @@ class LiquidGlassSettings with EquatableMixin {
         refractiveIndex: refractiveIndex ?? this.refractiveIndex,
         saturation: saturation ?? this.saturation,
         glowIntensity: glowIntensity ?? this.glowIntensity,
+        fresnelStrength: fresnelStrength ?? this.fresnelStrength,
+        edgeAbsorption: edgeAbsorption ?? this.edgeAbsorption,
         specularSharpness: specularSharpness ?? this.specularSharpness,
         standardOpacityMultiplier:
             standardOpacityMultiplier ?? this.standardOpacityMultiplier,
@@ -485,6 +499,8 @@ class LiquidGlassSettings with EquatableMixin {
         refractiveIndex,
         saturation,
         glowIntensity,
+        fresnelStrength,
+        edgeAbsorption,
         specularSharpness,
         standardOpacityMultiplier,
         shadowElevation,

@@ -285,6 +285,8 @@ class AdaptiveGlass extends StatelessWidget {
                   (normalizedSettings.effectiveAmbientStrength * 0.4)
                       .clamp(0.0, 1.0),
               glowIntensity: normalizedSettings.glowIntensity,
+              fresnelStrength: normalizedSettings.fresnelStrength,
+              edgeAbsorption: normalizedSettings.edgeAbsorption,
               // Preserve whiten through the elevation rebuild; otherwise the
               // whitening would silently drop to 0 for grouped/elevated
               // surfaces such as bars.

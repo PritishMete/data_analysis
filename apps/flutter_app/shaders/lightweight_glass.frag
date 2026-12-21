@@ -21,6 +21,8 @@ uniform vec4 uData5; // 20..23 (densityFactor, indicatorWeight, specularSharpnes
 uniform vec4 uData6; // 24..27 (topLeft, topRight, bottomRight, bottomLeft) — asymmetric only
 uniform vec4 uData7; // 28..31 (bgOrigin.x, bgOrigin.y, bgSize.width, bgSize.height)
 
+uniform float uFresnelStrength;
+uniform float uEdgeAbsorption;
 uniform sampler2D uBackground; // The captured background texture
 // Slot 22 (uData5.z): specular sharpness level — passed as float 0.0/1.0/2.0, cast to int.
 // Flutter's FragmentShader API only supports setFloat — no setInt exists.
@@ -320,7 +322,15 @@ void main() {
 
   // ---- STAGE 7: EXTRAS (fresnel) ----
   float adaptiveStrength = mix(1.2, 0.8, uBackdropLuma);
-  float fresnel = (1.0 - normalZ) * borderMask * 0.10 * adaptiveStrength;
+  float fresnel = (1.0 - normalZ) * borderMask * 0.10 * adaptiveStrength * uFresnelStrength;
+  // Flat glass skips the meniscus darkening used in the blur demo.
+  float transmission = 1.0;
+  if (uEdgeAbsorption > 0.001 && abs(dist) < 10.0) {
+    float r = abs(dist) / 10.0;
+    float lens = sqrt(max(0.0, 1.0 - r * r));
+    float direction = 1.0 - 0.4 * dot(surfaceNormal, uLightDirection);
+    transmission = max(0.0, 1.0 - lens * uEdgeAbsorption * direction);
+  }
 
   // ---- STAGE 8: FINAL COMPOSITE ----
   float vertCoord = localLogical.y / max(uSize.y, 1.0);
@@ -361,7 +371,7 @@ void main() {
       float outA2 = rimAlphaBase + pmA2 * (1.0 - rimAlphaBase);
       vec3 outRgb2 = rimColorBase * rimAlphaBase + pmRgb2 * (1.0 - rimAlphaBase);
       pmRgb2 = outRgb2 + vec3(0.05) * uIndicatorWeight + vec3(fresnel);
-      fragColor = vec4(clamp(pmRgb2, 0.0, 1.0) * mask, outA2 * mask);
+      fragColor = vec4(clamp(pmRgb2, 0.0, 1.0) * transmission * mask, outA2 * mask);
     } else {
       // Normal PATH A — background texture is valid.
       //
@@ -414,7 +424,7 @@ void main() {
       finalColor += vec3(uGlowIntensity * 0.3 * glowMask);
 
       finalColor = clamp(finalColor + vec3(fresnel), 0.0, 1.0);
-      fragColor = vec4(finalColor * mask, mask);
+      fragColor = vec4(finalColor * transmission * mask, mask);
     }
 
   } else {
@@ -463,7 +473,7 @@ void main() {
     pmRgb += vec3(uGlowIntensity * 0.3 * glowMask);
     pmA = max(pmA, uGlowIntensity * 0.3 * glowMask);
 
-    fragColor = vec4(clamp(pmRgb, 0.0, 1.0) * mask, pmA * mask);
+    fragColor = vec4(clamp(pmRgb, 0.0, 1.0) * transmission * mask, pmA * mask);
   }
 }
 
