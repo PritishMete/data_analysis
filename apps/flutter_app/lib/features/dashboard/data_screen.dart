@@ -7110,7 +7110,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                               try {
                                 await InsightFlowSupabaseAuthService.signOutCurrentDevice();
                               } catch (_) {
-                                if (!mounted) return;
+                                if (!context.mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(content: Text('Could not sign out. Please try again.')),
                                 );
