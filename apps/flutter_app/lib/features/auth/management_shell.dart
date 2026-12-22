@@ -9,6 +9,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../app_colors.dart';
 import 'management_exit_icon.dart';
 import 'management_dashboard_card.dart';
+import 'management_navigation_surface.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
@@ -4867,9 +4868,8 @@ class _ManagementShellState extends State<ManagementShell> {
       top: 0,
       width: 216,
       bottom: 0,
-      child: Container(
+      child: ManagementNavigationSurface(
         decoration: BoxDecoration(
-          color: _figmaPanel,
           borderRadius: BorderRadius.zero,
           border: Border.all(color: _figmaLine),
         ),
@@ -5068,9 +5068,8 @@ class _ManagementShellState extends State<ManagementShell> {
       top: 0,
       right: 0,
       height: 72,
-      child: Container(
+      child: ManagementNavigationSurface(
         decoration: BoxDecoration(
-          color: _figmaPanel,
           border: Border.all(color: _figmaLine),
         ),
         child: Stack(
@@ -5761,9 +5760,8 @@ class _ManagementShellState extends State<ManagementShell> {
     final navigation = _figmaNavigationItems();
     return SizedBox(
       width: 72,
-      child: Container(
+      child: ManagementNavigationSurface(
         decoration: const BoxDecoration(
-          color: _figmaPanel,
           border: Border(right: BorderSide(color: _figmaLine)),
         ),
         child: Stack(
@@ -5855,11 +5853,12 @@ class _ManagementShellState extends State<ManagementShell> {
     final navigation = _figmaNavigationItems();
     return Drawer(
       width: 216,
-      backgroundColor: _figmaPanel,
+      backgroundColor: _figmaBackground.withValues(alpha: .78),
+      surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.zero,
       ),
-      child: SafeArea(
+      child: ManagementNavigationSurface(child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -5905,7 +5904,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 
@@ -6117,11 +6116,10 @@ class _ManagementShellState extends State<ManagementShell> {
         Expanded(
           child: Column(
             children: [
-              Container(
+              ManagementNavigationSurface(
                 height: 72,
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 decoration: const BoxDecoration(
-                  color: _figmaPanel,
                   border: Border(bottom: BorderSide(color: _figmaLine)),
                 ),
                 child: Row(
@@ -6182,11 +6180,10 @@ class _ManagementShellState extends State<ManagementShell> {
   Widget _buildFigmaMobileViewport(BoxConstraints viewport) {
     return Column(
       children: [
-        Container(
+        ManagementNavigationSurface(
           height: 72,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: const BoxDecoration(
-            color: _figmaPanel,
             border: Border(bottom: BorderSide(color: _figmaLine)),
           ),
           child: Row(
