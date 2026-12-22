@@ -295,6 +295,7 @@ from sql_cache.routes import sql_cache_router
 from memory_engine.routes import memory_engine_router
 from secure_excel.routes import router as secure_excel_router
 from firebase_authz.routes import router as authz_router
+from personal_expenses import router as personal_expenses_router
 from firebase_authz.management_routes import router as management_router
 from firebase_authz.admin_diagnostics import router as admin_diagnostics_router, diagnostic_router
 from firebase_authz.company_admin_diagnostics import router as company_admin_diagnostics_router
@@ -2814,6 +2815,7 @@ app.include_router(plan_cache_router)
 app.include_router(sql_cache_router)
 app.include_router(memory_engine_router)
 app.include_router(secure_excel_router)
+app.include_router(personal_expenses_router)
 app.include_router(authz_router)
 from excel_auth_handoff.routes import router as excel_auth_handoff_router
 app.include_router(excel_auth_handoff_router)

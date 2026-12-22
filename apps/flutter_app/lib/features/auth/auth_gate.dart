@@ -13,6 +13,9 @@ import '../../core/auth/supabase_auth_service.dart';
 import '../../core/auth/oauth_callback_cleanup.dart';
 import '../../core/auth/oauth_callback_cleanup_logic.dart' show insightFlowRedirectError;
 import '../../core/interop/office_host.dart';
+import '../expenses/personal_expenses.dart';
+import '../expenses/expense_link_stub.dart'
+    if (dart.library.js_interop) '../expenses/expense_link_web.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import '../../core/interop/excel_auth_bridge.dart';
 import 'management_shell.dart';
@@ -50,6 +53,8 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   bool _logoutNavigationScheduled = false;
+  final _expenseLink = kIsWeb && !isRunningInsideOffice && expenseLinkPending();
+  bool _expensesClosed = false;
   bool _redirectErrorDismissed = false;
 
   void _returnToLoginAfterSignOut() {
@@ -116,6 +121,14 @@ class _AuthGateState extends State<AuthGate> {
           return const _SupabaseEmailVerificationScreen();
         }
         if (powerBiPending != null) return PowerBiApproval(key: ValueKey(user.uid), request: powerBiPending!, email: InsightFlowSupabaseAuthService.currentSession?.user.email ?? '');
+        if (_expenseLink && !_expensesClosed) {
+          clearExpenseLink();
+          return PersonalExpensesScreen(
+            key: ValueKey(user.uid),
+            owner: user.uid,
+            onExit: () => setState(() => _expensesClosed = true),
+          );
+        }
         return _AuthenticatedGate(key: ValueKey(user.uid), user: user, onOnboardingCancelled: _onOnboardingCancelled);
       },
     );
@@ -445,6 +458,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
     appBar: AppBar(
       title: const Text('My datasets'),
       actions: [
+        const ExpensesButton(),
         IconButton(tooltip: 'Sign out', icon: const Icon(Icons.logout),
           onPressed: InsightFlowSupabaseAuthService.signOut),
       ],

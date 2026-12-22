@@ -1,0 +1,41 @@
+# Personal expenses
+
+Open **My expenses** in the account controls or visit [the private sheet](https://insightflow-3e8.pages.dev/?personal=expenses).
+Sign in, choose **Email me a code**, then enter the eight digits in the same tab.
+The code lasts five minutes. Verification starts a separate five-minute window.
+A new code replaces the prior unlock. The service allows one email per minute,
+five per hour per account and five verification attempts per challenge.
+
+Use **Add entry** for income or spending. Enter amounts in INR with up to
+two decimals. Tap an entry to edit or delete it. Use the month arrows and
+**Set budget** for monthly limits. Saving a CSV creates a local copy outside
+the unlock protection. This feature records amounts only. Never enter payment
+credentials, bank account numbers or card details.
+
+## Access and data
+
+The API verifies the Supabase sign-in, looks up the active session and verified
+email, and scopes every operation to the authenticated account. A challenge is
+bound to a random nonce returned to the tab. Codes and unlock keys are stored
+as digests. Unlock keys stay in memory and are checked on every operation.
+Locking or closing the sheet requests revocation. If the browser closes
+offline, the server deadline still applies. A tab may remember only the
+navigation destination across a sign-in redirect for up to ten minutes.
+
+Private tables in PostgreSQL deny direct Data API access. The trusted backend
+and database operators have privileged access. No workspace, model, or
+Telegram identity can retrieve these rows through this feature. Account
+deletion cascades to the records. The database stores integer paise.
+There is a limit of 5,000 entries per calendar month per user.
+
+## Deployment and rollback
+
+After approval, run the repository migration tool with `--inspect` against
+the existing Supabase database. Use `--personal-finance-only --confirm-production`
+with the production environment to apply only the optional migration.
+Check that all three tables have RLS enabled and that client roles have no
+schema access. Deploy the Lambda and Flutter web release. Check that an
+unauthenticated request fails and a second account cannot access the first.
+For rollback restore the previous app builds and keep the tables intact.
+Use the existing transactional email provider. No new payment service, API
+credentials, scheduled jobs or paid infrastructure are needed.
