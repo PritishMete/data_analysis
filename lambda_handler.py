@@ -2,17 +2,17 @@
 
 from mangum import Mangum
 
-from main import app
-
-
+import telegram_private
 from core.db import engine
-
+from main import app
 
 _asgi = Mangum(app, lifespan="auto")
 
 
 def handler(event, context):
     try:
+        if event.get("rawPath") == telegram_private.PATH:
+            return telegram_private.handle(event, engine)
         return _asgi(event, context)
     except BaseException:
         # Failed invocations discard idle sockets. Successful requests retain

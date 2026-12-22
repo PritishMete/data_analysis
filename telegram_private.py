@@ -1,0 +1,247 @@
+"""Private Telegram webhook. Only owner-supplied documents, no workspace privileges."""
+
+import base64
+import hashlib
+import hmac
+import http.client
+import json
+import os
+import re
+import time
+
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+PATH = "/webhooks/telegram"
+MAX_BYTES = 5 * 1024 * 1024
+_HELP = (
+    "Send a CSV or XLSX file (up to 5 MB) with your question as its caption, "
+    "or reply to your own file with a question. Send a file alone for a profile. "
+    "Only send data you can share with Telegram. Questions and masked field names "
+    "may go to the AI planner."
+)
+
+
+def _reply(status=200, owner=None, message=None):
+    body = ""
+    if message:
+        body = json.dumps(
+            {
+                "method": "sendMessage",
+                "chat_id": owner,
+                "text": message[:3500],
+                "protect_content": True,
+                "link_preview_options": {"is_disabled": True},
+            }
+        )
+    return {
+        "statusCode": status,
+        "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
+        "body": body,
+    }
+
+
+def _private(message, owner):
+    if not isinstance(message, dict):
+        return False
+    sender, chat = message.get("from"), message.get("chat")
+    return (
+        isinstance(sender, dict)
+        and isinstance(chat, dict)
+        and sender.get("is_bot") is False
+        and chat.get("type") == "private"
+        and type(sender.get("id")) is int
+        and type(chat.get("id")) is int
+        and sender["id"] == chat["id"] == owner
+        and not any(
+            k in message
+            for k in ("via_bot", "sender_chat", "business_connection_id", "forward_origin")
+        )
+    )
+
+
+def _claim(engine, update_id, secret):
+    # PostgreSQL atomic claims also work across concurrent Lambda instances.
+    # Existing buckets only. No document, filename, chat ID or text in the database.
+    now = int(time.time())
+    key = (
+        "tg:event:" + hmac.new(secret.encode(), str(update_id).encode(), hashlib.sha256).hexdigest()
+    )
+    with engine.begin() as db:
+        db.execute(
+            text("""
+            DELETE FROM api_rate_limit_buckets WHERE bucket_key LIKE 'tg:event:%'
+            AND window_start < :cutoff
+        """),
+            {"cutoff": now - 1800},
+        )
+        claimed = db.execute(
+            text("""
+            INSERT INTO api_rate_limit_buckets(bucket_key,window_start,request_count)
+            VALUES (:key,:now,1) ON CONFLICT (bucket_key) DO NOTHING RETURNING request_count
+        """),
+            {"key": key, "now": now},
+        ).scalar_one_or_none()
+        if claimed is None:
+            return 0
+        return db.execute(
+            text("""
+            INSERT INTO api_rate_limit_buckets(bucket_key,window_start,request_count)
+            VALUES ('tg:owner:day',:day,1)
+            ON CONFLICT (bucket_key) DO UPDATE SET
+                window_start=EXCLUDED.window_start,
+                request_count=CASE WHEN api_rate_limit_buckets.window_start=EXCLUDED.window_start
+                    THEN api_rate_limit_buckets.request_count+1 ELSE 1 END
+            RETURNING request_count
+        """),
+            {"day": now - now % 86400},
+        ).scalar_one()
+
+
+def handle(event, engine):
+    owner = os.environ.get("TELEGRAM_OWNER_ID", "")
+    secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
+    if (
+        event.get("rawPath") != PATH
+        or not re.fullmatch("[1-9][0-9]{4,15}", owner)
+        or not re.fullmatch("[A-Za-z0-9_-]{32,256}", secret)
+    ):
+        return _reply(404)
+    if event.get("requestContext", {}).get("http", {}).get("method") != "POST":
+        return _reply(405)
+    tokens = [
+        v
+        for k, v in (event.get("headers") or {}).items()
+        if k.lower() == "x-telegram-bot-api-secret-token"
+    ]
+    if (
+        len(tokens) != 1
+        or not isinstance(tokens[0], str)
+        or not hmac.compare_digest(secret.encode(), tokens[0].encode())
+    ):
+        return _reply(403)
+    body = event.get("body")
+    if not isinstance(body, str) or len(body) > 128 * 1024:
+        return _reply(413)
+    try:
+        raw = (
+            base64.b64decode(body, validate=True).decode() if event.get("isBase64Encoded") else body
+        )
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        return _reply(400)
+    if not isinstance(data, dict):
+        return _reply(400)
+    msg, uid = data.get("message"), data.get("update_id")
+    owner = int(owner)
+    if not _private(msg, owner) or type(uid) is not int or not 0 <= uid < 2**63:
+        return _reply()
+    stamp = msg.get("date")
+    if type(stamp) is not int or not -30 <= time.time() - stamp <= 600:
+        return _reply()
+    try:
+        n = _claim(engine, uid, secret)
+    except SQLAlchemyError:
+        return _reply(503)
+    if n == 0 or n > 11:
+        return _reply()
+    if n == 11:
+        return _reply(200, owner, "Daily test limit reached. Try again after midnight UTC.")
+    try:
+        answer = _answer(msg, owner)
+    except (ValueError, KeyError, TypeError, LookupError):
+        answer = (
+            "I couldn't read this file. Use a CSV or XLSX with a header row and consistent columns."
+        )
+    except (OSError, http.client.HTTPException, RuntimeError):
+        answer = "I couldn't complete this request. Please try again later."
+    return _reply(200, owner, answer)
+
+
+def _telegram_request(path, payload, limit):
+    # Avoid full request URLs in client logs. Never follow a redirect.
+    conn = http.client.HTTPSConnection("api.telegram.org", timeout=6)
+    try:
+        if payload is None:
+            conn.request("GET", path)
+        else:
+            conn.request(
+                "POST",
+                path,
+                body=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+        response = conn.getresponse()
+        if response.status != 200:
+            raise RuntimeError("Telegram download unavailable")
+        data = response.read(limit + 1)
+        if not data or len(data) > limit:
+            raise ValueError("Invalid response size")
+        return data
+    finally:
+        conn.close()
+
+
+def _download(doc):
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    if not re.fullmatch(r"[0-9]{5,16}:[A-Za-z0-9_-]{30,128}", token):
+        raise RuntimeError("File access unavailable")
+    info = json.loads(_telegram_request(f"/bot{token}/getFile", {"file_id": doc["file_id"]}, 8192))
+    result = info.get("result") if isinstance(info, dict) else None
+    if not isinstance(result, dict) or info.get("ok") is not True:
+        raise RuntimeError("File metadata unavailable")
+    path = result.get("file_path", "")
+    if not re.fullmatch(r"documents/[a-zA-Z0-9_-]+\.(csv|xlsx)", path, re.IGNORECASE):
+        raise ValueError("Unsupported document path")
+    if result.get("file_size") != doc["file_size"]:
+        raise ValueError("Mismatched file metadata")
+    content = _telegram_request(f"/file/bot{token}/{path}", None, MAX_BYTES)
+    if len(content) != doc["file_size"]:
+        raise ValueError("Incomplete file")
+    return content
+
+
+def _answer(message, owner):
+    question = message.get("caption") or message.get("text") or ""
+    if not isinstance(question, str):
+        return _HELP
+    question = question.strip()
+    if len(question) > 1000:
+        return "Please shorten the question to 1,000 characters."
+    doc = message.get("document")
+    original = message.get("reply_to_message")
+    if not doc and _private(original, owner):
+        doc = original.get("document")
+    if not isinstance(doc, dict):
+        return _HELP
+    if os.environ.get("TELEGRAM_ALLOW_FILES") != "1":
+        return "File analysis is disabled."
+    suffix = "." + str(doc.get("file_name", "")).rsplit(".", 1)[-1].lower()
+    if (
+        suffix not in (".csv", ".xlsx")
+        or type(doc.get("file_size")) is not int
+        or not 0 < doc["file_size"] <= MAX_BYTES
+        or not re.fullmatch(r"[\w-]{1,512}", doc.get("file_id", ""), re.ASCII)
+    ):
+        return _HELP
+    from telegram_analysis import analyze, read_file
+
+    frame = read_file(_download(doc), suffix)
+    if question.casefold().strip(" ?.") in (
+        "",
+        "profile",
+        "/profile",
+        "describe",
+        "summarize",
+        "how many rows",
+        "describe this dataset",
+    ):
+        columns = ", ".join(str(c)[:60] for c in frame.columns[:20])
+        if len(frame.columns) > 20:
+            columns += " …"
+        return (
+            f"{len(frame):,} rows · {len(frame.columns)} columns · {int(frame.isna().sum().sum()):,} missing cells\n"
+            + columns
+            + "\nReply to the file with your question."
+        )
+    return analyze(question, frame)
