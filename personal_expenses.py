@@ -25,6 +25,7 @@ from firebase_authz.supabase_auth import (
 router = APIRouter()
 PATH = "/v1/authz/personal-expenses"
 WINDOW = 300
+CODE_DIGITS = 9
 MAX_PAISE = 99_999_999_999
 
 
@@ -34,6 +35,14 @@ def _response(status, **payload):
 
 def _digest(key):
     return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _expense_code() -> str:
+    # Redraw the whole candidate so all 10 * 9**8 allowed strings are equally likely.
+    while True:
+        code = str(secrets.randbelow(10**CODE_DIGITS)).zfill(CODE_DIGITS)
+        if not re.search(r"([0-9])\1", code):
+            return code
 
 
 def _identity(token):
@@ -93,7 +102,8 @@ def _verify(db, owner, binding, data, now):
     code, nonce = data.get("code"), data.get("challenge")
     if (
         not isinstance(code, str)
-        or not re.fullmatch(r"[0-9]{8}", code)
+        # Outstanding eight-digit challenges retain their original deadline and digest.
+        or not re.fullmatch(r"[0-9]{8,9}", code)
         or not isinstance(nonce, str)
         or not re.fullmatch(r"[\w-]{43}", nonce)
     ):
@@ -117,7 +127,7 @@ def _verify(db, owner, binding, data, now):
     """),
         {"owner": owner, "binding": binding, "grant": _digest(key), "expires": now + WINDOW},
     )
-    return _response(200, grant=key, seconds=WINDOW)
+    return _response(200, grant=key, seconds=WINDOW, renewable=True)
 
 
 def _amount(raw, minimum=1):
@@ -239,7 +249,7 @@ def _dispatch(token, data):
         binding = _digest(sid + ":" + email)
         now = int(time.time())
         if action == "request":
-            code = f"{secrets.randbelow(100_000_000):08d}"
+            code = _expense_code()
             nonce = secrets.token_urlsafe(32)
             if not _issue(db, owner, binding, now, _digest(nonce + ":" + code)):
                 return _response(429, error="wait")
@@ -250,6 +260,22 @@ def _dispatch(token, data):
             if not isinstance(key, str) or len(key) != 43:
                 return _response(403, error="locked")
             params = {"owner": owner, "binding": binding, "grant": _digest(key), "now": now}
+            if action == "renew":
+                # Only a live, matching grant can extend itself. A concurrent lock,
+                # resend or new sign-in must never be undone by a delayed renewal.
+                renewed = db.execute(
+                    text("""
+                        UPDATE personal_finance.unlocks
+                        SET grant_expires = :expires
+                        WHERE owner_id=:owner AND session_key=:binding
+                          AND grant_hash=:grant AND grant_expires>:now
+                        RETURNING 1
+                    """),
+                    {**params, "expires": now + WINDOW},
+                ).scalar_one_or_none()
+                if not renewed:
+                    return _response(403, error="locked")
+                return _response(200, seconds=WINDOW)
             unlocked = db.execute(
                 text("""
                 SELECT 1 FROM personal_finance.unlocks
@@ -274,9 +300,10 @@ def _dispatch(token, data):
         email,
         "Your InsightFlow expense sheet code",
         f"Enter {code} in InsightFlow to unlock your personal expense sheet. "
-        "It expires in five minutes. Never share this code. If you did not request it, ignore this email.",
+        "It expires in five minutes. Never share this code. If you did not request it, ignore this email."
+        "\n\nIf your form accepts only eight digits, refresh the page and request a new code.",
     )
-    return _response(200, challenge=nonce)
+    return _response(200, challenge=nonce, digits=CODE_DIGITS)
 
 
 @router.post(PATH)
