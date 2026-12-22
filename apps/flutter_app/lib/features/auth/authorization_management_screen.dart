@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -49,13 +50,7 @@ class _AuthorizationManagementScreenState
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error.toString().replaceFirst('Bad state: ', ''),
-            ),
-          ),
-        );
+        showAppToast(context, error, GlassToastType.error);
       }
     }
   }
@@ -410,9 +405,7 @@ class _AuthorizationManagementScreenState
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
-        );
+        showAppToast(context, error, GlassToastType.error);
       }
     }
   }
@@ -429,9 +422,7 @@ class _AuthorizationManagementScreenState
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
-        );
+        showAppToast(context, error, GlassToastType.error);
       }
     }
   }
@@ -492,16 +483,12 @@ class _AuthorizationManagementScreenState
       if (mounted) setState(() => _datasetUploadStatus = 'Ready');
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(successMessage)),
-        );
+        showAppToast(context, successMessage, GlassToastType.success);
       }
     } catch (error) {
       if (mounted) {
         setState(() => _datasetUploadStatus = 'Failed');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
-        );
+        showAppToast(context, error, GlassToastType.error);
       }
     } finally {
       if (mounted) {
@@ -552,9 +539,7 @@ class _AuthorizationManagementScreenState
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
-        );
+        showAppToast(context, error, GlassToastType.error);
       }
     }
   }
@@ -583,9 +568,7 @@ class _AuthorizationManagementScreenState
       await _load();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
-        );
+        showAppToast(context, error, GlassToastType.error);
       }
     }
   }

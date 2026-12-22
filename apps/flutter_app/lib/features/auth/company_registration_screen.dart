@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
@@ -379,9 +380,7 @@ class _CompanyRegistrationScreenState
 
       await setInsightFlowWorkspaceId(user.id, workspaceId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Your Employee ID is $assignedEmployeeId')),
-      );
+      showAppToast(context, 'Your Employee ID is $assignedEmployeeId', GlassToastType.info);
 
       // Do not choose a landing screen from the registration response or a
       // cached workspace ID. Re-run AuthGate's backend-authoritative

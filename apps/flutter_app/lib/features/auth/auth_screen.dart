@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -104,13 +105,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _message(String value) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(value),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF101012),
-      ),
-    );
+    showAppToast(context, value, GlassToastType.warning);
   }
 
   @override
@@ -241,8 +236,8 @@ class _AuthScreenState extends State<AuthScreen> {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () => _message(
-                'Password reset will be connected to the auth service.',
+              onPressed: () => showAppToast(
+                context, 'Password reset will be connected to the auth service.', GlassToastType.info,
               ),
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
