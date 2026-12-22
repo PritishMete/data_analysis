@@ -21,8 +21,8 @@ void main() {
 
   test('People search cannot bypass role-aware section policy', () {
     final source = _shellSource();
-    final searchStart = source.indexOf('onSubmitted: (value)');
-    final searchEnd = source.indexOf('style: const TextStyle(color: Color(0xFFD9ECFF)', searchStart);
+    final searchStart = source.indexOf('void _submitNavbarSearch(');
+    final searchEnd = source.indexOf('Widget _navbarSearch()', searchStart);
     expect(searchStart, greaterThanOrEqualTo(0));
     expect(searchEnd, greaterThan(searchStart));
     final handler = source.substring(searchStart, searchEnd);
@@ -520,8 +520,7 @@ void main() {
     // legacy glass-header implementation.
     expect(header, contains('height: MediaQuery.sizeOf(context).width < 720 ? 148 : 76'));
     expect(header, contains('InsightFlow'));
-    expect(header, contains('Search people, datasets, or insights'));
-    expect(header, contains('TextField('));
+    expect(header, contains('_navbarSearch()'));
     expect(header, contains('actorName'));
     expect(header, contains('_uiRoleLabel()'));
     expect(header, contains("tooltip: 'Profile'"));

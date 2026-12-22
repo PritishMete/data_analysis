@@ -54,7 +54,8 @@ void main() {
     expect(peopleView, contains("selectedRole = null;"));
     expect(peopleView, contains("selectedLocation = null;"));
     expect(peopleView, contains("selectedSection = null;"));
-    expect(peopleView, contains("search = '';"));
+    expect(peopleView, contains('_peopleQuery.clear();'));
+    expect(peopleView, contains('_navbarQuery.clear();'));
   });
 
   test('People directory exposes search and recoverable empty states', () {

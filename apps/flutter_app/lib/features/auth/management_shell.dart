@@ -15,6 +15,7 @@ import 'management_drawer_menu.dart';
 import 'management_account_actions.dart';
 import 'management_dashboard_card.dart';
 import 'management_navigation_surface.dart';
+import 'management_navbar_search.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
@@ -168,7 +169,16 @@ class _ManagementShellState extends State<ManagementShell> {
   String? auditCategory;
   String invitationSearch = '';
   String? invitationStatus;
-  String search = '';
+  final _navbarQuery = TextEditingController();
+  final _peopleQuery = TextEditingController();
+  String get search => _peopleQuery.text;
+
+  @override
+  void dispose() {
+    _navbarQuery.dispose();
+    _peopleQuery.dispose();
+    super.dispose();
+  }
   String? selectedLocation;
   String? selectedSection;
   String? selectedRole;
@@ -2376,7 +2386,7 @@ class _ManagementShellState extends State<ManagementShell> {
       }),
       const SizedBox(height:15),
       Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.9))),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        TextField(onChanged:(v)=>setState(()=>search=v),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search name, email, employee ID, or role',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:search.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>search=''),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(11)))).withManagementGlass(),
+        TextField(controller: _peopleQuery, onChanged: (value) => setState(() => _navbarQuery.text = value),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search name, email, employee ID, or role',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:search.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(() { _peopleQuery.clear(); _navbarQuery.clear(); }),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(11)))).withManagementGlass(),
         const SizedBox(height:11),
         LayoutBuilder(builder:(context,c){
           final narrow=c.maxWidth<680;
@@ -2389,11 +2399,11 @@ class _ManagementShellState extends State<ManagementShell> {
           if(narrow)return Column(children:[for(var i=0;i<filters.length;i++)... [filters[i],if(i+1<filters.length)const SizedBox(height:9)]]);
           return Row(children:[for(var i=0;i<filters.length;i++)...[Expanded(child:filters[i]),if(i+1<filters.length)const SizedBox(width:10)]]);
         }),
-        if(hasFilters)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed: () => setState(() { search = ''; selectedLocation = null; selectedSection = null; selectedRole = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters')).withManagementGlass(radius: 24)),
+        if(hasFilters)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed: () => setState(() { _peopleQuery.clear(); _navbarQuery.clear(); selectedLocation = null; selectedSection = null; selectedRole = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters')).withManagementGlass(radius: 24)),
       ])),
       const SizedBox(height:14),Row(children:[const Expanded(child:Text('Team members',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:15,fontWeight:FontWeight.w700))),Text('${filtered.length} shown',style:const TextStyle(color:Color(0xFFA6B0C3),fontSize:11))]),const SizedBox(height:10),
       if(people.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:32,horizontal:16),child:Column(children:[Icon(Icons.groups_outlined,size:32,color:Color(0xFF66DFE8)),SizedBox(height:11),Text('No people yet',style:TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),SizedBox(height:6),Text('Invited team members will appear here after they join your workspace.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12,height:1.5))])))
-      else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(28),child:Column(children:[const Icon(Icons.search_off_rounded,size:29,color:Color(0xFF66DFE8)),const SizedBox(height:10),Text(query.isNotEmpty?'No people match your search':'No people match these filters',style:const TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),const SizedBox(height:6),const Text('Try a different search or update your branch, section, and role filters.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12),),TextButton.icon(onPressed: () => setState(() { search = ''; selectedLocation = null; selectedSection = null; selectedRole = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters')).withManagementGlass(radius: 24)])))
+      else if(filtered.isEmpty)surface(Padding(padding:const EdgeInsets.all(28),child:Column(children:[const Icon(Icons.search_off_rounded,size:29,color:Color(0xFF66DFE8)),const SizedBox(height:10),Text(query.isNotEmpty?'No people match your search':'No people match these filters',style:const TextStyle(color:Color(0xFFF3F5FA),fontWeight:FontWeight.w700)),const SizedBox(height:6),const Text('Try a different search or update your branch, section, and role filters.',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12),),TextButton.icon(onPressed: () => setState(() { _peopleQuery.clear(); _navbarQuery.clear(); selectedLocation = null; selectedSection = null; selectedRole = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters')).withManagementGlass(radius: 24)])))
       else LayoutBuilder(builder:(context,c){
         final columns=c.maxWidth<900?1:2;
         if(columns==1)return Column(children:filtered.map((p)=>Padding(padding:const EdgeInsets.only(bottom:9),child:personCard(p))).toList());
@@ -4192,6 +4202,23 @@ class _ManagementShellState extends State<ManagementShell> {
     ),
   );
 
+  void _submitNavbarSearch(String value) {
+    if (!_sectionAllowed(ManagementSection.people)) {
+      feedback('Your role does not have access to People.', GlassToastType.warning);
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _peopleQuery.text = value.trim();
+      section = ManagementSection.people;
+    });
+  }
+
+  Widget _navbarSearch() => ManagementNavbarSearch(
+    controller: _navbarQuery,
+    onSearch: _submitNavbarSearch,
+  );
+
   // ignore: unused_element
   Widget _buildManagementHeader() {
     final actor = overview['actor'];
@@ -4225,37 +4252,8 @@ class _ManagementShellState extends State<ManagementShell> {
         ]);
         final searchField = SizedBox(
           width: compact ? constraints.maxWidth : constraints.maxWidth * .43,
-          height: 42,
-          child: TextField(
-            textInputAction: TextInputAction.search,
-            onSubmitted: (value) {
-              // Search must not bypass the role-aware navigation policy.
-              if (!_sectionAllowed(ManagementSection.people)) {
-                feedback('Your role does not have access to People.', GlassToastType.warning);
-                return;
-              }
-              setState(() {
-                search = value.trim();
-                section = ManagementSection.people;
-              });
-            },
-            style: const TextStyle(color: Color(0xFFD9ECFF), fontSize: 12),
-            decoration: InputDecoration(
-              hintText: 'Search people, datasets, or insights…',
-              hintStyle: const TextStyle(color: Color(0xFF8FB3D4), fontSize: 11),
-              suffixIcon: const Icon(CupertinoIcons.search, color: Color(0xFFBBD8F2), size: 20),
-              filled: true, fillColor: Colors.transparent,
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF1A5075)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF168BFF)),
-              ),
-            ),
-          ).withManagementGlass(),
+          height: 48,
+          child: _navbarSearch(),
         );
         final account = Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(
@@ -4817,7 +4815,7 @@ class _ManagementShellState extends State<ManagementShell> {
             const Positioned(left: 16, top: 11, child: ManagementMenuButton()),
             Positioned(
               left: 80,
-              right: 577,
+              right: 656,
               top: 23,
               child: Text(
                 'Workspace / $path',
@@ -4832,34 +4830,10 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
             Positioned(
               right: 340,
-              top: 14,
-              width: 221,
-              height: 44,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: _sectionAllowed(ManagementSection.people)
-                      ? () => setState(() => section = ManagementSection.people)
-                      : null,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Search anything…    ⌘ K',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: _figmaMuted, fontSize: 13, height: 1.45),
-                          ),
-                        ),
-                        SizedBox(width: 8),
-                        Icon(CupertinoIcons.search, size: 20, color: _figmaText),
-                      ],
-                    ),
-                  ),
-                ),
-              ).withManagementGlass(radius: 16),
+              top: 12,
+              width: 300,
+              height: 48,
+              child: _navbarSearch(),
             ),
             Positioned(
               right: 24,
@@ -5798,6 +5772,8 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
               ),
               const SizedBox(width: 12),
+              SizedBox(width: viewport.maxWidth < 920 ? 216 : 300, child: _navbarSearch()),
+              const SizedBox(width: 12),
               SizedBox(
                 width: 300,
                 child: _workspaceAccountActions(
@@ -5821,29 +5797,36 @@ class _ManagementShellState extends State<ManagementShell> {
     return Column(
       children: [
         ManagementNavigationSurface(
-          height: 72,
+          height: 124,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: const BoxDecoration(
             border: Border(bottom: BorderSide(color: _figmaLine)),
           ),
-          child: Row(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const ManagementMenuButton(),
-              const SizedBox(width: 4),
-              const Expanded(
-                child: Text(
-                  '◈ InsightFlow',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _figmaText,
-                    fontSize: 20,
-                    height: 1.45,
-                    fontWeight: FontWeight.w600,
+              Row(
+                children: [
+                  const ManagementMenuButton(),
+                  const SizedBox(width: 4),
+                  const Expanded(
+                    child: Text(
+                      '◈ InsightFlow',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _figmaText,
+                        fontSize: 20,
+                        height: 1.45,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
-                ),
+                  _workspaceAccountActions(),
+                ],
               ),
-              _workspaceAccountActions(),
+              const SizedBox(height: 8),
+              _navbarSearch(),
             ],
           ),
         ),
