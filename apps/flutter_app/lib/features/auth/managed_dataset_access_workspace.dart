@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../app_colors.dart';
 import 'management_control_glass.dart';
+import 'management_dashboard_card.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/services/diagnostic_telemetry_service.dart';
@@ -1459,7 +1460,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                   trailing: OutlinedButton(
                     onPressed: () => Navigator.pop(dialog, o),
                     child: Text(o['active'] == true ? 'Revoke' : (kind == 'copy' ? 'Grant' : 'Authorize')),
-                  ).withManagementGlass()),
+                  ).withManagementGlass()).withManagementGlass(),
               ],
             ],
         ]))),
@@ -1811,7 +1812,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                                 child: SingleChildScrollView(
                                   child: Container(
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF151922),
+                                      color: Colors.transparent,
                                       border: Border.all(color: const Color(0xFF2B3344)),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
@@ -1822,7 +1823,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                                           TableRow(
                                             decoration: BoxDecoration(
                                               color: rowIndex == 0
-                                                  ? const Color(0xFF202A3A)
+                                                  ? const Color(0x24202A3A)
                                                   : Colors.transparent,
                                             ),
                                             children: [
@@ -1857,7 +1858,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                                 ),
                               ),
                             ),
-                          );
+                          ).withManagementGlass(radius: 8);
                         },
                       ),
                     ),
@@ -2009,7 +2010,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     onTap: id.isEmpty
                         ? null
                         : () => setDialogState(() => selectedId = id),
-                  );
+                  ).withManagementGlass();
                 }),
               ],
             ),
@@ -2125,7 +2126,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                         ),
                         onTap: () => Navigator.of(dialogContext)
                             .pop(location['location_id']?.toString()),
-                      ),
+                      ).withManagementGlass(),
                   ],
                 ),
               ),
@@ -2766,14 +2767,10 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   }
 
   Widget _figmaUploadedRow(Map<String, dynamic>? dataset, {double width = 704}) {
-    return Container(
+    return ManagementDashboardCard(
       width: width,
       height: 88,
-      decoration: BoxDecoration(
-        color: _figmaPanel,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _figmaLine),
-      ),
+      radius: 16,
       child: Stack(
         children: [
           const Positioned(
@@ -3138,13 +3135,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     required Widget child,
     required EdgeInsetsGeometry padding,
     double radius = 11,
-  }) => Container(
+  }) => ManagementDashboardCard(
     padding: padding,
-    decoration: BoxDecoration(
-      color: const Color(0xFF1C2230),
-      border: Border.all(color: _figmaLine),
-      borderRadius: BorderRadius.circular(radius),
-    ),
+    radius: radius,
     child: child,
   );
 
@@ -3406,7 +3399,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             final data = r['row_data'] is Map ? Map<String,dynamic>.from(r['row_data']) : <String,dynamic>{};
             return DataRow(cells: cols.map((c) => DataCell(SizedBox(width: 145, child: Text(data[c]?.toString() ?? '—', maxLines: 2, overflow: TextOverflow.ellipsis)))).toList());
           }).toList(),
-        )),
+        )).withManagementGlass(radius: 10),
         if (!rowsLoading && rowsError == null && total > 0) Padding(padding: const EdgeInsets.only(top: 9), child: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
           _action('PREVIOUS', Icons.chevron_left, offset == 0 ? () {} : () { setState(() => offset = (offset - pageSize).clamp(0, total)); _loadRows(); }),
           Text('PAGE ' + ((offset ~/ pageSize) + 1).toString() + ' / ' + (total / pageSize).ceil().toString(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),

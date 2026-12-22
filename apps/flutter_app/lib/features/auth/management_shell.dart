@@ -1103,7 +1103,7 @@ class _ManagementShellState extends State<ManagementShell> {
   Widget _glassRow({
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-  }) => _managementPanel(
+  }) => ManagementDashboardCard(
     padding: padding,
     radius: 12,
     child: child,
@@ -1448,8 +1448,9 @@ class _ManagementShellState extends State<ManagementShell> {
                 final name = person['full_name']?.toString().trim().isNotEmpty == true
                     ? person['full_name'].toString()
                     : (person['employee_id']?.toString() ?? 'Profile incomplete');
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                return ManagementDashboardCard(
+                  radius: 8,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Row(children: [
                     const Icon(Icons.person_outline, color: Color(0xFF66DFE8), size: 17),
                     const SizedBox(width: 9),
@@ -1604,11 +1605,9 @@ class _ManagementShellState extends State<ManagementShell> {
       final active = status.toLowerCase() == 'active';
       final initials = name.split(RegExp(r'\s+')).take(2)
           .map((part) => part.isEmpty ? '' : part[0]).join().toUpperCase();
-      return Container(
+      return ManagementDashboardCard(
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 7),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Color(0xFF2B3344))),
-        ),
+        radius: 8,
         child: Row(children: [
           Container(
             width: 30, height: 30, alignment: Alignment.center,
@@ -1649,12 +1648,9 @@ class _ManagementShellState extends State<ManagementShell> {
                 style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 11)),
             )
           : Column(children: [
-              Container(
+              ManagementDashboardCard(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1C2230),
-                  borderRadius: BorderRadius.circular(7),
-                ),
+                radius: 7,
                 child: const Row(children: [
                   Expanded(flex: 4, child: Text('NAME', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 9, fontWeight: FontWeight.w700))),
                   Expanded(flex: 3, child: Text('ROLE', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 9, fontWeight: FontWeight.w700))),
@@ -2095,7 +2091,8 @@ class _ManagementShellState extends State<ManagementShell> {
             asg.where((a) => a['role_id'] == 'branch_head').toList();
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: _managementPanel(
+          child: ManagementDashboardCard(
+            padding: const EdgeInsets.all(14),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => setState(() {
@@ -2350,9 +2347,9 @@ class _ManagementShellState extends State<ManagementShell> {
       final displayName=name.isEmpty?'Profile incomplete':name;
       final initials=displayName.split(RegExp(r'\s+')).where((v)=>v.isNotEmpty).take(2).map((v)=>v[0]).join().toUpperCase();
       final active=status.toLowerCase()=='active';
-      return Container(
+      return ManagementDashboardCard(
         padding:const EdgeInsets.all(14),
-        decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.8))),
+        radius: 14,
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Container(width:44,height:44,alignment:Alignment.center,decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFFA995FF),Color(0xFF66DFE8)]),borderRadius:BorderRadius.circular(13)),child:Text(initials.isEmpty?'?':initials,style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w800))),
@@ -3166,7 +3163,7 @@ class _ManagementShellState extends State<ManagementShell> {
         final email=item['email']?.toString().trim()??'',role=item['recipient_role_id']?.toString()??item['role_id']?.toString()??'',sender=item['sender_name']?.toString().trim()??'',senderRole=item['sender_role_id']?.toString().trim()??'',branch=item['location_name']?.toString().trim()??'';
         final displayName=recipient.isEmpty?(email.isEmpty?'Invitee details unavailable':email):recipient;
         final stateColor=expiredByDate||status=='expired'||status=='revoked'?const Color(0xFFFF8A8A):status=='accepted'?const Color(0xFF78DEAF):const Color(0xFF66DFE8);
-        return Padding(padding:const EdgeInsets.only(bottom:9),child:Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.8))),child:LayoutBuilder(builder:(context,c){
+        return Padding(padding:const EdgeInsets.only(bottom:9),child:ManagementDashboardCard(radius:14,padding:const EdgeInsets.all(14),child:LayoutBuilder(builder:(context,c){
           final compact=c.maxWidth<650;
           final identity=Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Container(width:42,height:42,alignment:Alignment.center,decoration:BoxDecoration(color:stateColor.withValues(alpha:.14),borderRadius:BorderRadius.circular(12),border:Border.all(color:stateColor.withValues(alpha:.3))),child:Icon(Icons.mail_outline_rounded,color:stateColor,size:20)),
@@ -5321,15 +5318,17 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
           if (rows.isEmpty)
             const Positioned(left: 23, top: 120, child: Text('No recent analyses to show', style: TextStyle(color: _figmaMuted))),
-          for (final y in const [95.0, 155.0, 215.0])
-            Positioned(
-              left: 23,
-              top: y,
-              width: width - 216,
-              height: 1,
-              child: const ColoredBox(color: _figmaLine),
-            ),
           for (var index = 0; index < rows.length; index++) ...[
+            Positioned(
+              left: 14,
+              right: 14,
+              top: 99 + 60.0 * index,
+              height: 52,
+              child: const ManagementDashboardCard(
+                radius: 10,
+                child: SizedBox.expand(),
+              ),
+            ),
             Positioned(
               left: 23,
               top: 115 + 60.0 * index,
