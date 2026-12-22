@@ -8,6 +8,7 @@ import '../../core/auth/authenticated_http.dart';
 import 'dart:convert';
 
 import '../../core/auth/supabase_auth_service.dart';
+import '../expenses/personal_expenses.dart';
 import 'auth_glass_widgets.dart';
 
 class AccountManagementScreen extends StatefulWidget {
@@ -336,6 +337,7 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       title: 'ACCOUNT / PROFILE',
       subtitle: user?.email ?? 'Supabase account',
       children: [
+        const ExpensesButton(labelled: true),
         const AuthGlassFieldLabel('Display name'),
         GlassTextField(
           controller: _nameController,

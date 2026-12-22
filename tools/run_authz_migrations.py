@@ -88,6 +88,19 @@ def ensure_history(engine) -> None:
         """))
 
 
+def apply_personal_finance(engine) -> bool:
+    """Apply exactly one optional module and record it in the same transaction."""
+    path = MIGRATIONS / "optional" / "personal_finance_v1.sql"
+    with engine.begin() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(hashtext('insightflow-authz-migrations'))"))
+        params = {"version": path.stem}
+        if conn.scalar(text(f"SELECT 1 FROM {HISTORY_TABLE} WHERE version=:version"), params):
+            return False
+        conn.exec_driver_sql(path.read_text(encoding="utf-8"))
+        conn.execute(text(f"INSERT INTO {HISTORY_TABLE}(version) VALUES (:version)"), params)
+        return True
+
+
 def apply_pending(engine) -> tuple[list[str], list[str]]:
     ensure_history(engine)
     newly_applied: list[str] = []
@@ -545,6 +558,7 @@ def verify_employee_id_allocator(engine) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--personal-finance-only", action="store_true", help="apply only the isolated Supabase expense tables")
     parser.add_argument("--inspect", action="store_true", help="read schema only")
     parser.add_argument("--confirm-production", action="store_true", help="authorize applying migrations when INSIGHTFLOW_ENV=production")
     args = parser.parse_args()
@@ -562,6 +576,12 @@ def main() -> int:
     print("AUTHORIZATION_TABLES_PRESENT=" + str(len(tables & EXPECTED_TABLES)))
     print("AUTHORIZATION_TABLES_EXPECTED=" + str(len(EXPECTED_TABLES)))
     if args.inspect:
+        return 0
+    if args.personal_finance_only:
+        if HISTORY_TABLE not in tables:
+            raise RuntimeError("Existing migration history required.")
+        changed = apply_personal_finance(engine)
+        print("PERSONAL_FINANCE=" + ("APPLIED" if changed else "ALREADY_APPLIED"))
         return 0
     applied_now, already = apply_pending(engine)
     print("APPLIED=" + ",".join(applied_now))

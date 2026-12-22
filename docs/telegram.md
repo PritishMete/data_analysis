@@ -8,6 +8,11 @@ returns a summary. For example, ask “What are the total sales by region?”
 
 ## Privacy and limits
 
+Send `/expenses` or `/start` in the owner chat to get the **Open my expenses**
+button. It opens [the website](https://insightflow-3e8.pages.dev/?personal=expenses).
+Sign in and request a code in the browser. Keep codes and records out of chat.
+The bot never receives the sheet or its access key.
+
 * The Lambda entry point authenticates Telegram's secret header before
   parsing the event and requires the exact owner ID in both sender and
   private chat. Forwarded, group, bot and stale messages are ignored.

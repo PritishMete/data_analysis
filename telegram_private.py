@@ -25,7 +25,7 @@ _HELP = (
 )
 
 
-def _reply(status=200, owner=None, message=None):
+def _reply(status=200, owner=None, message=None, *, expenses=False):
     body = ""
     if message:
         body = json.dumps(
@@ -35,6 +35,22 @@ def _reply(status=200, owner=None, message=None):
                 "text": message[:3500],
                 "protect_content": True,
                 "link_preview_options": {"is_disabled": True},
+                **(
+                    {
+                        "reply_markup": {
+                            "inline_keyboard": [
+                                [
+                                    {
+                                        "text": "Open my expenses",
+                                        "url": "https://insightflow-3e8.pages.dev/?personal=expenses",
+                                    }
+                                ]
+                            ]
+                        }
+                    }
+                    if expenses
+                    else {}
+                ),
             }
         )
     return {
@@ -156,6 +172,20 @@ def handle(event, engine):
     if n == 11:
         return _reply(200, owner, "Daily test limit reached. Try again after midnight UTC.")
     try:
+        if not msg.get("document") and str(msg.get("text") or "").strip().casefold() in (
+            "/start",
+            "/expenses",
+            "open my expenses",
+            "my expenses",
+        ):
+            return _reply(
+                200,
+                owner,
+                "Hi, I'm InsightFlow, your private data analyst.\n\n"
+                + _HELP
+                + "\n\nOpen your personal expense sheet below. Sign in and verify your email to unlock it.",
+                expenses=True,
+            )
         answer = _answer(msg, owner)
     except _FileUnavailable:
         answer = (
@@ -297,8 +327,6 @@ def _answer(message, owner):
     if not doc and _private(original, owner):
         doc = original.get("document")
     if not isinstance(doc, dict):
-        if question.casefold() == "/start":
-            return "Hi, I'm InsightFlow, your private data analyst.\n\n" + _HELP
         return _HELP
     if os.environ.get("TELEGRAM_ALLOW_FILES") != "1":
         return "File analysis is disabled."

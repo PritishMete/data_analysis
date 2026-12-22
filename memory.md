@@ -2,6 +2,13 @@
 
 ## Current verified state
 
+### Personal expenses
+
+The website includes an account-only INR ledger behind a five-minute email
+challenge and a separate five-minute session grant. See [expense setup](docs/personal-expenses.md)
+for the isolated migration and verification steps. The Telegram shortcut
+contains only the public login URL. No workspace role receives finance access.
+
 ### Private Telegram documents
 
 The optional Lambda webhook has its own private sender check and explicit
