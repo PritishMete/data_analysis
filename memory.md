@@ -2,6 +2,13 @@
 
 ## Current verified state
 
+### Private Telegram documents
+
+The optional Lambda webhook has its own private sender check and explicit
+document switch. It cannot load managed datasets or grant workspace access.
+The existing site privacy mode is unchanged. See [Telegram setup](docs/telegram.md)
+for transport, account binding, limits and verification.
+
 ### Excel connection route
 
 Excel opens /?excel=connect with the completion request in the fragment.
