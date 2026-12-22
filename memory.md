@@ -9,7 +9,8 @@ rollout the web form reads the length from the challenge and accepts the
 previous eight-digit response format until the API has updated.
 
 The website includes an account-only INR ledger behind a five-minute email
-challenge and a separate five-minute session grant. See [expense setup](docs/personal-expenses.md)
+challenge and a separate renewable five-minute grant. Only a visible, online
+sheet renews access. See [expense setup](docs/personal-expenses.md)
 for the isolated migration and verification steps. The Telegram shortcut
 contains only the public login URL. No workspace role receives finance access.
 

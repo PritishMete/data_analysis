@@ -142,6 +142,31 @@ class ExpenseTest(unittest.TestCase):
         self.now += 300
         self.call("budget", status=403, grant=grant, paise=22)
 
+    def test_active_grant_renewal_preserves_owner_binding_and_rejects_revival(self):
+        grant = self.unlock()
+        for _ in range(4):
+            self.now += 180
+            self.call("renew", "a2", 403, grant=grant)
+            self.call("renew", "b", 403, grant=grant)
+            self.call("renew", status=403, grant="x" * 43)
+            self.assertEqual(self.call("renew", grant=grant), {"seconds": 300})
+        self.call("list", grant=grant)
+        self.assertEqual(len(self.mail), 1)
+        self.call("lock", grant=grant)
+        self.call("renew", status=403, grant=grant)
+        grant = self.unlock()
+        self.now += 300
+        self.call("renew", status=403, grant=grant)
+        self.call("list", status=403, grant=grant)
+
+    def test_resend_and_sign_out_stop_renewal(self):
+        grant = self.unlock()
+        self.now += 90
+        with patch.object(ledger, "_account", return_value=None):
+            self.call("renew", status=401, grant=grant)
+        self.request()
+        self.call("renew", status=403, grant=grant)
+
     def test_private_month_operations_and_conflicts(self):
         a, b = self.unlock(), self.unlock("b")
         row = {

@@ -127,7 +127,7 @@ def _verify(db, owner, binding, data, now):
     """),
         {"owner": owner, "binding": binding, "grant": _digest(key), "expires": now + WINDOW},
     )
-    return _response(200, grant=key, seconds=WINDOW)
+    return _response(200, grant=key, seconds=WINDOW, renewable=True)
 
 
 def _amount(raw, minimum=1):
@@ -260,6 +260,22 @@ def _dispatch(token, data):
             if not isinstance(key, str) or len(key) != 43:
                 return _response(403, error="locked")
             params = {"owner": owner, "binding": binding, "grant": _digest(key), "now": now}
+            if action == "renew":
+                # Only a live, matching grant can extend itself. A concurrent lock,
+                # resend or new sign-in must never be undone by a delayed renewal.
+                renewed = db.execute(
+                    text("""
+                        UPDATE personal_finance.unlocks
+                        SET grant_expires = :expires
+                        WHERE owner_id=:owner AND session_key=:binding
+                          AND grant_hash=:grant AND grant_expires>:now
+                        RETURNING 1
+                    """),
+                    {**params, "expires": now + WINDOW},
+                ).scalar_one_or_none()
+                if not renewed:
+                    return _response(403, error="locked")
+                return _response(200, seconds=WINDOW)
             unlocked = db.execute(
                 text("""
                 SELECT 1 FROM personal_finance.unlocks
