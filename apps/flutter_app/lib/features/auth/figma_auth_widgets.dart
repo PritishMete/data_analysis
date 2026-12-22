@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../theme/flat_glass_settings.dart';
 import '../../liquid_glass_widgets.dart' show AdaptiveGlass, LiquidGlassSettings,
     LiquidRoundedRectangle, LiquidRoundedSuperellipse;
 
@@ -23,18 +24,7 @@ class AuthGlassControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(field ? 12 : 24);
-    const target = LiquidGlassSettings(
-      blur: 4,
-      thickness: 14.67,
-      fresnelStrength: 0.12,
-      edgeAbsorption: 0.0,
-      glassColor: Color.fromRGBO(255, 255, 255, 0.08),
-      lightAngle: 0.75 * math.pi,
-      lightIntensity: 0.7,
-      saturation: 1.2,
-      glowIntensity: 0,
-      shadowElevation: 0,
-    );
+    const target = flatGlassSettings;
     final start = target.copyWith(thickness: 10, fresnelStrength: 1);
     return TweenAnimationBuilder<double>(
       duration: MediaQuery.disableAnimationsOf(context)

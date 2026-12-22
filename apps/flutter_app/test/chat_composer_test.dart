@@ -50,6 +50,17 @@ void main() {
   testWidgets('expands, caps height, sends and collapses', (tester) async {
     await show(tester);
     final field = find.byType(GlassTextField);
+    void checkGlass() {
+      final glass = tester.widget<AdaptiveGlass>(
+        find.descendant(of: field, matching: find.byType(AdaptiveGlass)),
+      );
+      expect(glass.quality, GlassQuality.standard);
+      expect(glass.settings.thickness, 14.67);
+      expect(glass.settings.fresnelStrength, 0.12);
+      expect(glass.settings.edgeAbsorption, 0.0);
+    }
+
+    checkGlass();
     final initial = tester.getSize(field).height;
     expect(find.byTooltip('Choose dataset'), findsNothing);
     await tester.enterText(
@@ -57,12 +68,14 @@ void main() {
       List.filled(12, 'message').join('\n'),
     );
     await tester.pumpAndSettle();
+    checkGlass();
     expect(tester.getSize(field).height, greaterThan(initial));
     expect(tester.getSize(field).height, lessThanOrEqualTo(160));
     await tester.tap(find.byTooltip('Send message'));
     await tester.pumpAndSettle();
     expect(sends, 1);
     expect(tester.getSize(field).height, initial);
+    checkGlass();
   });
 
   testWidgets('Enter sends once and ignores blank or busy messages', (
