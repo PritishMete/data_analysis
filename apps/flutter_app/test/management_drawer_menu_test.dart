@@ -7,7 +7,7 @@ void main() {
   final selected = <int>[];
   final highlight = find.byKey(const ValueKey('drawer-highlight'));
   setUp(selected.clear);
-  Widget app({double height = 600}) => MaterialApp(
+  Widget app({double height = 600, int active = 0}) => MaterialApp(
     home: Scaffold(
       body: SizedBox(
         width: 216,
@@ -19,7 +19,7 @@ void main() {
                 for (var i = 0; i < 5; i++)
                   (
                     label: 'Row $i',
-                    active: i == 0,
+                    active: i == active,
                     onTap: i == 3 ? null : () => selected.add(i),
                   ),
               ],
@@ -129,12 +129,41 @@ void main() {
     await mouse.moveTo(const Offset(70, 248));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
-    expect(tester.getCenter(highlight).dy, inExclusiveRange(24, 248));
+    final forward = tester.getCenter(highlight).dy - 24;
+    expect(forward, inExclusiveRange(0, 224));
     await tester.pumpAndSettle();
     expect(tester.getCenter(highlight).dy, 248);
-    await mouse.moveTo(const Offset(300, 100));
+    await mouse.moveTo(const Offset(212, 248));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(highlight).dy, 248);
+    await mouse.moveTo(const Offset(217, 248));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(248 - tester.getCenter(highlight).dy, closeTo(forward, .01));
     await tester.pumpAndSettle();
     expect(tester.getCenter(highlight).dy, 24);
+    expect(selected, isEmpty);
+  });
+
+  testWidgets('leaving mid-animation returns to the current selected tab', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app(active: 2));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(300, 100));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(const Offset(70, 24));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final from = tester.getCenter(highlight).dy;
+    expect(from, inExclusiveRange(24, 136));
+    await mouse.moveTo(const Offset(300, 24));
+    await tester.pump();
+    expect(tester.getCenter(highlight).dy, from);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getCenter(highlight).dy, inExclusiveRange(from, 136));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(highlight).dy, 136);
     expect(selected, isEmpty);
   });
 

@@ -109,6 +109,13 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
     return index;
   }
 
+  void _hover(PointerEvent event) {
+    final point = event.localPosition;
+    // Keep the preview through the side padding until MouseRegion.onExit.
+    if (point.dx < _inset || point.dx >= context.size!.width - _inset) return;
+    _track(point, haptic: false);
+  }
+
   void _track(Offset point, {bool haptic = true}) {
     final next = _indexAt(point);
     if (next == _highlight) return;
@@ -157,8 +164,8 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
     final active = widget.items.indexWhere((item) => item.active);
     final target = _highlight ?? active;
     return MouseRegion(
-      onEnter: (event) => _track(event.localPosition, haptic: false),
-      onHover: (event) => _track(event.localPosition, haptic: false),
+      onEnter: _hover,
+      onHover: _hover,
       onExit: (_) => _clear(),
       child: GlassGlow(
         glowOnTapOnly: false,
