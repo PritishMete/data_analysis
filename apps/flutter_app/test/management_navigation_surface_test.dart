@@ -13,7 +13,13 @@ void main() {
         drawer: mobile
             ? const Drawer(width: 216, child: Text('Navigation'))
             : null,
-        body: SizedBox.expand(key: key, child: const Text('Workspace')),
+        body: ColoredBox(
+          key: const ValueKey('background'),
+          color: const Color(0xFF151922),
+          child: ManagementPageContent(
+            child: SizedBox.expand(key: key, child: const Text('Workspace')),
+          ),
+        ),
       ),
     );
     ImageFiltered filter() => tester.widget<ImageFiltered>(
@@ -39,6 +45,10 @@ void main() {
     expect(pageScale(), inExclusiveRange(.98, 1));
     await tester.pumpAndSettle();
     expect(pageScale(), closeTo(.98, .0001));
+    expect(
+      tester.getRect(find.byKey(const ValueKey('background'))),
+      tester.getRect(find.byType(Scaffold)),
+    );
     expect(tester.getCenter(find.byKey(key)), center);
     expect(tester.getTopRight(find.byType(Drawer)).dx, 216);
     expect(filter().enabled, isTrue);
@@ -64,6 +74,44 @@ void main() {
     expect(pageScale(), 1);
     expect(tester.takeException(), isNull);
   });
+
+  for (final width in [360.0, 768.0, 1440.0, 1920.0]) {
+    testWidgets('only hamburger opens navigation at $width', (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: ManagementDrawerScaffold(
+            drawer: Drawer(width: 216, child: Text('Navigation')),
+            body: Column(
+              children: [
+                ManagementNavigationSurface(
+                  height: 72,
+                  child: Row(children: [ManagementMenuButton()]),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final bar = find.byType(ManagementNavigationSurface);
+      expect(tester.getRect(bar), Rect.fromLTWH(0, 0, width, 72));
+      expect(find.text('Navigation'), findsNothing);
+      await tester.dragFrom(const Offset(1, 350), const Offset(290, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Navigation'), findsNothing);
+      await tester.tap(find.byTooltip('Open navigation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Navigation'), findsOneWidget);
+      expect(tester.getRect(bar), Rect.fromLTWH(0, 0, width, 72));
+      await tester.tapAt(Offset(width - 10, 250));
+      await tester.pumpAndSettle();
+      expect(find.text('Navigation'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final size in const [
     Size(216, 560),

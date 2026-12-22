@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'management_dashboard_card.dart';
+import 'management_navigation_surface.dart';
 import 'management_shimmer.dart';
 
 /// Loading geometry for the Management Cell Overview only.
@@ -125,27 +126,27 @@ class ManagementOverviewSkeleton extends StatelessWidget {
   }
 
   Widget _desktopCanvas() {
-    final contentWidth = viewportWidth - 280;
+    final contentWidth = viewportWidth - 64;
     final cardWidth = (contentWidth - 48) / 3;
     return Stack(children: [
-      Positioned(left: 248, top: 112, width: 520,
+      Positioned(left: 32, top: 112, width: 520,
           child: _block(width: math.min(330.0, math.max(0.0, viewportWidth - 32)), height: 43)),
-      Positioned(left: 248, top: 160,
+      Positioned(left: 32, top: 160,
           child: _block(width: math.min(265.0, math.max(0.0, viewportWidth - 32)), height: 20)),
       Positioned(right: 40, top: 112,
           child: _block(width: 176, height: 48, radius: 16)),
-      Positioned(left: 248, top: 216, right: 32, height: 176,
+      Positioned(left: 32, top: 216, right: 32, height: 176,
           child: _hero()),
-      Positioned(left: 248, top: 432,
+      Positioned(left: 32, top: 432,
           child: _block(width: 155, height: 29)),
-      Positioned(left: 248, top: 468,
+      Positioned(left: 32, top: 468,
           child: _block(width: 200, height: 18)),
       Positioned(right: 56, top: 432,
           child: _block(width: 112, height: 36)),
       for (var i = 0; i < 3; i++)
-        Positioned(left: 248 + i * (cardWidth + 24), top: 504,
+        Positioned(left: 32 + i * (cardWidth + 24), top: 504,
             child: _datasetCard(cardWidth, i)),
-      Positioned(left: 248, top: 704, child: _recent(contentWidth)),
+      Positioned(left: 32, top: 704, child: _recent(contentWidth)),
     ]);
   }
 
@@ -336,12 +337,12 @@ class ManagementOverviewSkeleton extends StatelessWidget {
         label: 'Loading management overview',
         child: desktop
             ? SingleChildScrollView(
-                child: Column(children: [
+                child: ManagementPageContent(child: Column(children: [
                   SizedBox(
                     height: math.max(1040, viewportHeight) - 72,
                     child: Stack(children: [
                       Positioned(
-                        left: -216,
+                        left: 0,
                         right: 0,
                         top: -72,
                         bottom: 0,
@@ -353,7 +354,7 @@ class ManagementOverviewSkeleton extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
                     child: _details(),
                   ),
-                ]),
+                ])),
               )
             : _responsiveCanvas(),
       );

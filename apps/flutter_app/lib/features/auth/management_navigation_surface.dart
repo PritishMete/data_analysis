@@ -4,6 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
 
+import 'management_control_glass.dart';
+
+class ManagementMenuButton extends StatelessWidget {
+  const ManagementMenuButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Open navigation',
+    onPressed: () => Scaffold.of(context).openDrawer(),
+    icon: const Icon(Icons.menu_rounded, color: Color(0xFFF3F5FA)),
+  ).withManagementGlass(radius: 24);
+}
+
 /// Flat edges keep the navigation flush with the viewport and adjoining panels.
 class ManagementNavigationSurface extends StatelessWidget {
   const ManagementNavigationSurface({
@@ -27,7 +40,11 @@ class ManagementNavigationSurface extends StatelessWidget {
       quality: GlassQuality.standard,
       allowElevation: false,
       shape: const LiquidRoundedRectangle(borderRadius: 0),
-      child: Container(padding: padding, decoration: decoration, child: child),
+      child: Container(
+        padding: padding,
+        decoration: decoration,
+        child: ManagementPageContent(child: child),
+      ),
     ),
   );
 }
@@ -91,6 +108,7 @@ class _ManagementDrawerScaffoldState extends State<ManagementDrawerScaffold> {
   @override
   Widget build(BuildContext context) => Scaffold(
     drawer: widget.drawer,
+    drawerEnableOpenDragGesture: false,
     drawerScrimColor: Colors.black.withValues(alpha: .18),
     onDrawerChanged: (open) => setState(() => _open = open),
     body: TweenAnimationBuilder<double>(
@@ -100,7 +118,7 @@ class _ManagementDrawerScaffoldState extends State<ManagementDrawerScaffold> {
           : const Duration(milliseconds: 220),
       curve: Curves.easeOut,
       child: widget.body,
-      builder: (context, progress, child) => Transform.scale(
+      builder: (context, progress, child) => _DrawerScale(
         scale: 1 - .02 * progress,
         child: ImageFiltered(
           enabled: progress > 0,
@@ -114,4 +132,28 @@ class _ManagementDrawerScaffoldState extends State<ManagementDrawerScaffold> {
       ),
     ),
   );
+}
+
+class _DrawerScale extends InheritedWidget {
+  const _DrawerScale({required this.scale, required super.child});
+
+  final double scale;
+
+  @override
+  bool updateShouldNotify(_DrawerScale oldWidget) => oldWidget.scale != scale;
+}
+
+/// Keep the background, navigation glass and scroll viewport full-bleed.
+/// Only their contents recede, without changing layout or scroll offsets.
+class ManagementPageContent extends StatelessWidget {
+  const ManagementPageContent({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale =
+        context.dependOnInheritedWidgetOfExactType<_DrawerScale>()?.scale ?? 1;
+    return Transform.scale(scale: scale, child: child);
+  }
 }

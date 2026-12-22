@@ -81,7 +81,7 @@ void main() {
           home: Scaffold(
             body: width >= 1280
                 ? Padding(
-                    padding: const EdgeInsets.only(left: 216, top: 72),
+                    padding: const EdgeInsets.only(top: 72),
                     child: skeleton,
                   )
                 : SingleChildScrollView(child: skeleton),

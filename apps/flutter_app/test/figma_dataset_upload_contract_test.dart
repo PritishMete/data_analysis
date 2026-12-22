@@ -102,8 +102,8 @@ void main() {
 
     expect(shell, contains('static const double _figmaDesktopBreakpoint = 1280;'));
     expect(shell, contains('static const double _figmaTabletBreakpoint = 768;'));
-    expect(shell, contains('Widget _buildFigmaTabletRail()'));
-    expect(shell, contains('Widget _buildFigmaMobileDrawer()'));
+    expect(shell, isNot(contains('_buildFigmaTabletRail(')));
+    expect(shell, contains('drawer: _buildNavigationDrawer()'));
     expect(access, contains('if (constraints.maxWidth >= 1100)'));
     expect(access, contains('_buildFigmaDatasetUploadDesktop(constraints.maxWidth)'));
     expect(access, contains('final leftWidth = width - 432 - 24;'));
