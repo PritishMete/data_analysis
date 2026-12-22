@@ -8,6 +8,9 @@ The optional Lambda webhook has its own private sender check and explicit
 document switch. It cannot load managed datasets or grant workspace access.
 The existing site privacy mode is unchanged. See [Telegram setup](docs/telegram.md)
 for transport, account binding, limits and verification.
+The bot retries temporary Telegram reads within the original message claim.
+Regression tests cover interrupted downloads and duplicate deliveries.
+The previously verified backend release before this fix was `719c4f4`.
 
 ### Excel connection route
 

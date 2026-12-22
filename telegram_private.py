@@ -5,8 +5,10 @@ import hashlib
 import hmac
 import http.client
 import json
+import logging
 import os
 import re
+import ssl
 import time
 
 from sqlalchemy import text
@@ -14,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 PATH = "/webhooks/telegram"
 MAX_BYTES = 5 * 1024 * 1024
+_LOG = logging.getLogger(__name__)
 _HELP = (
     "Send a CSV or XLSX file (up to 5 MB) with your question as its caption, "
     "or reply to your own file with a question. Send a file alone for a profile. "
@@ -55,7 +58,12 @@ def _private(message, owner):
         and sender["id"] == chat["id"] == owner
         and not any(
             k in message
-            for k in ("via_bot", "sender_chat", "business_connection_id", "forward_origin")
+            for k in (
+                "via_bot",
+                "sender_chat",
+                "business_connection_id",
+                "forward_origin",
+            )
         )
     )
 
@@ -149,44 +157,118 @@ def handle(event, engine):
         return _reply(200, owner, "Daily test limit reached. Try again after midnight UTC.")
     try:
         answer = _answer(msg, owner)
+    except _FileUnavailable:
+        answer = (
+            "I couldn't retrieve the file from Telegram automatically. "
+            "Please wait a moment, then reply to the file with your question."
+        )
     except (ValueError, KeyError, TypeError, LookupError):
         answer = (
             "I couldn't read this file. Use a CSV or XLSX with a header row and consistent columns."
         )
     except (OSError, http.client.HTTPException, RuntimeError):
+        _LOG.warning("telegram_analysis result=unavailable")
         answer = "I couldn't complete this request. Please try again later."
     return _reply(200, owner, answer)
 
 
-def _telegram_request(path, payload, limit):
-    # Avoid full request URLs in client logs. Never follow a redirect.
-    conn = http.client.HTTPSConnection("api.telegram.org", timeout=6)
-    try:
-        if payload is None:
-            conn.request("GET", path)
-        else:
-            conn.request(
-                "POST",
-                path,
-                body=json.dumps(payload).encode(),
-                headers={"Content-Type": "application/json"},
-            )
-        response = conn.getresponse()
-        if response.status != 200:
-            raise RuntimeError("Telegram download unavailable")
-        data = response.read(limit + 1)
-        if not data or len(data) > limit:
-            raise ValueError("Invalid response size")
-        return data
-    finally:
-        conn.close()
+class _FileUnavailable(RuntimeError):
+    """Never attach a request path, response body or original exception."""
+
+
+def _server_delay(response):
+    header = response.getheader("Retry-After")
+    if header is not None:
+        # An unsupported date or excessive delay must never cause a fast retry.
+        return int(header) if re.fullmatch(r"\d{1,6}", header) else None
+    if response.status == 429:
+        try:
+            delay = json.loads(response.read(8192))["parameters"]["retry_after"]
+        except (KeyError, TypeError, ValueError):
+            return None
+        return delay if type(delay) is int and delay >= 0 else None
+    return 0
+
+
+def _telegram_request(path, payload, limit, *, deadline):
+    # Only getFile and document reads are replayable. Never retry a bot reply,
+    # rate-limit claim or AI request. A fresh socket replaces any broken one.
+    metadata = payload is not None
+    stage = "metadata" if metadata else "content"
+    for attempt in range(1, 4):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        conn = http.client.HTTPSConnection("api.telegram.org", timeout=min(6, remaining))
+        wait = 0
+        try:
+            if metadata:
+                conn.request(
+                    "POST",
+                    path,
+                    body=json.dumps(payload).encode(),
+                    headers={"Content-Type": "application/json"},
+                )
+            else:
+                conn.request("GET", path)
+            response = conn.getresponse()
+            if response.status != 200:
+                reason = f"http_{int(response.status)}"
+                wait = (
+                    _server_delay(response)
+                    if response.status in (408, 429, 500, 502, 503, 504)
+                    else None
+                )
+            else:
+                data = response.read(limit + 1)
+                if len(data) > limit:
+                    raise ValueError("Invalid response size")
+                if data and (metadata or len(data) == limit):
+                    if attempt > 1:
+                        _LOG.info(
+                            "telegram_file stage=%s recovered_attempt=%d",
+                            stage,
+                            attempt,
+                        )
+                    return data
+                reason = "short_read"
+        except ssl.SSLCertVerificationError:
+            reason, wait = "certificate", None
+        except TimeoutError:
+            reason = "timeout"
+        except (OSError, http.client.IncompleteRead, http.client.RemoteDisconnected):
+            reason = "connection"
+        except http.client.HTTPException:
+            reason, wait = "protocol", None
+        finally:
+            conn.close()
+        delay = max(0.25 * 2 ** (attempt - 1), wait or 0)
+        retry = (
+            attempt < 3 and wait is not None and delay <= 3 and time.monotonic() + delay < deadline
+        )
+        _LOG.warning(
+            "telegram_file stage=%s attempt=%d reason=%s retry=%s",
+            stage,
+            attempt,
+            reason,
+            retry,
+        )
+        if not retry:
+            break
+        time.sleep(delay)
+    raise _FileUnavailable("Telegram file unavailable")
 
 
 def _download(doc):
     token = os.getenv("TELEGRAM_BOT_TOKEN", "")
     if not re.fullmatch(r"[0-9]{5,16}:[A-Za-z0-9_-]{30,128}", token):
         raise RuntimeError("File access unavailable")
-    info = json.loads(_telegram_request(f"/bot{token}/getFile", {"file_id": doc["file_id"]}, 8192))
+    deadline = time.monotonic() + 18
+    info = json.loads(
+        _telegram_request(
+            f"/bot{token}/getFile", {"file_id": doc["file_id"]}, 8192, deadline=deadline
+        )
+    )
     result = info.get("result") if isinstance(info, dict) else None
     if not isinstance(result, dict) or info.get("ok") is not True:
         raise RuntimeError("File metadata unavailable")
@@ -195,7 +277,9 @@ def _download(doc):
         raise ValueError("Unsupported document path")
     if result.get("file_size") != doc["file_size"]:
         raise ValueError("Mismatched file metadata")
-    content = _telegram_request(f"/file/bot{token}/{path}", None, MAX_BYTES)
+    content = _telegram_request(
+        f"/file/bot{token}/{path}", None, doc["file_size"], deadline=deadline
+    )
     if len(content) != doc["file_size"]:
         raise ValueError("Incomplete file")
     return content
@@ -213,6 +297,8 @@ def _answer(message, owner):
     if not doc and _private(original, owner):
         doc = original.get("document")
     if not isinstance(doc, dict):
+        if question.casefold() == "/start":
+            return "Hi, I'm InsightFlow, your private data analyst.\n\n" + _HELP
         return _HELP
     if os.environ.get("TELEGRAM_ALLOW_FILES") != "1":
         return "File analysis is disabled."
