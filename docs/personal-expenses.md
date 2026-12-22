@@ -1,10 +1,13 @@
 # Personal expenses
 
 Open **My expenses** in the account controls or visit [the private sheet](https://insightflow-3e8.pages.dev/?personal=expenses).
-Sign in, choose **Email me a code**, then enter all nine digits in the same tab.
-Keep the leading zero if present. Adjacent digits always differ. A digit can
-appear again later in the same code. If an older tab accepts only eight
-digits, refresh the page and request a fresh code.
+Sign in, choose **Email me a code**, and enter the full code from the newest
+email in the same tab. Each request on the updated site randomly selects
+6, 8 or 10 digits. The email and input counter use the same length. Keep
+any leading zero. Adjacent digits always differ. A resend clears the old
+input and can change the length. The previous code stops working.
+Older tabs receive eight digits. If you have an email from before the
+update that does not fit, request a new code in the tab you want to use.
 The code lasts five minutes. Verification starts a separate session. The sheet
 renews access about every three minutes while visible and online, including
 while you type. Keeping it open and visible on an unattended device also keeps it

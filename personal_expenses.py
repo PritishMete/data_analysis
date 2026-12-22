@@ -25,7 +25,8 @@ from firebase_authz.supabase_auth import (
 router = APIRouter()
 PATH = "/v1/authz/personal-expenses"
 WINDOW = 300
-CODE_DIGITS = 9
+CODE_LENGTHS = (6, 8, 10)
+LEGACY_DIGITS = 8
 MAX_PAISE = 99_999_999_999
 
 
@@ -37,10 +38,12 @@ def _digest(key):
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def _expense_code() -> str:
-    # Redraw the whole candidate so all 10 * 9**8 allowed strings are equally likely.
+def _expense_code(*, variable_digits: bool) -> str:
+    # Old tabs accept eight digits. Only the server chooses a variable length.
+    digits = secrets.choice(CODE_LENGTHS) if variable_digits else LEGACY_DIGITS
+    # Keep the chosen length when redrawing a code with repeated neighbors.
     while True:
-        code = str(secrets.randbelow(10**CODE_DIGITS)).zfill(CODE_DIGITS)
+        code = str(secrets.randbelow(10**digits)).zfill(digits)
         if not re.search(r"([0-9])\1", code):
             return code
 
@@ -102,8 +105,10 @@ def _verify(db, owner, binding, data, now):
     code, nonce = data.get("code"), data.get("challenge")
     if (
         not isinstance(code, str)
-        # Outstanding eight-digit challenges retain their original deadline and digest.
-        or not re.fullmatch(r"[0-9]{8,9}", code)
+        # Allow outstanding nine-digit challenges. The digest binds the full
+        # string, including leading zeros, to the exact issued challenge.
+        or len(code) not in (*CODE_LENGTHS, 9)
+        or not re.fullmatch(r"[0-9]+", code)
         or not isinstance(nonce, str)
         or not re.fullmatch(r"[\w-]{43}", nonce)
     ):
@@ -249,7 +254,7 @@ def _dispatch(token, data):
         binding = _digest(sid + ":" + email)
         now = int(time.time())
         if action == "request":
-            code = _expense_code()
+            code = _expense_code(variable_digits=data.get("variable_digits") is True)
             nonce = secrets.token_urlsafe(32)
             if not _issue(db, owner, binding, now, _digest(nonce + ":" + code)):
                 return _response(429, error="wait")
@@ -300,10 +305,11 @@ def _dispatch(token, data):
         email,
         "Your InsightFlow expense sheet code",
         f"Enter {code} in InsightFlow to unlock your personal expense sheet. "
-        "It expires in five minutes. Never share this code. If you did not request it, ignore this email."
-        "\n\nIf your form accepts only eight digits, refresh the page and request a new code.",
+        f"This {len(code)}-digit code expires in five minutes. Use the newest email "
+        "and include any leading zero. Never share this code. "
+        "If you did not request it, ignore this email.",
     )
-    return _response(200, challenge=nonce, digits=CODE_DIGITS)
+    return _response(200, challenge=nonce, digits=len(code))
 
 
 @router.post(PATH)

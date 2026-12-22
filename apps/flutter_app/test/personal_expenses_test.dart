@@ -36,7 +36,64 @@ void main() {
     expect(text, contains('"Pay, ""net"""'));
   });
 
-  for (final (width, digits) in [(360.0, 9), (1200.0, 9), (360.0, 8)]) {
+  testWidgets('Resend updates the counter and clears the previous code', (
+    tester,
+  ) async {
+    final lengths = <Object?>[6, 10, 8, 7];
+    final attempts = <Fields>[];
+    Future<Fields> server(Fields data) async {
+      attempts.add(data);
+      return {
+        'challenge': 'challenge-${attempts.length}',
+        'digits': lengths.removeAt(0),
+      };
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalExpensesScreen(owner: 'a', onExit: () {}, call: server),
+      ),
+    );
+    for (final digits in [6, 10, 8, 7]) {
+      await tester.tap(
+        find.text(digits == 6 ? 'Email me a code' : 'Send a new code'),
+      );
+      await tester.pumpAndSettle();
+      expect(attempts.last, {'action': 'request', 'variable_digits': true});
+      if (digits == 7) {
+        expect(find.byType(TextField), findsNothing);
+        expect(find.textContaining('unsupported'), findsOneWidget);
+        break;
+      }
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, isEmpty);
+      expect(field.maxLength, digits);
+      expect(find.textContaining('$digits-digit code'), findsOneWidget);
+      final tooLong = '01234567890'.substring(0, digits + 1);
+      await tester.enterText(find.byType(TextField), tooLong);
+      await tester.pump();
+      expect(field.controller!.text, tooLong);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Unlock sheet'),
+            )
+            .onPressed,
+        isNull,
+      );
+    }
+    expect(attempts, hasLength(4));
+  });
+
+  for (final (width, digits) in [
+    (360.0, 6),
+    (1200.0, 8),
+    (360.0, 10),
+    (1200.0, 10),
+    (360.0, 9),
+    (1200.0, 9),
+    (360.0, 8),
+  ]) {
     testWidgets('Unlock with $digits digits, save, refresh and lock at $width', (
       tester,
     ) async {
@@ -47,18 +104,20 @@ void main() {
       var now = DateTime(2026, 12, 22, 10);
       var allowRenewal = true;
       final entries = <Fields>[];
-      final validCode = digits == 9 ? '018273645' : '02034569';
+      final validCode = '0182736459'.substring(0, digits);
+      final legacy = digits == 8 && width == 360.0;
       Future<Fields> server(Fields data) async {
         calls.add(data);
         switch (data['action']) {
           case 'request':
-            return {'challenge': 'nonce', if (digits == 9) 'digits': 9};
+            expect(data['variable_digits'], isTrue);
+            return {'challenge': 'nonce', if (!legacy) 'digits': digits};
           case 'verify':
             return data['code'] == validCode && data['challenge'] == 'nonce'
                 ? {
                     'grant': 'temporary',
                     'seconds': 300,
-                    if (digits == 9) 'renewable': true,
+                    if (!legacy) 'renewable': true,
                   }
                 : {'error': 'invalid_code'};
           case 'renew':
@@ -118,7 +177,7 @@ void main() {
       for (final (i, s) in ['12.50', 'Lunch', 'Food'].indexed) {
         await tester.enterText(find.byType(TextFormField).at(i), s);
       }
-      if (digits == 9) {
+      if (!legacy) {
         // Simulate a visible sheet left open for twelve minutes while editing.
         for (var i = 0; i < 4; i++) {
           now = now.add(const Duration(minutes: 3));
@@ -134,7 +193,7 @@ void main() {
       expect(find.text('Lunch'), findsOneWidget);
       expect(entries.single['paise'], 1250);
       await tap(find.byTooltip('Refresh month'));
-      if (digits == 9 && width == 360.0) {
+      if (!legacy && width == 360.0) {
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         now = now.add(const Duration(minutes: 4));
         await tester.pump(const Duration(minutes: 4));
@@ -144,7 +203,7 @@ void main() {
           AppLifecycleState.resumed,
         );
         await tester.pumpAndSettle();
-      } else if (digits == 9) {
+      } else if (!legacy) {
         allowRenewal = false;
         now = now.add(const Duration(minutes: 3));
         await tester.pump(const Duration(minutes: 3));

@@ -63,47 +63,81 @@ class ExpenseTest(unittest.TestCase):
         self.assertIn("no-store", response.headers["cache-control"])
         return json.loads(response.body)
 
-    def request(self, who="a"):
-        challenge = self.call("request", who)
+    def request(self, who="a", **capabilities):
+        challenge = self.call("request", who, **capabilities)
         self.assertEqual(set(challenge), {"challenge", "digits"})
-        self.assertEqual(challenge["digits"], 9)
-        code = re.search(r"\b[0-9]{9}\b", self.mail[-1]).group()
+        code = re.search(r"Enter ([0-9]+) in InsightFlow", self.mail[-1]).group(1)
+        self.assertEqual(challenge["digits"], len(code))
+        self.assertIn(f"{len(code)}-digit", self.mail[-1])
         self.assertNotRegex(code, r"([0-9])\1")
         return {"challenge": challenge["challenge"], "code": code}
 
+    def test_old_tabs_and_unrecognized_capabilities_always_receive_eight_digits(self):
+        for flags in ({}, {"variable_digits": "true"}, {"digits": 1}, {"variable_digits": False}):
+            challenge = self.request(**flags)
+            self.assertEqual(len(challenge["code"]), 8)
+            self.call("verify", **challenge)
+            self.now += 61
+
+    def test_random_length_matches_email_and_rejects_truncation_and_replay(self):
+        for length in (6, 8, 10):
+            with patch.object(ledger.secrets, "choice", return_value=length) as choose:
+                challenge = self.request(variable_digits=True, digits=1)
+            choose.assert_called_once_with((6, 8, 10))
+            self.assertEqual(len(challenge["code"]), length)
+            if length == 10:
+                self.call("verify", status=403, **{**challenge, "code": challenge["code"][:8]})
+            self.call("verify", **challenge)
+            self.call("verify", status=403, **challenge)
+            self.now += 61
+
+    def test_resend_changes_length_and_invalidates_previous_code(self):
+        with patch.object(ledger.secrets, "choice", side_effect=[6, 10]):
+            old = self.request(variable_digits=True)
+            self.now += 61
+            new = self.request(variable_digits=True)
+        self.assertEqual((len(old["code"]), len(new["code"])), (6, 10))
+        self.call("verify", status=403, **old)
+        self.call("verify", **new)
+
     def test_redraws_repeated_neighbors_and_keeps_leading_zero(self):
-        with patch.object(
-            ledger.secrets,
-            "randbelow",
-            side_effect=[
-                0,
-                112345678,
-                123445678,
-                123456788,
-                18273645,
-            ],
-        ) as draw:
-            challenge = self.request()
+        with (
+            patch.object(
+                ledger.secrets,
+                "randbelow",
+                side_effect=[
+                    0,
+                    112345678,
+                    123445678,
+                    1234567880,
+                    182736459,
+                ],
+            ) as draw,
+            patch.object(ledger.secrets, "choice", return_value=10),
+        ):
+            challenge = self.request(variable_digits=True)
         self.assertEqual(draw.call_count, 5)
-        draw.assert_called_with(1_000_000_000)
-        self.assertEqual(challenge["code"], "018273645")
+        draw.assert_called_with(10**10)
+        self.assertEqual(challenge["code"], "0182736459")
         self.call(
             "verify", status=403, code=challenge["code"][1:], challenge=challenge["challenge"]
         )
         self.call("verify", **challenge)
 
     def test_pre_release_challenge_can_be_used_only_once(self):
-        with patch.object(ledger, "_expense_code", return_value="00226183"):
-            nonce = self.call("request")["challenge"]
-        self.call("verify", code="00226183", challenge=nonce)
-        self.call("verify", status=403, code="00226183", challenge=nonce)
+        for code in ("00226183", "018273645"):
+            with patch.object(ledger, "_expense_code", return_value=code):
+                nonce = self.call("request")["challenge"]
+            self.call("verify", code=code, challenge=nonce)
+            self.call("verify", status=403, code=code, challenge=nonce)
+            self.now += 61
 
     def test_resend_replaces_previous_challenge_and_does_not_accept_partial_input(self):
         original = self.request()
         self.now += 61
         second = self.request()
         self.call("verify", status=403, **original)
-        for invalid in ("", "1234567", "1234567890", "1234 5678", 123456789):
+        for invalid in ("", "12345", "1234567", "12345678901", "1234 5678", 123456789):
             self.call("verify", status=400, code=invalid, challenge=second["challenge"])
         self.call("verify", **second)
 

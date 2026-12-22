@@ -67,7 +67,7 @@ class PersonalExpensesScreen extends StatefulWidget {
 class _SheetState extends State<PersonalExpensesScreen>
     with WidgetsBindingObserver {
   final _code = TextEditingController();
-  int _codeDigits = 9;
+  int? _codeDigits;
   String? _challenge, _grant, _error;
   Timer? _timer;
   late final VoidCallback _stopWatching;
@@ -82,6 +82,10 @@ class _SheetState extends State<PersonalExpensesScreen>
   int get _remaining => _deadline?.difference(_now).inSeconds ?? 0;
   Future<Fields> _send(Fields data) =>
       widget.call?.call(data) ?? expenseRequest(widget.owner, data);
+
+  void _requestCode() {
+    _run({'action': 'request', 'variable_digits': true});
+  }
 
   @override
   void initState() {
@@ -235,10 +239,21 @@ class _SheetState extends State<PersonalExpensesScreen>
       }
       switch (input['action']) {
         case 'request':
-          // Older deployments send eight digits and omit the length.
-          _codeDigits = response['digits'] == 9 ? 9 : 8;
-          _challenge = response['challenge'] as String;
           _code.clear();
+          _challenge = null;
+          _codeDigits = null;
+          // The original eight-digit API omitted the field. Never guess a
+          // length when a newer API supplied an unsupported value.
+          final digits = response.containsKey('digits')
+              ? response['digits']
+              : 8;
+          if (digits is! int || !const {6, 8, 9, 10}.contains(digits)) {
+            _error =
+                'This code length is unsupported. Refresh the page and request a new code.';
+            return;
+          }
+          _codeDigits = digits;
+          _challenge = response['challenge'] as String;
         case 'verify':
           _code.clear();
           _challenge = null;
@@ -300,7 +315,7 @@ class _SheetState extends State<PersonalExpensesScreen>
           const SizedBox(height: 12),
           Text(
             sent
-                ? 'Enter the $_codeDigits-digit code in this tab within five minutes.'
+                ? 'Enter the $_codeDigits-digit code from the latest email in this tab within five minutes.'
                 : 'Verify your email once. Your sheet stays unlocked while it is open, visible and online.',
             style: const TextStyle(color: _muted, height: 1.5),
           ),
@@ -311,6 +326,8 @@ class _SheetState extends State<PersonalExpensesScreen>
               keyboardType: TextInputType.number,
               autofillHints: const [AutofillHints.oneTimeCode],
               maxLength: _codeDigits,
+              // A longer paste must never be silently shortened and submitted.
+              maxLengthEnforcement: MaxLengthEnforcement.none,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => verify(),
@@ -326,14 +343,14 @@ class _SheetState extends State<PersonalExpensesScreen>
               ),
             ),
             TextButton(
-              onPressed: _busy ? null : () => _run({'action': 'request'}),
+              onPressed: _busy ? null : _requestCode,
               child: const Text('Send a new code'),
             ),
           ] else
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: _busy ? null : () => _run({'action': 'request'}),
+                onPressed: _busy ? null : _requestCode,
                 icon: const Icon(Icons.mail_outline),
                 label: const Text('Email me a code'),
               ),
