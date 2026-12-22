@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'management_control_glass.dart';
+
 /// One animation clock for all placeholders in a loading region.
 class ManagementShimmer extends StatefulWidget {
   const ManagementShimmer({super.key, required this.child, this.label});
@@ -81,18 +83,22 @@ class ManagementShimmerBlock extends StatelessWidget {
           begin: Alignment(-2 + progress * 4, 0),
           end: Alignment(progress * 4, 0),
           colors: const [
-            Color(0xFF252E3C),
-            Color(0xFF52647C),
-            Color(0xFF252E3C),
+            Color(0x992F3B4F),
+            Color(0xB5627691),
+            Color(0x992F3B4F),
           ],
           stops: const [0, .5, 1],
         ),
       ),
     );
-    if (animation == null) return block(0);
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, child) => block(animation.value),
-    );
+    final shimmer = animation == null
+        ? block(0)
+        : AnimatedBuilder(
+            animation: animation,
+            builder: (context, child) => block(animation.value),
+          );
+    // Standalone control placeholders need a backing. Text lines share the
+    // panel's glass so a dense list doesn't create a shader for each line.
+    return height >= 36 ? shimmer.withManagementGlass(radius: radius) : shimmer;
   }
 }

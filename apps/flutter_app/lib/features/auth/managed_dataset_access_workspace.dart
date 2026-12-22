@@ -91,13 +91,9 @@ class ManagedDatasetAccessSkeleton extends StatelessWidget {
       ManagementShimmerBlock(height: height, width: width, radius: radius);
 
   Widget _panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(14)}) =>
-      Container(
+      ManagementDashboardCard(
         padding: padding,
-        decoration: BoxDecoration(
-          color: const Color(0xFF151922),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFF2B3344)),
-        ),
+        radius: 14,
         child: child,
       );
 
@@ -278,14 +274,10 @@ class FigmaDatasetLoadingSkeleton extends StatelessWidget {
   Widget _line(double width, double height, {double radius = 7}) =>
       ManagementShimmerBlock(width: width, height: height, radius: radius);
 
-  Widget _panel(Widget child, {double? width, double? height}) => Container(
+  Widget _panel(Widget child, {double? width, double? height}) => ManagementDashboardCard(
     width: width,
     height: height,
-    decoration: BoxDecoration(
-      color: const Color(0xFF151922),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFF2B3344)),
-    ),
+    radius: 16,
     child: child,
   );
 

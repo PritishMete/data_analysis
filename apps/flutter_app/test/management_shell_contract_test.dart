@@ -396,12 +396,12 @@ void main() {
     expect(source, contains('_formatInvitationExpiry'));
     expect(source, contains('_invitationSkeleton()'));
     // Loading placeholders should reuse the loaded dashboard's glass-panel,
-    // gradient hero, metric-card, and responsive activity-row geometry.
-    expect(source, contains('Widget metricCard() => Container('));
+    // glass hero, metric-card, and responsive activity-row geometry.
+    expect(source, contains('Widget metricCard() => ManagementDashboardCard('));
     expect(source, contains('Widget panelContent({int rows = 3})'));
     expect(source, contains('Widget _auditSkeleton()'));
     expect(source, contains('Widget _invitationSkeleton()'));
-    expect(source, contains('Color(0xFF2B1F4A)'));
+    expect(source, contains('Widget hero() => ManagementDashboardCard('));
     expect(source, contains('BorderRadius.circular(16)'));
     expect(source, contains('BorderRadius.circular(14)'));
     expect(source, contains("ManagementSection.invitations => _invitationSkeleton()"));

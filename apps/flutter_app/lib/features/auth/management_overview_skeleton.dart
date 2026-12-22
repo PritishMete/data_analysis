@@ -2,8 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'management_dashboard_card.dart';
+import 'management_shimmer.dart';
+
 /// Loading geometry for the Management Cell Overview only.
-class ManagementOverviewSkeleton extends StatefulWidget {
+class ManagementOverviewSkeleton extends StatelessWidget {
   const ManagementOverviewSkeleton({
     super.key,
     required this.desktop,
@@ -17,80 +20,19 @@ class ManagementOverviewSkeleton extends StatefulWidget {
   final double viewportWidth;
   final double viewportHeight;
 
-  @override
-  State<ManagementOverviewSkeleton> createState() =>
-      _ManagementOverviewSkeletonState();
-}
-
-class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
-    with SingleTickerProviderStateMixin {
-  static const _panel = Color(0xFF151922);
   static const _line = Color(0xFF2B3344);
-  static const _base = Color(0xFF252E3C);
-  static const _light = Color(0xFF52647C);
-  late final AnimationController _shimmer = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
-      _shimmer.stop();
-    } else if (!_shimmer.isAnimating) {
-      _shimmer.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _shimmer.dispose();
-    super.dispose();
-  }
 
   Widget _block({double? width, required double height, double radius = 7}) =>
-      AnimatedBuilder(
-        animation: _shimmer,
-        builder: (context, child) {
-          final travel = _shimmer.value * 4;
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
-              gradient: LinearGradient(
-                begin: Alignment(-2 + travel, 0),
-                end: Alignment(travel, 0),
-                colors: const [_base, _light, _base],
-                stops: const [0, .5, 1],
-              ),
-            ),
-          );
-        },
-      );
-
-  BoxDecoration _surface({double radius = 16, bool hero = false}) =>
-      BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: _line),
-        gradient: hero
-            ? const LinearGradient(
-                colors: [Color(0xFF2B1F4A), Color(0xFF141F29)],
-              )
-            : const LinearGradient(
-                colors: [Color(0xFF1B1F28), _panel],
-              ),
-      );
+      ManagementShimmerBlock(width: width, height: height, radius: radius);
 
   Widget _hero({bool responsive = false}) {
     if (responsive) {
       return LayoutBuilder(builder: (context, constraints) {
         final textWidth = math.min(520.0, math.max(0.0, constraints.maxWidth - 48));
-        return Container(
+        return ManagementDashboardCard(
           constraints: const BoxConstraints(minHeight: 176),
           padding: const EdgeInsets.all(24),
-          decoration: _surface(hero: true),
+          radius: 16,
           child: Wrap(
             spacing: 24,
             runSpacing: 20,
@@ -116,9 +58,9 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
         );
       });
     }
-    return Container(
+    return ManagementDashboardCard(
       key: const ValueKey('overview-skeleton-hero'),
-      decoration: _surface(hero: true),
+      radius: 16,
       child: Stack(children: [
         Positioned(left: 24, top: 24, child: _block(width: 190, height: 15)),
         Positioned(left: 24, top: 52, child: _block(width: 390, height: 40)),
@@ -129,11 +71,11 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
     );
   }
 
-  Widget _datasetCard(double width, int index) => Container(
+  Widget _datasetCard(double width, int index) => ManagementDashboardCard(
         key: ValueKey('overview-skeleton-dataset-$index'),
         width: width,
         height: 168,
-        decoration: _surface(),
+        radius: 16,
         child: Stack(children: [
           Positioned(left: 23, top: 19,
               child: _block(width: 115, height: 16)),
@@ -151,11 +93,11 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
     final datasetX = 359 + extra * .3;
     final statusX = 623 + extra * .5;
     final updatedX = 799 + extra * .7;
-    return Container(
+    return ManagementDashboardCard(
       key: const ValueKey('overview-skeleton-recent'),
       width: width,
       height: 296,
-      decoration: _surface(),
+      radius: 16,
       child: Stack(children: [
         Positioned(left: 23, top: 19, child: _block(width: 165, height: 27)),
         Positioned(left: 23, top: 63, child: _block(width: 80, height: 16)),
@@ -183,13 +125,13 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
   }
 
   Widget _desktopCanvas() {
-    final contentWidth = widget.viewportWidth - 280;
+    final contentWidth = viewportWidth - 280;
     final cardWidth = (contentWidth - 48) / 3;
     return Stack(children: [
       Positioned(left: 248, top: 112, width: 520,
-          child: _block(width: math.min(330.0, math.max(0.0, widget.viewportWidth - 32)), height: 43)),
+          child: _block(width: math.min(330.0, math.max(0.0, viewportWidth - 32)), height: 43)),
       Positioned(left: 248, top: 160,
-          child: _block(width: math.min(265.0, math.max(0.0, widget.viewportWidth - 32)), height: 20)),
+          child: _block(width: math.min(265.0, math.max(0.0, viewportWidth - 32)), height: 20)),
       Positioned(right: 40, top: 112,
           child: _block(width: 176, height: 48, radius: 16)),
       Positioned(left: 248, top: 216, right: 32, height: 176,
@@ -207,12 +149,12 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
     ]);
   }
 
-  Widget _metric(double width, int index) => Container(
+  Widget _metric(double width, int index) => ManagementDashboardCard(
         key: ValueKey('overview-skeleton-metric-$index'),
         width: width,
         constraints: const BoxConstraints(minHeight: 116),
         padding: const EdgeInsets.all(15),
-        decoration: _surface(radius: 11),
+        radius: 11,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _block(width: 43, height: 43, radius: 12),
           const SizedBox(width: 12),
@@ -229,16 +171,12 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
         ]),
       );
 
-  Widget _detailPanel(double width, double height, int index) => Container(
+  Widget _detailPanel(double width, double height, int index) => ManagementDashboardCard(
         key: ValueKey('overview-skeleton-detail-$index'),
         width: width,
         height: height,
         padding: const EdgeInsets.all(15),
-        decoration: BoxDecoration(
-          color: _panel,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _line),
-        ),
+        radius: 12,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             _block(width: 21, height: 21, radius: 6),
@@ -358,7 +296,7 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
       );
 
   Widget _responsiveCanvas() => ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: widget.tablet ? 920 : 520),
+        constraints: BoxConstraints(maxWidth: tablet ? 920 : 520),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -394,31 +332,29 @@ class _ManagementOverviewSkeletonState extends State<ManagementOverviewSkeleton>
       );
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) => ManagementShimmer(
         label: 'Loading management overview',
-        child: ExcludeSemantics(
-          child: widget.desktop
-              ? SingleChildScrollView(
-                  child: Column(children: [
-                    SizedBox(
-                      height: math.max(1040, widget.viewportHeight) - 72,
-                      child: Stack(children: [
-                        Positioned(
-                          left: -216,
-                          right: 0,
-                          top: -72,
-                          bottom: 0,
-                          child: _desktopCanvas(),
-                        ),
-                      ]),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
-                      child: _details(),
-                    ),
-                  ]),
-                )
-              : _responsiveCanvas(),
-        ),
+        child: desktop
+            ? SingleChildScrollView(
+                child: Column(children: [
+                  SizedBox(
+                    height: math.max(1040, viewportHeight) - 72,
+                    child: Stack(children: [
+                      Positioned(
+                        left: -216,
+                        right: 0,
+                        top: -72,
+                        bottom: 0,
+                        child: _desktopCanvas(),
+                      ),
+                    ]),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                    child: _details(),
+                  ),
+                ]),
+              )
+            : _responsiveCanvas(),
       );
 }
