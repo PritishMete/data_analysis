@@ -65,8 +65,47 @@ class ExpenseTest(unittest.TestCase):
 
     def request(self, who="a"):
         challenge = self.call("request", who)
-        self.assertEqual(set(challenge), {"challenge"})
-        return {**challenge, "code": re.search(r"\d{8}", self.mail[-1]).group()}
+        self.assertEqual(set(challenge), {"challenge", "digits"})
+        self.assertEqual(challenge["digits"], 9)
+        code = re.search(r"\b[0-9]{9}\b", self.mail[-1]).group()
+        self.assertNotRegex(code, r"([0-9])\1")
+        return {"challenge": challenge["challenge"], "code": code}
+
+    def test_redraws_repeated_neighbors_and_keeps_leading_zero(self):
+        with patch.object(
+            ledger.secrets,
+            "randbelow",
+            side_effect=[
+                0,
+                112345678,
+                123445678,
+                123456788,
+                18273645,
+            ],
+        ) as draw:
+            challenge = self.request()
+        self.assertEqual(draw.call_count, 5)
+        draw.assert_called_with(1_000_000_000)
+        self.assertEqual(challenge["code"], "018273645")
+        self.call(
+            "verify", status=403, code=challenge["code"][1:], challenge=challenge["challenge"]
+        )
+        self.call("verify", **challenge)
+
+    def test_pre_release_challenge_can_be_used_only_once(self):
+        with patch.object(ledger, "_expense_code", return_value="00226183"):
+            nonce = self.call("request")["challenge"]
+        self.call("verify", code="00226183", challenge=nonce)
+        self.call("verify", status=403, code="00226183", challenge=nonce)
+
+    def test_resend_replaces_previous_challenge_and_does_not_accept_partial_input(self):
+        original = self.request()
+        self.now += 61
+        second = self.request()
+        self.call("verify", status=403, **original)
+        for invalid in ("", "1234567", "1234567890", "1234 5678", 123456789):
+            self.call("verify", status=400, code=invalid, challenge=second["challenge"])
+        self.call("verify", **second)
 
     def unlock(self, who="a"):
         challenge = self.request(who)
@@ -78,7 +117,7 @@ class ExpenseTest(unittest.TestCase):
         challenge = self.request()
         self.call("request", status=429)
         self.call("verify", "a2", 403, **challenge)
-        wrong = str((int(challenge["code"]) + 1) % 100000000).zfill(8)
+        wrong = "0" * 9  # Adjacent duplicates are never issued.
         for _ in range(5):
             self.call("verify", status=403, code=wrong, challenge=challenge["challenge"])
         self.call("verify", status=403, **challenge)

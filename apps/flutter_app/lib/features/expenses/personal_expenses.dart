@@ -63,6 +63,7 @@ class PersonalExpensesScreen extends StatefulWidget {
 class _SheetState extends State<PersonalExpensesScreen>
     with WidgetsBindingObserver {
   final _code = TextEditingController();
+  int _codeDigits = 9;
   String? _challenge, _grant, _error;
   Timer? _timer;
   final _clock = ValueNotifier<int>(0);
@@ -177,6 +178,8 @@ class _SheetState extends State<PersonalExpensesScreen>
       }
       switch (input['action']) {
         case 'request':
+          // Older deployments send eight digits and omit the length.
+          _codeDigits = response['digits'] == 9 ? 9 : 8;
           _challenge = response['challenge'] as String;
           _code.clear();
         case 'verify':
@@ -225,7 +228,7 @@ class _SheetState extends State<PersonalExpensesScreen>
   Widget _unlock() {
     final sent = _challenge != null;
     void verify() {
-      if (_code.text.length == 8) {
+      if (_code.text.length == _codeDigits) {
         _run({'action': 'verify', 'challenge': _challenge, 'code': _code.text});
       }
     }
@@ -243,7 +246,7 @@ class _SheetState extends State<PersonalExpensesScreen>
           const SizedBox(height: 12),
           Text(
             sent
-                ? 'Enter the 8-digit code in this tab within five minutes.'
+                ? 'Enter the $_codeDigits-digit code in this tab within five minutes.'
                 : 'Only you can open your records. Verify your sign-in email to view and edit expenses for five minutes.',
             style: const TextStyle(color: _muted, height: 1.5),
           ),
@@ -253,7 +256,7 @@ class _SheetState extends State<PersonalExpensesScreen>
               controller: _code,
               keyboardType: TextInputType.number,
               autofillHints: const [AutofillHints.oneTimeCode],
-              maxLength: 8,
+              maxLength: _codeDigits,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => verify(),
@@ -262,7 +265,9 @@ class _SheetState extends State<PersonalExpensesScreen>
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: _busy || _code.text.length != 8 ? null : verify,
+                onPressed: _busy || _code.text.length != _codeDigits
+                    ? null
+                    : verify,
                 child: const Text('Unlock sheet'),
               ),
             ),

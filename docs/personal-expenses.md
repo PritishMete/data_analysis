@@ -1,7 +1,10 @@
 # Personal expenses
 
 Open **My expenses** in the account controls or visit [the private sheet](https://insightflow-3e8.pages.dev/?personal=expenses).
-Sign in, choose **Email me a code**, then enter the eight digits in the same tab.
+Sign in, choose **Email me a code**, then enter all nine digits in the same tab.
+Keep the leading zero if present. Adjacent digits always differ. A digit can
+appear again later in the same code. If an older tab accepts only eight
+digits, refresh the page and request a fresh code.
 The code lasts five minutes. Verification starts a separate five-minute window.
 A new code replaces the prior unlock. The service allows one email per minute,
 five per hour per account and five verification attempts per challenge.

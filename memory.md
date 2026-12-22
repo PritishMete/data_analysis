@@ -4,6 +4,10 @@
 
 ### Personal expenses
 
+New email challenges use nine digits with no identical neighbors. During
+rollout the web form reads the length from the challenge and accepts the
+previous eight-digit response format until the API has updated.
+
 The website includes an account-only INR ledger behind a five-minute email
 challenge and a separate five-minute session grant. See [expense setup](docs/personal-expenses.md)
 for the isolated migration and verification steps. The Telegram shortcut
