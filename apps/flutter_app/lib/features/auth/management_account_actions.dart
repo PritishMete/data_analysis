@@ -51,7 +51,11 @@ class ManagementAccountActions extends StatelessWidget {
         IconButton(
           tooltip: 'Sign out',
           onPressed: onExit,
-          icon: const ManagementExitIcon(),
+          icon: Transform.translate(
+            offset: const Offset(-2, 0),
+            transformHitTests: false,
+            child: const ManagementExitIcon(),
+          ),
         ).withManagementGlass(radius: 24),
       ],
     );
