@@ -10,6 +10,7 @@ import '../../app_colors.dart';
 import 'management_control_glass.dart';
 import '../../theme/flat_glass_settings.dart';
 import 'management_exit_icon.dart';
+import 'management_account_actions.dart';
 import 'management_dashboard_card.dart';
 import 'management_navigation_surface.dart';
 import '../../core/auth/authenticated_http.dart';
@@ -1224,33 +1225,17 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
     Widget _overviewSkeleton() {
-    Widget block({double height = 12, double? width, double radius = 7}) => Container(
-      height: height,
-      width: width,
-      decoration: BoxDecoration(
-        color: _figmaMuted.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: _figmaMuted.withValues(alpha: 0.07)),
-      ),
-    );
-    Widget panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(15)}) => Container(
+    Widget block({double height = 12, double? width, double radius = 7}) =>
+      ManagementShimmerBlock(height: height, width: width, radius: radius);
+    Widget panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(15)}) => ManagementDashboardCard(
       padding: padding,
-      decoration: BoxDecoration(
-        color: const Color(0xFF151922),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .88)),
-        boxShadow: const [BoxShadow(color: Color(0x10000000), blurRadius: 18, offset: Offset(0, 4))],
-      ),
+      radius: 12,
       child: child,
     );
-    Widget metricCard() => Container(
+    Widget metricCard() => ManagementDashboardCard(
       constraints: const BoxConstraints(minHeight: 116),
       padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0x22A995FF), Color(0xFF151922)]),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: const Color(0xFF2B3344)),
-      ),
+      radius: 11,
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(width: 43, height: 43, decoration: BoxDecoration(color: const Color(0x22A995FF), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF2B3344))), child: Center(child: block(width: 17, height: 17, radius: 5))),
         const SizedBox(width: 12),
@@ -1271,14 +1256,9 @@ class _ManagementShellState extends State<ManagementShell> {
       ]))),
     ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
+      ManagementDashboardCard(
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B1F4A), Color(0xFF141F29), Color(0xFF151922)]),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .75)),
-          boxShadow: const [BoxShadow(color: Color(0x10000000), blurRadius: 24, offset: Offset(0, 6))],
-        ),
+        radius: 16,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFF1C2230), borderRadius: BorderRadius.circular(12)), child: Center(child: block(width: 20, height: 20, radius: 6))),
           const SizedBox(width: 13),
@@ -2507,12 +2487,9 @@ class _ManagementShellState extends State<ManagementShell> {
     Widget _auditSkeleton() {
     Widget block({double height = 12, double? width, double radius = 7}) =>
         ManagementShimmerBlock(height: height, width: width, radius: radius);
-    Widget hero() => Container(
+    Widget hero() => ManagementDashboardCard(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B1F4A), Color(0xFF151922)]),
-        borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF2B3344)),
-      ),
+      radius: 15,
       child: Row(children: [
         Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFF1C2230), borderRadius: BorderRadius.circular(12)), child: Center(child: block(width: 20, height: 20, radius: 6))),
         const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2520,9 +2497,9 @@ class _ManagementShellState extends State<ManagementShell> {
         ])),
       ]),
     );
-    Widget metric(double width) => Container(
+    Widget metric(double width) => ManagementDashboardCard(
       width: width, padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF2B3344))),
+      radius: 12,
       child: Row(children: [block(width: 20, height: 20, radius: 6), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 45, height: 21), const SizedBox(height: 5), block(width: 105, height: 10)]))]),
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2632,13 +2609,9 @@ class _ManagementShellState extends State<ManagementShell> {
       ManagementShimmerBlock(height: height, width: width, radius: radius);
 
   Widget _sectionSkeletonPanel({required Widget child, EdgeInsets padding = const EdgeInsets.all(14)}) =>
-      Container(
+      ManagementDashboardCard(
         padding: padding,
-        decoration: BoxDecoration(
-          color: const Color(0xFF151922),
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .9)),
-        ),
+        radius: 13,
         child: child,
       );
 
@@ -2976,22 +2949,16 @@ class _ManagementShellState extends State<ManagementShell> {
     Widget _invitationSkeleton() {
     Widget block({double height = 12, double? width, double radius = 7}) =>
         ManagementShimmerBlock(height: height, width: width, radius: radius);
-    Widget metric(double width) => Container(
+    Widget metric(double width) => ManagementDashboardCard(
       width: width, constraints: const BoxConstraints(minHeight: 86), padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0x22A995FF), Color(0xFF151922)]), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF2B3344))),
+      radius: 12,
       child: Row(children: [Container(width: 36, height: 36, decoration: BoxDecoration(color: const Color(0x22A995FF), borderRadius: BorderRadius.circular(10)), child: Center(child: block(width: 18, height: 18, radius: 5))), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [block(width: 48, height: 22), const SizedBox(height: 5), block(width: 98, height: 10)]))]),
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       LayoutBuilder(builder: (context, constraints) {
-        final heading = Container(
+        final heading = ManagementDashboardCard(
           padding: const EdgeInsets.all(17),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [Color(0xFF2B1F4A), Color(0xFF151922)]),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFF2B3344)),
-          ),
+          radius: 14,
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(width: 40, height: 40,
               decoration: BoxDecoration(color: const Color(0xFF1C2230),
@@ -3031,7 +2998,7 @@ class _ManagementShellState extends State<ManagementShell> {
         return Wrap(spacing: gap, runSpacing: gap, children: List.generate(4, (_) => metric(width)));
       }),
       const SizedBox(height: 15),
-      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .9))),
+      ManagementDashboardCard(padding: const EdgeInsets.all(14), radius: 14,
         child: LayoutBuilder(builder: (context, constraints) {
           final search = block(height: 46), status = block(height: 46);
           return constraints.maxWidth < 620 ? Column(children: [search, const SizedBox(height: 9), status]) : Row(children: [Expanded(flex: 3, child: search), const SizedBox(width: 10), Expanded(flex: 2, child: status)]);
@@ -3042,9 +3009,9 @@ class _ManagementShellState extends State<ManagementShell> {
       const SizedBox(height: 10),
       ...List.generate(3, (_) => Padding(
         padding: const EdgeInsets.only(bottom: 9),
-        child: Container(
+        child: ManagementDashboardCard(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: const Color(0xFF151922), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .8))),
+          radius: 14,
           child: LayoutBuilder(builder: (context, constraints) {
             final identity = Row(children: [Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0x22A995FF), borderRadius: BorderRadius.circular(12)), child: Center(child: block(width: 19, height: 19, radius: 5))), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 180, height: 13), const SizedBox(height: 7), block(width: 215, height: 10), const SizedBox(height: 7), Row(children: [block(width: 68, height: 19, radius: 20), const SizedBox(width: 7), block(width: 86, height: 19, radius: 20)])]))]);
             final metadata = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(width: 95, height: 10), const SizedBox(height: 7), block(width: 150, height: 12), const SizedBox(height: 8), block(width: 110, height: 10)]);
@@ -4323,6 +4290,12 @@ class _ManagementShellState extends State<ManagementShell> {
                 style: const TextStyle(color: Color(0xFF9DBDDC), fontSize: 10)),
             ]),
           ),
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: _showCurrentUserProfile,
+            icon: const Icon(Icons.account_circle_outlined, color: Color(0xFFD9ECFF), size: 25),
+          ).withManagementGlass(radius: 24),
+          const SizedBox(width: 8),
           TextButton.icon(
             onPressed: _confirmSignOut,
             icon: const ManagementExitIcon(size: 18),
@@ -4333,11 +4306,6 @@ class _ManagementShellState extends State<ManagementShell> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
           ).withManagementGlass(radius: 24),
-          IconButton(
-            tooltip: 'Profile',
-            onPressed: _showCurrentUserProfile,
-            icon: const Icon(Icons.account_circle_outlined, color: Color(0xFFD9ECFF), size: 25),
-          ).withManagementGlass(radius: 24),
         ]);
         if (compact) {
           return Column(
@@ -4345,10 +4313,11 @@ class _ManagementShellState extends State<ManagementShell> {
             children: [
               Row(children: [
                 brand, const Spacer(),
-                IconButton(tooltip: 'Sign out', onPressed: _confirmSignOut,
-                  icon: const ManagementExitIcon()).withManagementGlass(radius: 24),
                 IconButton(tooltip: 'Profile', onPressed: _showCurrentUserProfile,
                   icon: const Icon(Icons.account_circle_outlined, color: Color(0xFFD9ECFF))).withManagementGlass(radius: 24),
+                const SizedBox(width: 8),
+                IconButton(tooltip: 'Sign out', onPressed: _confirmSignOut,
+                  icon: const ManagementExitIcon()).withManagementGlass(radius: 24),
               ]),
               const SizedBox(height: 5),
               Row(
@@ -5039,20 +5008,11 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  Widget _workspaceAccountActions() => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: _confirmSignOut,
-            icon: const ManagementExitIcon(),
-          ).withManagementGlass(radius: 24),
-          IconButton(
-            tooltip: 'Profile',
-            onPressed: _showCurrentUserProfile,
-            icon: const Icon(Icons.account_circle_outlined, color: _figmaText),
-          ).withManagementGlass(radius: 24),
-        ],
+  Widget _workspaceAccountActions({String? organization}) =>
+      ManagementAccountActions(
+        organization: organization,
+        onProfile: _showCurrentUserProfile,
+        onExit: _confirmSignOut,
       );
 
   Widget _buildFigmaDesktopTopBar() {
@@ -5092,9 +5052,9 @@ class _ManagementShellState extends State<ManagementShell> {
               ),
             ),
             Positioned(
-              right: 324,
+              right: 340,
               top: 14,
-              width: 237,
+              width: 221,
               height: 44,
               child: Material(
                 color: Colors.transparent,
@@ -5124,47 +5084,7 @@ class _ManagementShellState extends State<ManagementShell> {
               top: 12,
               width: 300,
               height: 48,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  GestureDetector(
-                    onTap: _showCurrentUserProfile,
-                    child: const Text(
-                      'Help',
-                      style: TextStyle(
-                        color: _figmaText,
-                        fontSize: 13,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 13),
-                    child: Text(
-                      '•',
-                      style: TextStyle(
-                        color: _figmaMuted,
-                        fontSize: 13,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      organization,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _figmaText,
-                        fontSize: 13,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                  _workspaceAccountActions(),
-                ],
-              ),
+              child: _workspaceAccountActions(organization: organization),
             ),
           ],
         ),
@@ -6128,43 +6048,25 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
                 child: Row(
                   children: [
-                    Text(
-                      'Workspace / ${_sectionLabel(section)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _figmaMuted,
-                        fontSize: 13,
-                        height: 1.45,
-                      ),
-                    ),
-                    const Spacer(),
-                    GestureDetector(
-                      onTap: _showCurrentUserProfile,
-                      child: const Text(
-                        'Help',
-                        style: TextStyle(
-                          color: _figmaText,
-                          fontSize: 13,
-                          height: 1.45,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 18),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 140),
+                    Expanded(
                       child: Text(
-                        _figmaOrganizationName().toUpperCase(),
+                        'Workspace / ${_sectionLabel(section)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: _figmaText,
+                          color: _figmaMuted,
                           fontSize: 13,
                           height: 1.45,
                         ),
                       ),
                     ),
-                    _workspaceAccountActions(),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 300,
+                      child: _workspaceAccountActions(
+                        organization: _figmaOrganizationName().toUpperCase(),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -6200,16 +6102,19 @@ class _ManagementShellState extends State<ManagementShell> {
                 ).withManagementGlass(radius: 24),
               ),
               const SizedBox(width: 4),
-              const Text(
-                '◈ InsightFlow',
-                style: TextStyle(
-                  color: _figmaText,
-                  fontSize: 20,
-                  height: 1.45,
-                  fontWeight: FontWeight.w600,
+              const Expanded(
+                child: Text(
+                  '◈ InsightFlow',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _figmaText,
+                    fontSize: 20,
+                    height: 1.45,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              const Spacer(),
               _workspaceAccountActions(),
             ],
           ),
