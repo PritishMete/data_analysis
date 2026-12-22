@@ -11,6 +11,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:web/web.dart' as web;
 
 import 'app_colors.dart';
+import 'features/neural_chat/chat_composer.dart';
 import 'core/services/powerbi_detail_analysis_service.dart';
 import 'core/services/business_analysis_context.dart';
 import 'core/services/chat_reasoning_service.dart';
@@ -1528,35 +1529,15 @@ window.addEventListener('wheel', event => {
 
   Widget _buildComposer(BuildContext context, bool ready) => Padding(
     padding: const EdgeInsets.all(14),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: TextField(
-            controller: _chatController,
-            enabled: _runningMessage == null,
-            minLines: 1,
-            maxLines: 4,
-            onSubmitted: (_) => _sendMessage(),
-            decoration: InputDecoration(
-              hintText: ready
-                  ? 'Ask about your data…'
-                  : 'Ask about InsightFlow or upload datasets to analyze…',
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: .07),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        IconButton.filled(
-          onPressed: _runningMessage == null ? _sendMessage : null,
-          icon: const Icon(Icons.send_rounded),
-        ),
-      ],
+    child: ChatComposer(
+      controller: _chatController,
+      busy: _runningMessage != null || _loading,
+      onSend: _sendMessage,
+      onPickDataset: _analyze,
+      replacesSession: ready || _chatHistory.isNotEmpty,
+      placeholder: ready
+          ? 'Ask about your data…'
+          : 'Ask about InsightFlow or upload datasets to analyze…',
     ),
   );
 

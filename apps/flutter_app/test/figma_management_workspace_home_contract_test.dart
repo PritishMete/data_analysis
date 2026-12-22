@@ -2,10 +2,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+String _shellSource() => File('lib/features/auth/management_shell.dart')
+    .readAsStringSync()
+    .replaceAll('\r\n', '\n');
+
 void main() {
   test('Management Cell desktop shell matches Figma frame 2:4 geometry', () {
     final source =
-        File('lib/features/auth/management_shell.dart').readAsStringSync();
+        _shellSource();
 
     expect(source, contains('static const double _figmaWorkspaceWidth = 1440;'));
     expect(source, contains('static const double _figmaWorkspaceHeight = 1040;'));
@@ -35,7 +39,7 @@ void main() {
 
   test('Management Cell workspace home uses exact Figma design tokens', () {
     final source =
-        File('lib/features/auth/management_shell.dart').readAsStringSync();
+        _shellSource();
 
     expect(source, contains('Color(0xFF0B0D12)'));
     expect(source, contains('Color(0xFF151922)'));
@@ -53,7 +57,7 @@ void main() {
 
   test('Management Cell workspace home preserves Figma content hierarchy', () {
     final source =
-        File('lib/features/auth/management_shell.dart').readAsStringSync();
+        _shellSource();
 
     for (final copy in <String>[
       '◈ InsightFlow',
@@ -86,7 +90,7 @@ void main() {
 
   test('Management Cell keeps live authorization and dataset wiring', () {
     final source =
-        File('lib/features/auth/management_shell.dart').readAsStringSync();
+        _shellSource();
 
     expect(source, contains("request('/data-access/catalog')"));
     expect(source, contains('workspaceDatasets = maps(r[6][\'datasets\']);'));
@@ -99,7 +103,7 @@ void main() {
 
   test('active Management Cell build removes animated tech background', () {
     final source =
-        File('lib/features/auth/management_shell.dart').readAsStringSync();
+        _shellSource();
     final buildStart = source.lastIndexOf('Widget build(BuildContext context)');
     expect(buildStart, greaterThanOrEqualTo(0));
     final activeBuild = source.substring(buildStart);
@@ -117,7 +121,7 @@ void main() {
 
   test('Management Cell follows Figma responsive sidebar rules', () {
     final source =
-        File('lib/features/auth/management_shell.dart').readAsStringSync();
+        _shellSource();
 
     expect(source, contains('static const double _figmaDesktopBreakpoint = 1280;'));
     expect(source, contains('static const double _figmaTabletBreakpoint = 768;'));
@@ -134,7 +138,7 @@ void main() {
 
   test('Management navigation outer edges are square at every breakpoint', () {
     final source =
-        File('lib/features/auth/management_shell.dart').readAsStringSync();
+        _shellSource();
 
     String region(String start, String end) {
       final first = source.indexOf(start);
@@ -192,7 +196,7 @@ void main() {
 
 
   test('all seven historical destinations use one role-filtered responsive navigation', () {
-    final source = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final source = _shellSource();
     final start = source.indexOf('static const _figmaNavigation =');
     final end = source.indexOf('Widget _figmaSidebarNavItem(', start);
     expect(start, greaterThanOrEqualTo(0));
@@ -235,7 +239,7 @@ void main() {
   });
 
   test('historical role-aware overview and real management workflows stay reachable', () {
-    final source = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final source = _shellSource();
     expect(source, contains('Widget _figmaManagementOverviewDetails()'));
     expect(source, contains('overviewView(),'));
     expect(RegExp(r'_figmaManagementOverviewDetails\(\)').allMatches(source).length,

@@ -2,9 +2,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+String _shellSource() => File('lib/features/auth/management_shell.dart')
+    .readAsStringSync()
+    .replaceAll('\r\n', '\n');
+
 void main() {
   test('management shell rechecks role policy before rendering a selected section', () {
-    final source = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final source = _shellSource();
     final bodyStart = source.indexOf('Widget body() {');
     final bodyEnd = source.indexOf('Widget actions() {', bodyStart);
     expect(bodyStart, greaterThanOrEqualTo(0));
@@ -16,7 +20,7 @@ void main() {
   });
 
   test('People search cannot bypass role-aware section policy', () {
-    final source = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final source = _shellSource();
     final searchStart = source.indexOf('onSubmitted: (value)');
     final searchEnd = source.indexOf('style: const TextStyle(color: Color(0xFFD9ECFF)', searchStart);
     expect(searchStart, greaterThanOrEqualTo(0));
@@ -27,7 +31,7 @@ void main() {
   });
 
   test('Phase 3 management shell exposes required navigation and existing DataScreen route', () {
-    final source = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final source = _shellSource();
     final accessSource = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
     final managementNavigation = File(
       'lib/features/auth/management_navigation.dart',
@@ -619,7 +623,7 @@ void main() {
   });
 
   test('authorized dataset navigation is independent of team and audit reads', () {
-    final source = File('lib/features/auth/management_shell.dart').readAsStringSync();
+    final source = _shellSource();
     final flow = source.substring(source.indexOf('Future<void> _loadAll() async'),
         source.indexOf('void _restoreOnce('));
     final verified = flow.indexOf('if (roleId.isEmpty || policySections == null)');
