@@ -76,7 +76,7 @@ class _ManagementNavbarSearchState extends State<ManagementNavbarSearch> {
         border: InputBorder.none,
         contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       ),
-    ).withManagementGlass(radius: 16);
+    ).withManagementGlass(radius: 22);
     final collapsed = widget.collapsedContent;
     if (collapsed == null) return field;
     return AnimatedSwitcher(
