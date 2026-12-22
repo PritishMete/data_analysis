@@ -4651,7 +4651,6 @@ class _ManagementShellState extends State<ManagementShell> {
 
 
   // Reference geometry, not a viewport limit.
-  static const double _figmaWorkspaceWidth = 1440;
   static const double _figmaWorkspaceHeight = 1040;
   static const double _figmaDesktopBreakpoint = 1280;
   static const double _figmaTabletBreakpoint = 768;
@@ -4786,220 +4785,6 @@ class _ManagementShellState extends State<ManagementShell> {
     };
   }
 
-  Widget _figmaSidebarNavItem({
-    required String label,
-    required bool active,
-    required VoidCallback? onTap,
-  }) {
-    return SizedBox(
-      height: 48,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Ink(
-            decoration: BoxDecoration(
-              color: active ? _figmaRaised : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              border: active ? Border.all(color: _figmaLine) : null,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: active ? _figmaViolet : _figmaMuted,
-                  fontSize: 14,
-                  height: 1.45,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFigmaDesktopSidebar() {
-    final organizationLabel = '${_figmaOrganizationName().toUpperCase()} WORKSPACE';
-    final datasetCount = workspaceDatasets.length;
-    final navigation = _figmaNavigationItems();
-    return Positioned(
-      left: 0,
-      top: 0,
-      width: 216,
-      bottom: 0,
-      child: ManagementSidePanel(
-        padding: const EdgeInsets.all(1),
-        child: Stack(
-          children: [
-            const Positioned(
-              left: 23,
-              top: 23,
-              child: Text(
-                '◈ InsightFlow',
-                style: TextStyle(
-                  color: _figmaText,
-                  fontSize: 22,
-                  height: 1.45,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Positioned(
-              left: 23,
-              top: 95,
-              width: 170,
-              child: Text(
-                organizationLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _figmaMuted,
-                  fontSize: 10,
-                  height: 1.45,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Positioned(
-              left: 12,
-              right: 12,
-              top: 128,
-              bottom: 241,
-              child: ListView.separated(
-                padding: EdgeInsets.zero,
-                primary: false,
-                itemCount: navigation.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final item = navigation[index];
-                  return _figmaSidebarNavItem(
-                    label: '${item.$3} ${item.$2}',
-                    active: _figmaNavigationActive(item.$1),
-                    onTap: _figmaNavigationTap(item.$1),
-                  );
-                },
-              ),
-            ),
-            Positioned(
-              left: 15,
-              bottom: 113,
-              width: 184,
-              height: 112,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: _figmaRaised,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _figmaLine),
-                ),
-              ),
-            ),
-            const Positioned(
-              left: 31,
-              bottom: 190,
-              child: Text(
-                'Dataset access',
-                style: TextStyle(
-                  color: _figmaText,
-                  fontSize: 13,
-                  height: 1.45,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Positioned(
-              left: 31,
-              bottom: 160,
-              width: 150,
-              child: Text(
-                '$datasetCount in catalog',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _figmaMuted,
-                  fontSize: 11,
-                  height: 1.45,
-                ),
-              ),
-            ),
-            Positioned(
-              left: 31,
-              bottom: 128,
-              child: GestureDetector(
-                onTap: _figmaSectionTap(ManagementSection.dataAccess),
-                child: const Text(
-                  'View datasets ↗',
-                  style: TextStyle(
-                    color: _figmaViolet,
-                    fontSize: 12,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 15,
-              bottom: 20,
-              width: 184,
-              height: 56,
-              child: PopupMenuButton<ManagementSection>(
-                color: _figmaRaised,
-                tooltip: 'Settings & help',
-                onSelected: (value) {
-                  if (_sectionAllowed(value)) {
-                    setState(() => section = value);
-                  }
-                },
-                itemBuilder: (context) => <PopupMenuEntry<ManagementSection>>[
-                  if (_sectionAllowed(ManagementSection.organization))
-                    const PopupMenuItem(
-                      value: ManagementSection.organization,
-                      child: Text('Organization', style: TextStyle(color: _figmaText)),
-                    ),
-                  if (_sectionAllowed(ManagementSection.people))
-                    const PopupMenuItem(
-                      value: ManagementSection.people,
-                      child: Text('People', style: TextStyle(color: _figmaText)),
-                    ),
-                  if (_sectionAllowed(ManagementSection.invitations))
-                    const PopupMenuItem(
-                      value: ManagementSection.invitations,
-                      child: Text('Invitations', style: TextStyle(color: _figmaText)),
-                    ),
-                  if (_sectionAllowed(ManagementSection.audit))
-                    const PopupMenuItem(
-                      value: ManagementSection.audit,
-                      child: Text('Audit activity', style: TextStyle(color: _figmaText)),
-                    ),
-                ],
-                child: const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: EdgeInsets.only(left: 8),
-                    child: Text(
-                      '⚙ Settings & help',
-                      style: TextStyle(
-                        color: _figmaMuted,
-                        fontSize: 13,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                ),
-              ).withManagementGlass(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _workspaceAccountActions({String? organization}) =>
       ManagementAccountActions(
         organization: organization,
@@ -5018,7 +4803,7 @@ class _ManagementShellState extends State<ManagementShell> {
     };
     final organization = _figmaOrganizationName().toUpperCase();
     return Positioned(
-      left: 216,
+      left: 0,
       top: 0,
       right: 0,
       height: 72,
@@ -5028,8 +4813,9 @@ class _ManagementShellState extends State<ManagementShell> {
         ),
         child: Stack(
           children: [
+            const Positioned(left: 16, top: 11, child: ManagementMenuButton()),
             Positioned(
-              left: 31,
+              left: 80,
               right: 577,
               top: 23,
               child: Text(
@@ -5304,14 +5090,14 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _buildFigmaWorkspaceOverview(double viewportWidth) {
-    final contentWidth = 1160 + viewportWidth - _figmaWorkspaceWidth;
+    final contentWidth = viewportWidth - 64;
     final cardWidth = (contentWidth - 48) / 3;
     final datasets = _figmaDatasetSlots();
     final datasetCount = workspaceDatasets.length;
     return Stack(
       children: [
         Positioned(
-          left: 248,
+          left: 32,
           top: 112,
           width: 520,
           child: Text(
@@ -5327,7 +5113,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
         ),
         const Positioned(
-          left: 248,
+          left: 32,
           top: 160,
           child: Text(
             'Your next insight is already waiting.',
@@ -5347,7 +5133,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
         ),
         Positioned(
-          left: 248,
+          left: 32,
           top: 216,
           right: 32,
           height: 176,
@@ -5412,7 +5198,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
         ),
         const Positioned(
-          left: 248,
+          left: 32,
           top: 432,
           child: Text(
             'Your datasets',
@@ -5425,7 +5211,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
         ),
         Positioned(
-          left: 248,
+          left: 32,
           top: 468,
           child: Text(
             '$datasetCount in your catalog',
@@ -5457,15 +5243,15 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
         ),
         if (datasets.isEmpty)
-          const Positioned(left: 248, top: 504, child: Text('No datasets to show in this catalog', style: TextStyle(color: _figmaMuted))),
+          const Positioned(left: 32, top: 504, child: Text('No datasets to show in this catalog', style: TextStyle(color: _figmaMuted))),
         for (var index = 0; index < datasets.length; index++)
           Positioned(
-            left: 248 + index * (cardWidth + 24),
+            left: 32 + index * (cardWidth + 24),
             top: 504,
             child: _figmaDatasetCard(datasets[index], width: cardWidth),
           ),
         Positioned(
-          left: 248,
+          left: 32,
           top: 704,
           child: _figmaRecentAnalyses(width: contentWidth),
         ),
@@ -5578,11 +5364,11 @@ class _ManagementShellState extends State<ManagementShell> {
       );
     }
     return Positioned(
-      left: 248,
+      left: 32,
       top: 112,
       right: 32,
       bottom: 0,
-      child: SingleChildScrollView(child: content),
+      child: SingleChildScrollView(child: ManagementPageContent(child: content)),
     );
   }
 
@@ -5593,12 +5379,10 @@ class _ManagementShellState extends State<ManagementShell> {
         color: _figmaBackground,
         child: Stack(
           children: [
-            _buildFigmaDesktopSidebar(),
             _buildFigmaDesktopTopBar(),
             if (_contentError == null && section == ManagementSection.overview)
               Positioned.fill(
                 top: 72,
-                left: 216,
                 child: _waitingForContent
                     ? ManagementOverviewSkeleton(
                         desktop: true,
@@ -5606,13 +5390,13 @@ class _ManagementShellState extends State<ManagementShell> {
                         viewportHeight: viewport.maxHeight,
                       )
                     : SingleChildScrollView(
-                  child: Column(
+                  child: ManagementPageContent(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SizedBox(
                         height: math.max(_figmaWorkspaceHeight, viewport.maxHeight) - 72,
                         child: Stack(children: [
-                          Positioned(left: -216, right: 0, top: -72, bottom: 0,
+                          Positioned(left: 0, right: 0, top: -72, bottom: 0,
                             child: _buildFigmaWorkspaceOverview(viewport.maxWidth)),
                         ]),
                       ),
@@ -5621,7 +5405,7 @@ class _ManagementShellState extends State<ManagementShell> {
                         child: _figmaManagementOverviewDetails(),
                       ),
                     ],
-                  ),
+                  )),
                 ),
               )
             else
@@ -5632,95 +5416,7 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  Widget _figmaRailButton({
-    required String glyph,
-    required String tooltip,
-    required bool active,
-    required VoidCallback? onTap,
-  }) {
-    return SizedBox(
-      width: 48,
-      height: 48,
-      child: Tooltip(
-        message: tooltip,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(10),
-            child: Ink(
-              decoration: BoxDecoration(
-                color: active ? _figmaRaised : Colors.transparent,
-                borderRadius: BorderRadius.circular(10),
-                border: active ? Border.all(color: _figmaLine) : null,
-              ),
-              child: Center(
-                child: Text(
-                  glyph,
-                  style: TextStyle(
-                    color: active ? _figmaViolet : _figmaMuted,
-                    fontSize: 20,
-                    height: 1,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFigmaTabletRail() {
-    final navigation = _figmaNavigationItems();
-    return SizedBox(
-      width: 72,
-      child: ManagementSidePanel(
-        padding: const EdgeInsets.only(right: 1),
-        child: Stack(
-          children: [
-            const Positioned(
-              left: 23,
-              top: 23,
-              child: Text(
-                '◈',
-                style: TextStyle(
-                  color: _figmaText,
-                  fontSize: 22,
-                  height: 1.45,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Positioned(
-              top: 128,
-              bottom: 12,
-              left: 12,
-              right: 12,
-              child: ListView.separated(
-                padding: EdgeInsets.zero,
-                primary: false,
-                itemCount: navigation.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final item = navigation[index];
-                  return _figmaRailButton(
-                    glyph: item.$3,
-                    tooltip: item.$2,
-                    active: _figmaNavigationActive(item.$1),
-                    onTap: _figmaNavigationTap(item.$1),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _figmaMobileDrawerItem({
+  Widget _drawerItem({
     required String label,
     required bool active,
     required VoidCallback? onTap,
@@ -5763,8 +5459,9 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  Widget _buildFigmaMobileDrawer() {
+  Widget _buildNavigationDrawer() {
     final navigation = _figmaNavigationItems();
+    final wide = MediaQuery.sizeOf(context).width >= _figmaDesktopBreakpoint;
     return Drawer(
       width: 216,
       backgroundColor: _figmaBackground.withValues(alpha: .78),
@@ -5794,14 +5491,89 @@ class _ManagementShellState extends State<ManagementShell> {
                 primary: false,
                 children: [
                   for (final item in navigation)
-                    _figmaMobileDrawerItem(
+                    _drawerItem(
                       label: '${item.$3} ${item.$2}',
                       active: _figmaNavigationActive(item.$1),
                       onTap: _figmaNavigationTap(item.$1),
                     ),
+                  if (wide && _sectionAllowed(ManagementSection.dataAccess))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: ManagementDashboardCard(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Dataset access', style: TextStyle(color: _figmaText, fontSize: 13)),
+                            const SizedBox(height: 8),
+                            Text('${workspaceDatasets.length} in catalog', style: const TextStyle(color: _figmaMuted, fontSize: 11)),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                                _figmaSectionTap(ManagementSection.dataAccess)?.call();
+                              },
+                              child: const Text('View datasets ↗', style: TextStyle(color: _figmaViolet, fontSize: 12)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
+            if (wide)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: SizedBox(
+                  height: 48,
+                  child: PopupMenuButton<ManagementSection>(
+                    color: _figmaRaised,
+                    tooltip: 'Settings & help',
+                    onSelected: (value) {
+                      if (_sectionAllowed(value)) {
+                        Navigator.of(context).pop();
+                        setState(() => section = value);
+                      }
+                    },
+                    itemBuilder: (context) => <PopupMenuEntry<ManagementSection>>[
+                      if (_sectionAllowed(ManagementSection.organization))
+                        const PopupMenuItem(
+                          value: ManagementSection.organization,
+                          child: Text('Organization', style: TextStyle(color: _figmaText)),
+                        ),
+                      if (_sectionAllowed(ManagementSection.people))
+                        const PopupMenuItem(
+                          value: ManagementSection.people,
+                          child: Text('People', style: TextStyle(color: _figmaText)),
+                        ),
+                      if (_sectionAllowed(ManagementSection.invitations))
+                        const PopupMenuItem(
+                          value: ManagementSection.invitations,
+                          child: Text('Invitations', style: TextStyle(color: _figmaText)),
+                        ),
+                      if (_sectionAllowed(ManagementSection.audit))
+                        const PopupMenuItem(
+                          value: ManagementSection.audit,
+                          child: Text('Audit activity', style: TextStyle(color: _figmaText)),
+                        ),
+                    ],
+                    child: const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: EdgeInsets.only(left: 8),
+                        child: Text(
+                          '⚙ Settings & help',
+                          style: TextStyle(
+                            color: _figmaMuted,
+                            fontSize: 13,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ).withManagementGlass(),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(23, 0, 16, 24),
               child: Text(
@@ -6023,50 +5795,44 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Widget _buildFigmaTabletViewport(BoxConstraints viewport) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
       children: [
-        _buildFigmaTabletRail(),
-        Expanded(
-          child: Column(
+        ManagementNavigationSurface(
+          height: 72,
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: _figmaLine)),
+          ),
+          child: Row(
             children: [
-              ManagementNavigationSurface(
-                height: 72,
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                decoration: const BoxDecoration(
-                  border: Border(bottom: BorderSide(color: _figmaLine)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Workspace / ${_sectionLabel(section)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _figmaMuted,
-                          fontSize: 13,
-                          height: 1.45,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 300,
-                      child: _workspaceAccountActions(
-                        organization: _figmaOrganizationName().toUpperCase(),
-                      ),
-                    ),
-                  ],
+              const ManagementMenuButton(),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Workspace / ${_sectionLabel(section)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _figmaMuted,
+                    fontSize: 13,
+                    height: 1.45,
+                  ),
                 ),
               ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(32, 32, 32, 40),
-                  child: Center(child: _figmaSectionContent(maxWidth: 920)),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 300,
+                child: _workspaceAccountActions(
+                  organization: _figmaOrganizationName().toUpperCase(),
                 ),
               ),
             ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(32, 32, 32, 40),
+            child: ManagementPageContent(child: Center(child: _figmaSectionContent(maxWidth: 920))),
           ),
         ),
       ],
@@ -6084,13 +5850,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
           child: Row(
             children: [
-              Builder(
-                builder: (context) => IconButton(
-                  tooltip: 'Open navigation',
-                  onPressed: () => Scaffold.of(context).openDrawer(),
-                  icon: const Icon(Icons.menu_rounded, color: _figmaText),
-                ).withManagementGlass(radius: 24),
-              ),
+              const ManagementMenuButton(),
               const SizedBox(width: 4),
               const Expanded(
                 child: Text(
@@ -6112,7 +5872,7 @@ class _ManagementShellState extends State<ManagementShell> {
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
-            child: Center(child: _figmaSectionContent(maxWidth: 520)),
+            child: ManagementPageContent(child: Center(child: _figmaSectionContent(maxWidth: 520))),
           ),
         ),
       ],
@@ -6122,8 +5882,6 @@ class _ManagementShellState extends State<ManagementShell> {
   @override
   Widget build(BuildContext context) {
     final baseTheme = Theme.of(context);
-    final mobile =
-        MediaQuery.sizeOf(context).width < _figmaTabletBreakpoint;
     return Theme(
       data: baseTheme.copyWith(
         scaffoldBackgroundColor: _figmaBackground,
@@ -6140,7 +5898,7 @@ class _ManagementShellState extends State<ManagementShell> {
         primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
       ),
       child: ManagementDrawerScaffold(
-        drawer: mobile ? _buildFigmaMobileDrawer() : null,
+        drawer: _buildNavigationDrawer(),
         body: LiquidGlassScope(
           child: Stack(
             children: [

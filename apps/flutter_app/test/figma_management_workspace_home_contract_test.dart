@@ -7,26 +7,25 @@ String _shellSource() => File('lib/features/auth/management_shell.dart')
     .replaceAll('\r\n', '\n');
 
 void main() {
-  test('Management Cell desktop shell matches Figma frame 2:4 geometry', () {
+  test('Desktop uses full width with equal content gutters', () {
     final source =
         _shellSource();
 
-    expect(source, contains('static const double _figmaWorkspaceWidth = 1440;'));
     expect(source, contains('static const double _figmaWorkspaceHeight = 1040;'));
     expect(source, contains('static const double _figmaDesktopBreakpoint = 1280;'));
     expect(source, contains('static const double _figmaTabletBreakpoint = 768;'));
 
-    expect(source, contains('width: 216,\n      bottom: 0'));
-    expect(source, contains('left: 216,\n      top: 0,\n      right: 0,\n      height: 72'));
-    expect(source, contains('top: 128,\n              bottom: 241,'));
+    expect(source, contains('return Drawer(\n      width: 216,'));
+    expect(source, contains('left: 0,\n      top: 0,\n      right: 0,\n      height: 72'));
+    expect(source, contains('drawer: _buildNavigationDrawer(),'));
     expect(source, contains("(ManagementSection.overview, 'Overview', '⌂')"));
 
-    expect(source, contains('left: 248,\n          top: 112'));
+    expect(source, contains('left: 32,\n          top: 112'));
     expect(source, contains('right: 40,\n          top: 112'));
-    expect(source, contains('left: 248,\n          top: 216,\n          right: 32,\n          height: 176'));
-    expect(source, contains('final contentWidth = 1160 + viewportWidth - _figmaWorkspaceWidth;'));
+    expect(source, contains('left: 32,\n          top: 216,\n          right: 32,\n          height: 176'));
+    expect(source, contains('final contentWidth = viewportWidth - 64;'));
     expect(source, contains('final cardWidth = (contentWidth - 48) / 3;'));
-    expect(source, contains('left: 248 + index * (cardWidth + 24)'));
+    expect(source, contains('left: 32 + index * (cardWidth + 24)'));
     expect(source, contains('top: 504,'));
     expect(source, contains('width: cardWidth'));
     expect(source, contains('top: 704,'));
@@ -119,17 +118,17 @@ void main() {
     expect(activeBuild, isNot(contains('width: _figmaWorkspaceWidth')));
   });
 
-  test('Management Cell follows Figma responsive sidebar rules', () {
+  test('Every Management Cell viewport uses a hamburger and a single drawer', () {
     final source =
         _shellSource();
 
     expect(source, contains('static const double _figmaDesktopBreakpoint = 1280;'));
     expect(source, contains('static const double _figmaTabletBreakpoint = 768;'));
-    expect(source, contains('Widget _buildFigmaTabletRail()'));
-    expect(source, contains('width: 72'));
-    expect(source, contains('Widget _buildFigmaMobileDrawer()'));
+    expect(source, isNot(contains('_buildFigmaTabletRail(')));
+    expect(source, isNot(contains('_buildFigmaDesktopSidebar(')));
+    expect(source, contains('drawer: _buildNavigationDrawer(),'));
     expect(source, contains('Drawer('));
-    expect(source, contains("tooltip: 'Open navigation'"));
+    expect('ManagementMenuButton()'.allMatches(source), hasLength(3));
     expect(source, contains('viewport.maxWidth >= _figmaDesktopBreakpoint'));
     expect(source, contains('viewport.maxWidth >= _figmaTabletBreakpoint'));
     expect(source, contains('_buildFigmaTabletViewport(viewport)'));
@@ -150,38 +149,27 @@ void main() {
 
     final desktopFrame = region(
       'Widget _buildFigmaDesktopFrame(',
-      'Widget _figmaRailButton(',
+      'Widget _drawerItem(',
     );
     expect(desktopFrame, contains('return ClipRect('));
     expect(desktopFrame, isNot(contains('ClipRRect(')));
 
-    final desktopSidebar = region(
-      'Widget _buildFigmaDesktopSidebar(',
-      'child: Stack(',
-    );
-    expect(desktopSidebar, contains('ManagementSidePanel('));
-    expect(desktopSidebar, isNot(contains('BorderRadius.circular(')));
-
     final desktopNavbar = region(
       'Widget _buildFigmaDesktopTopBar(',
-      'child: Stack(',
+      'Widget _figmaDatasetCard(',
     );
     expect(desktopNavbar, isNot(contains('borderRadius:')));
-
-    final tabletRail = region(
-      'Widget _buildFigmaTabletRail(',
-      'child: Stack(',
-    );
-    expect(tabletRail, contains('ManagementSidePanel('));
+    expect(desktopNavbar, contains('ManagementMenuButton()'));
 
     final tabletNavbar = region(
       'Widget _buildFigmaTabletViewport(',
-      'child: Row(',
+      'Widget _buildFigmaMobileViewport(',
     );
     expect(tabletNavbar, isNot(contains('borderRadius:')));
+    expect(tabletNavbar, contains('ManagementMenuButton()'));
 
     final mobileDrawer = region(
-      'Widget _buildFigmaMobileDrawer(',
+      'Widget _buildNavigationDrawer(',
       'child: SafeArea(',
     );
     expect(mobileDrawer, contains('ManagementSidePanel('));
@@ -189,16 +177,17 @@ void main() {
 
     final mobileNavbar = region(
       'Widget _buildFigmaMobileViewport(',
-      'child: Row(',
+      '  @override',
     );
     expect(mobileNavbar, isNot(contains('borderRadius:')));
+    expect(mobileNavbar, contains('ManagementMenuButton()'));
   });
 
 
   test('all seven historical destinations use one role-filtered responsive navigation', () {
     final source = _shellSource();
     final start = source.indexOf('static const _figmaNavigation =');
-    final end = source.indexOf('Widget _figmaSidebarNavItem(', start);
+    final end = source.indexOf('Widget _workspaceAccountActions(', start);
     expect(start, greaterThanOrEqualTo(0));
     expect(end, greaterThan(start));
     final model = source.substring(start, end);
@@ -220,22 +209,16 @@ void main() {
     expect(model, contains("initialView: 'AI_ANALYTICS'"));
     expect(model, contains('target != null && section == target'));
 
-    for (final name in <String>[
-      '_buildFigmaDesktopSidebar',
-      '_buildFigmaTabletRail',
-      '_buildFigmaMobileDrawer',
-    ]) {
-      final first = source.indexOf('Widget $name(');
-      final last = source.indexOf('\n  Widget ', first + 1);
-      expect(first, greaterThanOrEqualTo(0));
-      expect(last, greaterThan(first));
-      final view = source.substring(first, last);
-      expect(view, contains('final navigation = _figmaNavigationItems();'));
-      expect(view, contains(r'_figmaNavigationTap(item.$1)'));
-      expect(view, contains(r'_figmaNavigationActive(item.$1)'));
-      expect(view, contains('ListView'));
-      expect(view, isNot(contains('insightsActive')));
-    }
+    final first = source.indexOf('Widget _buildNavigationDrawer(');
+    final last = source.indexOf('\n  Widget ', first + 1);
+    final view = source.substring(first, last);
+    expect(view, contains('final navigation = _figmaNavigationItems();'));
+    expect(view, contains(r'_figmaNavigationTap(item.$1)'));
+    expect(view, contains(r'_figmaNavigationActive(item.$1)'));
+    expect(view, contains('ListView'));
+    expect(view, contains('Settings & help'));
+    expect(view, contains('View datasets'));
+    expect(view, isNot(contains('insightsActive')));
   });
 
   test('historical role-aware overview and real management workflows stay reachable', () {
