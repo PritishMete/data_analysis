@@ -9,6 +9,8 @@ import 'package:intl/intl.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/interop/office_host.dart';
 import 'entry_editor.dart';
+import 'expense_link_stub.dart'
+    if (dart.library.js_interop) 'expense_link_web.dart';
 import 'ledger.dart';
 
 const _blue = Color(0xff96c4ff);
@@ -52,10 +54,12 @@ class PersonalExpensesScreen extends StatefulWidget {
     required this.owner,
     required this.onExit,
     this.call,
+    this.now,
   });
   final String owner;
   final VoidCallback onExit;
   final ExpenseCall? call;
+  final DateTime Function()? now;
   @override
   State<PersonalExpensesScreen> createState() => _SheetState();
 }
@@ -63,16 +67,19 @@ class PersonalExpensesScreen extends StatefulWidget {
 class _SheetState extends State<PersonalExpensesScreen>
     with WidgetsBindingObserver {
   final _code = TextEditingController();
+  int _codeDigits = 9;
   String? _challenge, _grant, _error;
   Timer? _timer;
-  final _clock = ValueNotifier<int>(0);
+  late final VoidCallback _stopWatching;
+  bool _foreground = true, _renewing = false, _renewable = false;
   DateTime? _deadline;
   DateTime _month = DateUtils.addMonthsToMonthDate(DateTime.now(), 0);
   Ledger? _ledger;
   Fields? _editing;
   bool _budget = false, _busy = false;
   int _generation = 0;
-  int get _remaining => _deadline?.difference(DateTime.now()).inSeconds ?? 0;
+  DateTime get _now => widget.now?.call() ?? DateTime.now();
+  int get _remaining => _deadline?.difference(_now).inSeconds ?? 0;
   Future<Fields> _send(Fields data) =>
       widget.call?.call(data) ?? expenseRequest(widget.owner, data);
 
@@ -80,13 +87,63 @@ class _SheetState extends State<PersonalExpensesScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _stopWatching = watchExpenseExit(() {
+      if (mounted && (_grant != null || _busy || _challenge != null)) {
+        _lock('The sheet was closed or went offline. Request a new code.');
+      }
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_grant != null &&
-        (_remaining <= 0 || state == AppLifecycleState.detached)) {
+    _foreground =
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+    if (state == AppLifecycleState.detached) {
       _lock();
+    } else if (_foreground) {
+      unawaited(_maintainAccess());
+    }
+  }
+
+  // Renew the session without reading entries, refreshing the form or moving
+  // keyboard focus. Hidden tabs stop renewing and expire on the server.
+  Future<void> _maintainAccess() async {
+    final grant = _grant;
+    if (!mounted || grant == null) return;
+    if (_remaining <= 0 || !expensePageOnline) {
+      _lock('Session ended. Request a new code.');
+      return;
+    }
+    if (!_renewable ||
+        !_foreground ||
+        !expensePageVisible ||
+        _renewing ||
+        _remaining > 120 ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    final generation = _generation;
+    final start = _now;
+    _renewing = true;
+    try {
+      final reply = await _send({'action': 'renew', 'grant': grant});
+      if (!mounted || generation != _generation) return;
+      if (reply['error'] == 'locked' ||
+          reply['error'] == 'sign_in' ||
+          !expensePageOnline ||
+          _remaining <= 0) {
+        _lock('Session ended. Request a new code.');
+      } else if (reply['error'] == null && reply['seconds'] is int) {
+        _deadline = start.add(Duration(seconds: reply['seconds'] as int));
+      }
+    } catch (_) {
+      // A brief service error can retry on the next tick, never past expiry.
+      if (mounted && generation == _generation && !expensePageOnline) {
+        _lock('Offline. Request a new code when you reconnect.');
+      }
+    } finally {
+      if (generation == _generation) _renewing = false;
     }
   }
 
@@ -104,10 +161,10 @@ class _SheetState extends State<PersonalExpensesScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopWatching();
     _timer?.cancel();
     _revoke(_grant);
     _code.dispose();
-    _clock.dispose();
     super.dispose();
   }
 
@@ -117,6 +174,7 @@ class _SheetState extends State<PersonalExpensesScreen>
     _code.clear();
     setState(() {
       _generation++;
+      _renewing = _renewable = false;
       _challenge = _grant = null;
       _deadline = null;
       _ledger = null;
@@ -134,7 +192,7 @@ class _SheetState extends State<PersonalExpensesScreen>
     }
     final generation = _generation;
     final month = target ?? _month;
-    final start = DateTime.now();
+    final start = _now;
     setState(() {
       _busy = true;
       _error = null;
@@ -145,7 +203,7 @@ class _SheetState extends State<PersonalExpensesScreen>
         if (_grant != null) ...{'grant': _grant, 'month': monthOf(month)},
       });
       if (!mounted || generation != _generation) {
-        if (mounted) _revoke(response['grant']);
+        _revoke(response['grant']);
         return;
       }
       final error = response['error'];
@@ -177,6 +235,8 @@ class _SheetState extends State<PersonalExpensesScreen>
       }
       switch (input['action']) {
         case 'request':
+          // Older deployments send eight digits and omit the length.
+          _codeDigits = response['digits'] == 9 ? 9 : 8;
           _challenge = response['challenge'] as String;
           _code.clear();
         case 'verify':
@@ -184,14 +244,11 @@ class _SheetState extends State<PersonalExpensesScreen>
           _challenge = null;
           _grant = response['grant'] as String;
           _deadline = start.add(Duration(seconds: response['seconds'] as int));
-          _clock.value = _remaining;
-          _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-            if (_remaining <= 0) {
-              _lock('Your five minutes ended. Request a new code.');
-            } else {
-              _clock.value = _remaining;
-            }
-          });
+          _renewable = response['renewable'] == true;
+          _timer = Timer.periodic(
+            const Duration(seconds: 15),
+            (_) => unawaited(_maintainAccess()),
+          );
           _busy = false;
           await _run({'action': 'list'});
         default:
@@ -225,7 +282,7 @@ class _SheetState extends State<PersonalExpensesScreen>
   Widget _unlock() {
     final sent = _challenge != null;
     void verify() {
-      if (_code.text.length == 8) {
+      if (_code.text.length == _codeDigits) {
         _run({'action': 'verify', 'challenge': _challenge, 'code': _code.text});
       }
     }
@@ -243,8 +300,8 @@ class _SheetState extends State<PersonalExpensesScreen>
           const SizedBox(height: 12),
           Text(
             sent
-                ? 'Enter the 8-digit code in this tab within five minutes.'
-                : 'Only you can open your records. Verify your sign-in email to view and edit expenses for five minutes.',
+                ? 'Enter the $_codeDigits-digit code in this tab within five minutes.'
+                : 'Verify your email once. Your sheet stays unlocked while it is open, visible and online.',
             style: const TextStyle(color: _muted, height: 1.5),
           ),
           const SizedBox(height: 22),
@@ -253,7 +310,7 @@ class _SheetState extends State<PersonalExpensesScreen>
               controller: _code,
               keyboardType: TextInputType.number,
               autofillHints: const [AutofillHints.oneTimeCode],
-              maxLength: 8,
+              maxLength: _codeDigits,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => verify(),
@@ -262,7 +319,9 @@ class _SheetState extends State<PersonalExpensesScreen>
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: _busy || _code.text.length != 8 ? null : verify,
+                onPressed: _busy || _code.text.length != _codeDigits
+                    ? null
+                    : verify,
                 child: const Text('Unlock sheet'),
               ),
             ),
@@ -534,13 +593,6 @@ class _SheetState extends State<PersonalExpensesScreen>
         title: const Text('My expenses', style: TextStyle(fontSize: 18)),
         actions: open
             ? [
-                ValueListenableBuilder<int>(
-                  valueListenable: _clock,
-                  builder: (context, seconds, _) => Text(
-                    '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
-                    style: const TextStyle(color: _muted),
-                  ),
-                ),
                 IconButton(
                   tooltip: 'Lock now',
                   onPressed: _lock,

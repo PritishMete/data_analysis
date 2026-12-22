@@ -1,4 +1,19 @@
+import 'dart:js_interop';
+
 import 'package:web/web.dart' as web;
+
+bool get expensePageVisible => !web.document.hidden;
+bool get expensePageOnline => web.window.navigator.onLine;
+
+void Function() watchExpenseExit(void Function() lock) {
+  final handler = ((web.Event _) => lock()).toJS;
+  web.window.addEventListener('offline', handler);
+  web.window.addEventListener('pagehide', handler);
+  return () {
+    web.window.removeEventListener('offline', handler);
+    web.window.removeEventListener('pagehide', handler);
+  };
+}
 
 // OAuth returns to the site root. Remember only the navigation intent in
 // this tab, never a credential, email, grant or expense record.

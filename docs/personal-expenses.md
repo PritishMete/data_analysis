@@ -1,8 +1,14 @@
 # Personal expenses
 
 Open **My expenses** in the account controls or visit [the private sheet](https://insightflow-3e8.pages.dev/?personal=expenses).
-Sign in, choose **Email me a code**, then enter the eight digits in the same tab.
-The code lasts five minutes. Verification starts a separate five-minute window.
+Sign in, choose **Email me a code**, then enter all nine digits in the same tab.
+Keep the leading zero if present. Adjacent digits always differ. A digit can
+appear again later in the same code. If an older tab accepts only eight
+digits, refresh the page and request a fresh code.
+The code lasts five minutes. Verification starts a separate session. The sheet
+renews access about every three minutes while visible and online, including
+while you type. Keeping it open and visible on an unattended device also keeps it
+unlocked. Use **Lock now** when you step away.
 A new code replaces the prior unlock. The service allows one email per minute,
 five per hour per account and five verification attempts per challenge.
 
@@ -18,8 +24,12 @@ The API verifies the Supabase sign-in, looks up the active session and verified
 email, and scopes every operation to the authenticated account. A challenge is
 bound to a random nonce returned to the tab. Codes and unlock keys are stored
 as digests. Unlock keys stay in memory and are checked on every operation.
-Locking or closing the sheet requests revocation. If the browser closes
-offline, the server deadline still applies. A tab may remember only the
+Closing the sheet, leaving the page or a browser offline event clears the
+temporary grant and requests revocation. Hidden tabs stop renewing. A closed
+tab or dropped connection may prevent a revocation request reaching the
+server. In that case the grant expires five minutes after the last successful
+renewal. An expired grant cannot renew. The main sign-in remains separate.
+A tab may remember only the
 navigation destination across a sign-in redirect for up to ten minutes.
 
 Private tables in PostgreSQL deny direct Data API access. The trusted backend
