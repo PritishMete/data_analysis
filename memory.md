@@ -4,9 +4,10 @@
 
 ### Personal expenses
 
-New email challenges use nine digits with no identical neighbors. During
-rollout the web form reads the length from the challenge and accepts the
-previous eight-digit response format until the API has updated.
+The expense form advertises variable-length support on every request.
+The server chooses 6, 8 or 10 digits with no identical neighbors and sends
+the actual length with the challenge. Unversioned clients receive eight
+digits. The form and API still handle outstanding nine-digit challenges.
 
 The website includes an account-only INR ledger behind a five-minute email
 challenge and a separate renewable five-minute grant. Only a visible, online
