@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/features/auth/management_account_actions.dart';
+import 'package:liquid_glass_widgets/features/auth/management_exit_icon.dart';
 import 'package:liquid_glass_widgets/features/auth/management_overview_skeleton.dart';
 import 'package:liquid_glass_widgets/features/auth/management_dashboard_card.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -50,6 +51,10 @@ void main() {
           greaterThanOrEqualTo(16),
         );
       }
+      expect(
+        tester.getCenter(find.byType(ManagementExitIcon)),
+        tester.getCenter(exit) + const Offset(-2, 0),
+      );
       await tester.tap(profile);
       await tester.tap(exit);
       expect([profiles, exits], [1, 1]);
