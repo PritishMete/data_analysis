@@ -89,7 +89,7 @@ void main() {
   test(
     'dataset preview limits input to header and ten rows and pads missing values',
     () {
-      expect(source, contains('take(11).toList()'));
+      expect(source, contains('datasetPreviewLines(bytes)'));
       expect(source, contains('rowIndex < previewRows.length'));
       expect(source, contains('columnIndex < previewRows[rowIndex].length'));
       expect(source, contains(": '--',"));

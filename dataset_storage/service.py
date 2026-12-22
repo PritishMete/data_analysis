@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 from typing import Any, BinaryIO, Iterator
 
-from sqlalchemy import delete, exists, func, select, text
+from sqlalchemy import delete, exists, func, literal, or_, select, text, union_all
 
 from firebase_authz.service import AuthzError, PermissionDenied, require_email_verified, verify_id_token
 from firebase_authz.supabase_provider import (
@@ -1129,6 +1129,9 @@ def _recover_stale_processing_uploads(
     organization_id: str,
     *,
     location_id: str | None = None,
+    file_sha256: str | None = None,
+    dataset_name: str | None = None,
+    dataset_id: str | None = None,
 ) -> int:
     """Recover complete abandoned uploads; clean only versions proven incomplete."""
     if repo.db.bind.dialect.name != "postgresql":
@@ -1162,6 +1165,19 @@ def _recover_stale_processing_uploads(
             ),
         )
     )
+    # Preflight only needs recovery for candidates that could change this
+    # decision. The actual upload still runs the full scoped recovery pass.
+    if dataset_id is not None:
+        candidate_query = candidate_query.where(Dataset.dataset_id == dataset_id)
+    elif file_sha256 is not None:
+        matches = [
+            DatasetVersion.file_hash == file_sha256,
+            Dataset.file_hash == file_sha256,
+        ]
+        if dataset_name is not None:
+            name = _safe_dataset_name(dataset_name, "upload.csv")
+            matches.append(func.lower(func.trim(Dataset.dataset_name)) == name.lower())
+        candidate_query = candidate_query.where(or_(*matches))
     # Never let a branch-scoped upload or duplicate check recover another
     # branch's abandoned uploads as a side effect.
     if location_id is not None:
@@ -1433,13 +1449,12 @@ def _find_managed_dataset_upload_conflicts(
         current_dataset = repo.get_by_id(dataset_id)
         if current_dataset is None or current_dataset.organization_id != organization_id:
             raise FileNotFoundError("Dataset not found.")
-        query = select(DatasetVersion).where(
+        query = select(DatasetVersion.version_pk).where(
             DatasetVersion.dataset_id == dataset_id,
             DatasetVersion.file_hash == file_sha256,
             DatasetVersion.status == "ready",
-        ).order_by(DatasetVersion.version_number.desc())
-        matching_version = repo.db.execute(query).scalars().first()
-        if matching_version is None:
+        ).limit(1)
+        if repo.db.execute(query).scalar_one_or_none() is None:
             return []
         return [{
             "dataset_id": current_dataset.dataset_id,
@@ -1449,56 +1464,42 @@ def _find_managed_dataset_upload_conflicts(
         }]
 
     safe_name = _safe_dataset_name(dataset_name, "upload.csv") if dataset_name is not None else None
-    name_query = select(Dataset).where(
+    # Keep each lookup independently indexable but issue a single round trip.
+    # Only return the fields needed for the conflict dialog. Sorting by source
+    # preserves name-first ordering and the existing conflict reason order.
+    base = select(
+        Dataset.dataset_id, Dataset.dataset_name, Dataset.original_filename,
+        Dataset.status, Dataset.created_at,
+    ).where(
         Dataset.organization_id == organization_id,
         Dataset.status.notin_(("deleted", "failed")),
     )
+    if duplicate_scope is not None:
+        base = base.where(duplicate_scope).params(**duplicate_scope_params)
+    queries = []
     if safe_name is not None:
-        name_query = name_query.where(
+        queries.append(base.add_columns(literal(0).label("source_rank")).where(
             func.lower(func.trim(Dataset.dataset_name)) == safe_name.lower()
-        )
-
-    dataset_hash_query = select(Dataset).where(
-        Dataset.organization_id == organization_id,
-        Dataset.status.notin_(("deleted", "failed")),
+        ))
+    queries.append(base.add_columns(literal(1).label("source_rank")).where(
         Dataset.file_hash == file_sha256,
-    )
-    version_hash_query = (
-        select(Dataset)
+    ))
+    queries.append(
+        base.add_columns(literal(2).label("source_rank"))
         .join(DatasetVersion, DatasetVersion.dataset_id == Dataset.dataset_id)
         .where(
-            Dataset.organization_id == organization_id,
-            Dataset.status.notin_(("deleted", "failed")),
             DatasetVersion.file_hash == file_sha256,
             DatasetVersion.status == "ready",
         )
         .distinct()
     )
-    if duplicate_scope is not None:
-        name_query = name_query.where(duplicate_scope).params(**duplicate_scope_params)
-        dataset_hash_query = dataset_hash_query.where(duplicate_scope).params(**duplicate_scope_params)
-        version_hash_query = version_hash_query.where(duplicate_scope).params(**duplicate_scope_params)
-
+    matches = union_all(*queries).subquery()
+    candidates = repo.db.execute(
+        select(matches).order_by(matches.c.source_rank, matches.c.created_at.desc())
+    )
     conflicts_by_id: dict[str, dict[str, Any]] = {}
-    candidates: list[tuple[Any, str]] = []
-    if safe_name is not None:
-        candidates.extend(
-            (candidate, "name")
-            for candidate in repo.db.execute(
-                name_query.order_by(Dataset.created_at.desc())
-            ).scalars().all()
-        )
-    hash_matches = repo.db.execute(
-        dataset_hash_query.order_by(Dataset.created_at.desc())
-    ).scalars().all()
-    version_matches = repo.db.execute(
-        version_hash_query.order_by(Dataset.created_at.desc())
-    ).scalars().all()
-    candidates.extend((candidate, "content") for candidate in hash_matches)
-    candidates.extend((candidate, "content") for candidate in version_matches)
-    for candidate, reason in candidates:
-        if candidate is None or candidate.status in {"deleted", "failed"}:
-            continue
+    for candidate in candidates:
+        reason = "name" if candidate.source_rank == 0 else "content"
         conflict = conflicts_by_id.setdefault(candidate.dataset_id, {
             "dataset_id": candidate.dataset_id,
             "dataset_name": candidate.dataset_name,
@@ -1623,7 +1624,8 @@ def check_managed_dataset_duplicates(
     repo = DatasetRepository(SessionLocal())
     try:
         _recover_stale_processing_uploads(
-            repo, organization_id, location_id=str(context.get("location_id") or "")
+            repo, organization_id, location_id=str(context.get("location_id") or ""),
+            file_sha256=normalized_hash, dataset_name=dataset_name, dataset_id=dataset_id,
         )
         conflicts = _find_managed_dataset_upload_conflicts(
             repo,
