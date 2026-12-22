@@ -4202,7 +4202,6 @@ class _ManagementShellState extends State<ManagementShell> {
     ),
   );
 
-  // ignore: unused_element
   void _submitNavbarSearch(String value) {
     if (!_sectionAllowed(ManagementSection.people)) {
       feedback('Your role does not have access to People.', GlassToastType.warning);
@@ -4220,6 +4219,7 @@ class _ManagementShellState extends State<ManagementShell> {
     onSearch: _submitNavbarSearch,
   );
 
+  // ignore: unused_element
   Widget _buildManagementHeader() {
     final actor = overview['actor'];
     final actorName = actor is Map
