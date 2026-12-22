@@ -120,9 +120,11 @@ void main() {
     final upload = source.substring(uploadStart, uploadEnd);
     expect(upload, contains('if (datasetId == null)'));
     expect(upload, contains('datasetName = await _promptDatasetName(suggestedName, _previewCsvRows(file.bytes!))'));
-    expect(source, contains("import 'package:crypto/crypto.dart';"));
-    expect(source, contains('String _managedDatasetSha256(Uint8List bytes)'));
-    expect(source, contains('compute(_managedDatasetSha256, file.bytes!)'));
+    final digestStart = upload.indexOf('datasetFingerprint(file.bytes!)');
+    expect(digestStart, greaterThan(upload.indexOf('file.size >')));
+    expect(digestStart, lessThan(upload.indexOf('await _promptDatasetName')));
+    expect(upload.indexOf('await fingerprint'), greaterThan(digestStart));
+    expect(upload.indexOf('await fingerprint'), lessThan(upload.indexOf("'/v1/managed-datasets/duplicate-check'")));
     expect(upload, isNot(contains('sentBytes / totalBytes')));
     expect(upload, contains('uploadClient.send(request)'));
     expect(upload, contains('Verifying the saved dataset in the library'));

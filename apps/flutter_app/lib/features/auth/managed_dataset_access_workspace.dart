@@ -2,9 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../app_colors.dart';
@@ -14,12 +12,12 @@ import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/services/diagnostic_telemetry_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
+import 'dataset_fingerprint.dart';
+import 'dataset_preview_lines.dart';
 import 'dataset_preview_read.dart';
 import 'dataset_upload_dialog.dart';
 import 'management_navigation.dart';
 import 'management_shimmer.dart';
-
-String _managedDatasetSha256(Uint8List bytes) => sha256.convert(bytes).toString();
 
 class ManagedDatasetAccessWorkspace extends StatefulWidget {
   const ManagedDatasetAccessWorkspace({
@@ -1642,8 +1640,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   }
 
   List<List<String>> _previewCsvRows(Uint8List bytes) {
-    final text = utf8.decode(bytes, allowMalformed: true);
-    final lines = text.split(RegExp(r'\r?\n')).where((line) => line.trim().isNotEmpty).take(11).toList();
+    // Decode just the header and ten nonblank rows, even for a 100 MB file.
+    final lines = datasetPreviewLines(bytes);
     final rows = <List<String>>[];
     for (final line in lines) {
       final values = <String>[];
@@ -2022,6 +2020,10 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if (file.size > 100 * 1024 * 1024) {
         throw StateError('This CSV exceeds the 100 MB managed-dataset upload limit.');
       }
+      // Start the full-file digest while the name and branch are being chosen.
+      // Cancellation can leave the future unawaited. Awaiting it below still
+      // propagates any error and prevents uploading an unchecked file.
+      final fingerprint = datasetFingerprint(file.bytes!)..ignore();
       // Resolve the branch list while the user is naming the CSV so the
       // network lookup does not add another wait before duplicate checking.
       final uploadScopeFuture = datasetId == null
@@ -2101,7 +2103,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       // Hash locally and ask the backend about duplicates BEFORE sending
       // the CSV bytes. This is the fast path that makes the alert appear
       // without waiting for a potentially large multipart upload.
-      final fileSha256 = await compute(_managedDatasetSha256, file.bytes!);
+      final fileSha256 = await fingerprint;
       final preflightBody = <String, dynamic>{
         'file_sha256': fileSha256,
         if (datasetName != null) 'dataset_name': datasetName,
