@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
 
+const double managementSearchRadius = 22;
+
 /// Keep the original control in charge of layout, focus, semantics and menus.
 /// Only the backing receives the shader so floating labels and ink stay clear.
 extension ManagementControlGlass on Widget {

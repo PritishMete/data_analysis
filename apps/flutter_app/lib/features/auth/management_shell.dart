@@ -615,20 +615,20 @@ class _ManagementShellState extends State<ManagementShell> {
   bool _sectionAllowed(ManagementSection value) =>
       _allowedSections().contains(value);
 
-  InputDecoration input(String label) => InputDecoration(
+  InputDecoration input(String label, {double radius = 14}) => InputDecoration(
     labelText: label,
     labelStyle: const TextStyle(color: _figmaMuted, fontSize: 12),
     floatingLabelStyle: const TextStyle(color: _figmaViolet, fontSize: 12),
     border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(radius),
       borderSide: BorderSide(color: _figmaMuted.withValues(alpha: 0.28)),
     ),
     enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(radius),
       borderSide: BorderSide(color: _figmaMuted.withValues(alpha: 0.22)),
     ),
     focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(radius),
       borderSide: BorderSide(color: _figmaViolet.withValues(alpha: 0.65)),
     ),
   );
@@ -2386,7 +2386,7 @@ class _ManagementShellState extends State<ManagementShell> {
       }),
       const SizedBox(height:15),
       Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.9))),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        TextField(controller: _peopleQuery, onChanged: (value) => setState(() => _navbarQuery.text = value),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search name, email, employee ID, or role',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:search.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(() { _peopleQuery.clear(); _navbarQuery.clear(); }),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(11)))).withManagementGlass(),
+        TextField(controller: _peopleQuery, onChanged: (value) => setState(() => _navbarQuery.text = value),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search name, email, employee ID, or role',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:search.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(() { _peopleQuery.clear(); _navbarQuery.clear(); }),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(managementSearchRadius)))).withManagementGlass(radius: managementSearchRadius),
         const SizedBox(height:11),
         LayoutBuilder(builder:(context,c){
           final narrow=c.maxWidth<680;
@@ -2483,7 +2483,7 @@ class _ManagementShellState extends State<ManagementShell> {
         ]);
       }),
       const SizedBox(height: 14),
-      LayoutBuilder(builder:(context,c){final search=TextField(key:const ValueKey('audit-search'),onChanged:(v)=>setState(()=>auditSearch=v),decoration:input('Search activity').copyWith(prefixIcon:const Icon(Icons.search_rounded,color:_figmaMuted),suffixIcon:auditSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>auditSearch=''),icon:const Icon(Icons.close_rounded)))).withManagementGlass();final filter=DropdownButtonFormField<String?>(key:ValueKey('audit-category-$auditCategory'),initialValue:auditCategory,decoration:input('Activity area'),items:[const DropdownMenuItem<String?>(value:null,child:Text('All activity')),...categories.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(v)))],onChanged:(v)=>setState(()=>auditCategory=v)).withManagementGlass();return c.maxWidth<560?Column(children:[search,const SizedBox(height:10),filter]):Row(children:[Expanded(flex:3,child:search),const SizedBox(width:10),Expanded(flex:2,child:filter)]);}),
+      LayoutBuilder(builder:(context,c){final search=TextField(key:const ValueKey('audit-search'),onChanged:(v)=>setState(()=>auditSearch=v),decoration:input('Search activity', radius: managementSearchRadius).copyWith(prefixIcon:const Icon(Icons.search_rounded,color:_figmaMuted),suffixIcon:auditSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>auditSearch=''),icon:const Icon(Icons.close_rounded)))).withManagementGlass(radius: managementSearchRadius);final filter=DropdownButtonFormField<String?>(key:ValueKey('audit-category-$auditCategory'),initialValue:auditCategory,decoration:input('Activity area'),items:[const DropdownMenuItem<String?>(value:null,child:Text('All activity')),...categories.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(v)))],onChanged:(v)=>setState(()=>auditCategory=v)).withManagementGlass();return c.maxWidth<560?Column(children:[search,const SizedBox(height:10),filter]):Row(children:[Expanded(flex:3,child:search),const SizedBox(width:10),Expanded(flex:2,child:filter)]);}),
       if(auditSearch.isNotEmpty||auditCategory!=null)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(() { auditSearch = ''; auditCategory = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters')).withManagementGlass(radius: 24)),
       const SizedBox(height:8),
       if(audit.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:22,horizontal:12),child:Column(children:[Icon(Icons.history_toggle_off_rounded,color:_figmaMuted,size:30),SizedBox(height:10),Text('No activity to show yet',style:TextStyle(color:_figmaText,fontWeight:FontWeight.w700)),SizedBox(height:5),Text('Important organization activity will appear here when available.',textAlign:TextAlign.center,style:TextStyle(color:_figmaMuted,fontSize:12))])))
@@ -3117,7 +3117,7 @@ class _ManagementShellState extends State<ManagementShell> {
       const SizedBox(height:15),
       Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.9))),child:LayoutBuilder(builder:(context,c){
         final compact=c.maxWidth<620;
-        final searchField=TextField(onChanged:(v)=>setState(()=>invitationSearch=v),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search email, person, role, or branch',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:invitationSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>invitationSearch=''),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(11)))).withManagementGlass();
+        final searchField=TextField(onChanged:(v)=>setState(()=>invitationSearch=v),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search email, person, role, or branch',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:invitationSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>invitationSearch=''),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(managementSearchRadius)))).withManagementGlass(radius: managementSearchRadius);
         final statusFilter=DropdownButtonFormField<String?>(key:ValueKey('invitation-status-$invitationStatus'),initialValue:invitationStatus,isExpanded:true,decoration:input('Invitation status').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[
           const DropdownMenuItem<String?>(value:null,child:Text('All statuses')),const DropdownMenuItem<String?>(value:'invited',child:Text('Pending')),const DropdownMenuItem<String?>(value:'accepted',child:Text('Accepted')),
           if(observedStatuses.contains('expired')||expired>0)const DropdownMenuItem<String?>(value:'expired',child:Text('Expired')),
