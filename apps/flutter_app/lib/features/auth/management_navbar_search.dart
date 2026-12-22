@@ -18,16 +18,6 @@ class ManagementNavbarSearch extends StatelessWidget {
     height: 48,
     child: Row(
       children: [
-        IconButton(
-          tooltip: 'Search people',
-          onPressed: () => onSearch(controller.text),
-          icon: const Icon(
-            CupertinoIcons.search,
-            size: 20,
-            color: Color(0xFFF3F5FA),
-          ),
-        ).withManagementGlass(radius: 24),
-        const SizedBox(width: 8),
         Expanded(
           child: TextField(
             controller: controller,
@@ -45,6 +35,16 @@ class ManagementNavbarSearch extends StatelessWidget {
             ),
           ).withManagementGlass(radius: 16),
         ),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: 'Search people',
+          onPressed: () => onSearch(controller.text),
+          icon: const Icon(
+            CupertinoIcons.search,
+            size: 20,
+            color: Color(0xFFF3F5FA),
+          ),
+        ).withManagementGlass(radius: 24),
       ],
     ),
   );
