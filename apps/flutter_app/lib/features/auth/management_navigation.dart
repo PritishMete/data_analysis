@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'package:flutter/material.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import '../dashboard/data_screen.dart';
@@ -19,9 +20,7 @@ void openInsightFlowAnalysis(
   bool restoreAccount = false,
 }) {
   if (!authorized) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('AI Analytics is not available for this account.')),
-    );
+    showAppToast(context, 'AI Analytics is not available for this account.', GlassToastType.warning);
     return;
   }
   final scope = RefreshNavigation.scope;

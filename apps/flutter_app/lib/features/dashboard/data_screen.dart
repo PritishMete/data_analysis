@@ -1,4 +1,5 @@
 // lib/features/dashboard/data_screen.dart
+import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import '../neural_chat/report_request.dart';
 import '../../core/auth/powerbi_mode.dart' as pbi;
 import '../neural_chat/sales_report.dart';
@@ -1482,38 +1483,17 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   }
 
   void showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          msg,
-          style: const TextStyle(
-            color: Colors.white,
-            fontFamily: 'Courier',
-            fontSize: 13,
-          ),
-        ),
-        backgroundColor: TechColors.statusRed,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    showAppToast(context, msg, GlassToastType.error);
   }
 
   void showNotification(String msg, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          msg,
-          style: TextStyle(
-            fontFamily: 'Courier',
-            color: color == TechColors.statusGreen
-                ? Colors.black
-                : Colors.white,
-          ),
-        ),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    final type = switch (color) {
+      TechColors.statusGreen => GlassToastType.success,
+      TechColors.statusRed => GlassToastType.error,
+      TechColors.statusOrange => GlassToastType.warning,
+      _ => GlassToastType.info,
+    };
+    showAppToast(context, msg, type);
   }
 
   // Local workbook planning does not use the managed smart-query endpoint.
@@ -7111,9 +7091,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                                 await InsightFlowSupabaseAuthService.signOutCurrentDevice();
                               } catch (_) {
                                 if (!context.mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Could not sign out. Please try again.')),
-                                );
+                                showAppToast(context, 'Could not sign out. Please try again.', GlassToastType.error);
                               }
                             },
                           ),

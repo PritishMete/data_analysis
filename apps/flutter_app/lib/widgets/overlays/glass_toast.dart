@@ -3,8 +3,8 @@ import 'package:flutter/cupertino.dart';
 import '../../src/renderer/liquid_glass_renderer.dart';
 
 import '../../theme/glass_theme_data.dart';
-import '../../theme/glass_theme.dart';
 import '../../types/glass_quality.dart';
+import '../shared/adaptive_glass.dart';
 import '../shared/adaptive_liquid_glass_layer.dart';
 
 /// Position where the toast should appear on screen.
@@ -40,10 +40,7 @@ enum GlassToastType {
 /// Action button that can be displayed in a toast.
 class GlassToastAction {
   /// Creates a toast action button.
-  const GlassToastAction({
-    required this.label,
-    required this.onPressed,
-  });
+  const GlassToastAction({required this.label, required this.onPressed});
 
   /// The label text for the action button
   final String label;
@@ -144,6 +141,8 @@ class GlassToastAction {
 /// - High contrast mode support via theme
 /// - Respects reduce motion preferences for animations
 class GlassToast extends StatefulWidget {
+  static final _activeTopToast = Expando<VoidCallback>();
+
   /// Creates a glass toast notification.
   const GlassToast({
     required this.message,
@@ -210,8 +209,20 @@ class GlassToast extends StatefulWidget {
     final overlayState = Overlay.of(context);
     late OverlayEntry overlayEntry;
 
+    var removed = false;
     void removeEntry() {
+      if (removed) return;
+      removed = true;
+      if (position == GlassToastPosition.top) {
+        _activeTopToast[overlayState] = null;
+      }
       overlayEntry.remove();
+      overlayEntry.dispose();
+    }
+
+    if (position == GlassToastPosition.top) {
+      _activeTopToast[overlayState]?.call();
+      _activeTopToast[overlayState] = removeEntry;
     }
 
     overlayEntry = OverlayEntry(
@@ -248,16 +259,19 @@ class _GlassToastState extends State<GlassToast> {
     final Color semanticColor = _getSemanticColor(glowColors);
 
     // Use user-provided icon or fall back to default for the toast type
-    final Widget displayIcon = widget.icon ??
-        Icon(widget.type == GlassToastType.success
-            ? CupertinoIcons.check_mark_circled_solid
-            : widget.type == GlassToastType.error
-                ? CupertinoIcons.xmark_circle_fill
-                : widget.type == GlassToastType.info
-                    ? CupertinoIcons.info_circle_fill
-                    : widget.type == GlassToastType.warning
-                        ? CupertinoIcons.exclamationmark_triangle_fill
-                        : CupertinoIcons.chat_bubble_fill);
+    final Widget displayIcon =
+        widget.icon ??
+        Icon(
+          widget.type == GlassToastType.success
+              ? CupertinoIcons.check_mark_circled_solid
+              : widget.type == GlassToastType.error
+              ? CupertinoIcons.xmark_circle_fill
+              : widget.type == GlassToastType.info
+              ? CupertinoIcons.info_circle_fill
+              : widget.type == GlassToastType.warning
+              ? CupertinoIcons.exclamationmark_triangle_fill
+              : CupertinoIcons.chat_bubble_fill,
+        );
 
     return Semantics(
       liveRegion: true,
@@ -267,93 +281,91 @@ class _GlassToastState extends State<GlassToast> {
   }
 
   Widget _buildToastContent(
-      BuildContext context, Color semanticColor, Widget displayIcon) {
+    BuildContext context,
+    Color semanticColor,
+    Widget displayIcon,
+  ) {
     final hasAction = widget.action != null;
-    final isDark = GlassTheme.brightnessOf(context) == Brightness.dark;
-    final bgColor = isDark
-        ? CupertinoColors.black.withValues(alpha: 0.7)
-        : CupertinoColors.white.withValues(alpha: 0.7);
     final textColor = CupertinoColors.label.resolveFrom(context);
+    final settings =
+        widget.settings ??
+        const LiquidGlassSettings(
+          thickness: 25.0,
+          blur: 6.0,
+          refractiveIndex: 1.15,
+          saturation: 1.3,
+        );
 
     return AdaptiveLiquidGlassLayer(
-      settings: widget.settings ??
-          const LiquidGlassSettings(
-            thickness: 25.0,
-            blur: 6.0,
-            refractiveIndex: 1.15,
-            saturation: 1.3,
-          ),
+      settings: settings,
       quality: widget.quality,
-      child: Container(
-        constraints: const BoxConstraints(
-          minHeight: 48,
-          maxWidth: 400,
-        ),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: semanticColor.withValues(alpha: 0.2),
-            width: 1,
+      child: AdaptiveGlass(
+        shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+        settings: settings,
+        quality: widget.quality ?? GlassQuality.standard,
+        useOwnLayer: false,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48, maxWidth: 400),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: semanticColor.withValues(alpha: 0.2),
+              width: 1,
+            ),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: semanticColor.withValues(alpha: 0.15),
-              blurRadius: 20,
-              spreadRadius: 2,
-            ),
-          ],
-        ),
-        padding: EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: hasAction ? 8 : 12,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Icon
-            IconTheme(
-              data: IconThemeData(color: semanticColor, size: 20),
-              child: displayIcon,
-            ),
-            const SizedBox(width: 12),
-
-            // Message
-            Flexible(
-              child: Text(
-                widget.message,
-                style: TextStyle(
-                  color: textColor,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: -0.2,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+          padding: EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: hasAction ? 8 : 12,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Icon
+              IconTheme(
+                data: IconThemeData(color: semanticColor, size: 20),
+                child: displayIcon,
               ),
-            ),
-
-            // Action button
-            if (hasAction) ...[
               const SizedBox(width: 12),
-              CupertinoButton(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                onPressed: widget.action!.onPressed,
-                minimumSize: Size(32, 32),
-                child: Text(
-                  widget.action!.label,
-                  style: TextStyle(
-                    color: semanticColor,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+
+              // Message
+              Flexible(
+                child: ExcludeSemantics(
+                  child: Text(
+                    widget.message,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.2,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
+
+              // Action button
+              if (hasAction) ...[
+                const SizedBox(width: 12),
+                CupertinoButton(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  onPressed: widget.action!.onPressed,
+                  minimumSize: Size(32, 32),
+                  child: Text(
+                    widget.action!.label,
+                    style: TextStyle(
+                      color: semanticColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -424,24 +436,23 @@ class _GlassToastOverlayState extends State<_GlassToastOverlay>
 
     // Slide animation based on position
     final Offset slideBegin = _getSlideOffset();
-    _slideAnimation = Tween<Offset>(
-      begin: slideBegin,
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    ));
+    _slideAnimation = Tween<Offset>(begin: slideBegin, end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          ),
+        );
 
     // Fade animation
-    _fadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.0, 0.5),
-      reverseCurve: const Interval(0.5, 1.0),
-    ));
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.0, 0.5),
+        reverseCurve: const Interval(0.5, 1.0),
+      ),
+    );
 
     // Start entrance animation
     _controller.forward();
@@ -501,8 +512,8 @@ class _GlassToastOverlayState extends State<_GlassToastOverlay>
       toast = Dismissible(
         key: const Key('glass_toast_dismissible'),
         direction: _getDismissDirection(),
-        onDismissed: (_) => _dismiss(),
-        child: toast,
+        onDismissed: (_) => widget.onDismissed(),
+        child: Semantics(container: true, onDismiss: _dismiss, child: toast),
       );
     }
 
@@ -514,12 +525,18 @@ class _GlassToastOverlayState extends State<_GlassToastOverlay>
       left: 16,
       right: 16,
       child: SlideTransition(
-        position: _slideAnimation,
+        position: MediaQuery.disableAnimationsOf(context)
+            ? const AlwaysStoppedAnimation(Offset.zero)
+            : _slideAnimation,
         child: FadeTransition(
           opacity: _fadeAnimation,
           child: widget.position == GlassToastPosition.center
               ? Center(child: toast)
-              : toast,
+              : Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: 1,
+                  child: toast,
+                ),
         ),
       ),
     );

@@ -1,4 +1,5 @@
 // lib/features/pipelines/widgets/source_router.dart
+import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'package:flutter/cupertino.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -62,9 +63,7 @@ class SourceRouter extends StatelessWidget {
         if (selected != null &&
             !await state.persistSelectedSourceWorksheet(selected)) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Could not save the selected worksheet. Please choose it again.')),
-            );
+            showAppToast(context, 'Could not save the selected worksheet. Please choose it again.', GlassToastType.error);
           }
         }
         await state.syncHeadersSilently();
@@ -401,9 +400,7 @@ class SourceRouter extends StatelessWidget {
       final persisted = await state.persistSelectedSourceWorksheet(picked);
       if (!persisted) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not save the selected worksheet. Please choose it again.')),
-          );
+          showAppToast(context, 'Could not save the selected worksheet. Please choose it again.', GlassToastType.error);
         }
         return;
       }

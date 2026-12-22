@@ -159,11 +159,7 @@ class InsightFlowApp extends StatelessWidget {
             ), // deep navy, matches glass_settings.dart
             fontFamily: 'SFPro', // swap out the old 'Courier' tech-console font
           ),
-          // MaterialApp normally inserts a ScaffoldMessenger above the
-          // Navigator automatically; CupertinoApp doesn't. Without this,
-          // any ScaffoldMessenger.of(context).showSnackBar(...) call
-          // (e.g. showError/showNotification in data_screen.dart) throws
-          // "No ScaffoldMessenger widget found".
+          // Provide the Material messenger for Scaffolds hosted by CupertinoApp.
           child: ScaffoldMessenger(
             // CupertinoApp can provide a null child during its first builder
             // pass. Keep startup renderable instead of turning that transient

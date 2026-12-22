@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -640,11 +641,10 @@ class _ManagementShellState extends State<ManagementShell> {
     child: child,
   );
 
-  void feedback(Object e) {
+  void feedback(Object message, [GlassToastType? type]) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))),
-      );
+      showAppToast(context, message, type ??
+          (message is String ? GlassToastType.success : GlassToastType.error));
     }
   }
 
@@ -752,9 +752,7 @@ class _ManagementShellState extends State<ManagementShell> {
           onPressed: () {
             final email = emailController.text.trim();
             if (email.isEmpty || !email.contains('@')) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Enter a valid employee email.')),
-              );
+              showAppToast(context, 'Enter a valid employee email.', GlassToastType.warning);
               return;
             }
             Navigator.pop(context, {
@@ -816,20 +814,19 @@ class _ManagementShellState extends State<ManagementShell> {
       final deliveryStatus =
           data is Map ? data['email_delivery_status']?.toString() : null;
       if (deliveryStatus == 'initiated') {
-        feedback(StateError('Invitation email initiated successfully.'));
+        feedback('Invitation email initiated successfully.');
       } else if (deliveryStatus == 'existing_account') {
         feedback(
-          StateError(
-            'The email already belongs to an existing confirmed account; '
-            'no duplicate Auth account was created.',
-          ),
+          'The email already belongs to an existing confirmed account; '
+          'no duplicate Auth account was created.',
+          GlassToastType.info,
         );
       } else {
-        feedback(StateError('Invitation created.'));
+        feedback('Invitation created.');
       }
       await loadAll();
     } catch (e) {
-      feedback(e);
+      feedback(e, GlassToastType.error);
     }
   }
   Future<void> createLocation() async {
@@ -851,7 +848,7 @@ class _ManagementShellState extends State<ManagementShell> {
       await request('/locations', method: 'POST', body: {'name': name.text.trim(), 'branch_identifier': id.text});
       feedback('Location created.');
       await loadAll();
-    } catch (e) { feedback(e); }
+    } catch (e) { feedback(e, GlassToastType.error); }
     name.dispose(); id.dispose();
   }
 
@@ -916,7 +913,7 @@ class _ManagementShellState extends State<ManagementShell> {
         setState(() => section = ManagementSection.organization);
       }
     } catch (e) {
-      feedback(e);
+      feedback(e, GlassToastType.error);
     }
     name.dispose();
     identifier.dispose();
@@ -946,7 +943,7 @@ class _ManagementShellState extends State<ManagementShell> {
       await request('/sections', method: 'POST', body: {'location_id': location, 'name': name.text.trim()});
       feedback('Section created.');
       await loadAll();
-    } catch (e) { feedback(e); }
+    } catch (e) { feedback(e, GlassToastType.error); }
     name.dispose();
   }
 
@@ -979,7 +976,7 @@ class _ManagementShellState extends State<ManagementShell> {
         method: 'POST', body: {'location_id': location, 'principal_id': principal});
       feedback(replace ? 'Manager replaced.' : 'Manager assigned.');
       await loadAll();
-    } catch (e) { feedback(e); }
+    } catch (e) { feedback(e, GlassToastType.error); }
   }
 
   Future<void> assignTeamLead() async {
@@ -1025,7 +1022,7 @@ class _ManagementShellState extends State<ManagementShell> {
           : 'Team Lead assigned.');
 
       await loadAll();
-    } catch (e) { feedback(e); }
+    } catch (e) { feedback(e, GlassToastType.error); }
   }
 
   int level(dynamic role) => {'external_viewer': 10, 'data_analyst': 20, 'senior_data_analyst': 20, 'business_analyst': 20, 'data_scientist': 20, 'data_engineer': 20, 'ml_engineer': 20, 'analytics_engineer': 20, 'bi_developer': 20, 'data_architect': 20, 'data_quality_analyst': 20, 'data_governance_analyst': 20, 'team_lead': 30, 'manager': 40, 'branch_head': 45, 'organization_owner': 50}[role?.toString()] ?? 0;
@@ -1060,7 +1057,7 @@ class _ManagementShellState extends State<ManagementShell> {
         body: {'assignment_id': a['assignment_id'], 'reports_to_assignment_id': parent});
       feedback('Reporting relationship updated.');
       await loadAll();
-    } catch (e) { feedback(e); }
+    } catch (e) { feedback(e, GlassToastType.error); }
   }
 
   Widget _eyebrow(String text) => Text(
@@ -3240,7 +3237,7 @@ class _ManagementShellState extends State<ManagementShell> {
       final response = await request('/assignments/team-lead/requests');
       final requests = maps(response['requests']);
       if (!mounted) return;
-      if (requests.isEmpty) { feedback('No Team Lead authorization requests.'); return; }
+      if (requests.isEmpty) { feedback('No Team Lead authorization requests.', GlassToastType.info); return; }
       for (final item in requests.where((x) => x['status'] == 'pending')) {
         if (!mounted) return;
         final approve = await showDialog<bool>(
@@ -3271,7 +3268,7 @@ class _ManagementShellState extends State<ManagementShell> {
         feedback(approve ? 'Team Lead request approved.' : 'Team Lead request rejected.');
       }
       await loadAll();
-    } catch (e) { feedback(e); }
+    } catch (e) { feedback(e, GlassToastType.error); }
   }
 
   String _roleLabel(String value) {
@@ -3461,9 +3458,7 @@ class _ManagementShellState extends State<ManagementShell> {
         }
       } catch (_) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Sign out could not be completed. Please try again.')),
-          );
+          showAppToast(context, 'Sign out could not be completed. Please try again.', GlassToastType.error);
         }
       }
     }
@@ -4235,7 +4230,7 @@ class _ManagementShellState extends State<ManagementShell> {
             onSubmitted: (value) {
               // Search must not bypass the role-aware navigation policy.
               if (!_sectionAllowed(ManagementSection.people)) {
-                feedback('Your role does not have access to People.');
+                feedback('Your role does not have access to People.', GlassToastType.warning);
                 return;
               }
               setState(() {

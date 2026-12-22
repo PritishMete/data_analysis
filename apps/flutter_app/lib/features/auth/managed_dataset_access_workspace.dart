@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -1081,7 +1082,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       _snack('Manager upload access granted for the selected branch.');
       await _loadManagerUploadGrants();
     } catch (e) {
-      _snack(e);
+      _snack(e, GlassToastType.error);
     }
   }
 
@@ -1170,7 +1171,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       _snack('Manager upload access revoked.');
       await _loadManagerUploadGrants();
     } catch (e) {
-      _snack(e);
+      _snack(e, GlassToastType.error);
     }
   }
 
@@ -1238,7 +1239,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       _snack('Dataset proposal submitted for Branch Head review.');
       await _loadProposals();
     } catch (e) {
-      _snack(e);
+      _snack(e, GlassToastType.error);
     }
   }
 
@@ -1260,7 +1261,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       _snack(approve ? 'Proposal approved and published.' : 'Proposal rejected.');
       await _loadProposals();
       await _load();
-    } catch (e) { _snack(e); }
+    } catch (e) { _snack(e, GlassToastType.error); }
   }
 
   Future<void> _select(Map<String,dynamic> d, {DatasetPreviewRead? preview}) async {
@@ -1347,7 +1348,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       await _load();
       _snack('Copy request submitted to the Branch Head.');
     } catch (e) {
-      _snack(e);
+      _snack(e, GlassToastType.error);
     } finally {
       _pendingAccessOperations.remove(operation);
       if (mounted) setState(() {});
@@ -1363,7 +1364,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       await _load();
       _snack(approve ? 'Copy request approved and assigned.' : 'Copy request rejected.');
     } catch (e) {
-      _snack(e);
+      _snack(e, GlassToastType.error);
     } finally {
       _pendingAccessOperations.remove(operation);
       if (mounted) setState(() {});
@@ -1389,7 +1390,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if (!current()) return;
       final options = ((response as Map)['choices'] as List).whereType<Map>().toList();
       if (options.isEmpty) {
-        _snack('No eligible team members for this dataset.');
+        _snack('No eligible team members for this dataset.', GlassToastType.info);
         return;
       }
       final chosen = await showDialog<Map>(context: context, builder: (dialog) => AlertDialog(
@@ -1440,7 +1441,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if (changed is! Map || changed['success'] != true) throw StateError('Permission change was not confirmed.');
       if (current()) _snack(allow ? 'Permission granted for $member.' : 'Permission revoked for $member.');
     } catch (e) {
-      if (mounted) _snack(e);
+      if (mounted) _snack(e, GlassToastType.error);
     } finally {
       _pendingAccessOperations.remove(operation);
       if (mounted) setState(() {});
@@ -1452,7 +1453,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     if (!_canShareCopy || dataset == null) return;
     final branch = dataset['location_id']?.toString() ?? '';
     if (branch.isEmpty) {
-      _snack('Refresh the dataset to confirm its branch.');
+      _snack('Refresh the dataset to confirm its branch.', GlassToastType.warning);
       return;
     }
     final recipients = <String, String>{};
@@ -1468,7 +1469,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       recipients[uid] = '$employee · ${roles.single.replaceAll('_', ' ')}';
     }
     if (recipients.isEmpty) {
-      _snack('No active Team Leads or analysts in this branch.');
+      _snack('No active Team Leads or analysts in this branch.', GlassToastType.info);
       return;
     }
     String? user;
@@ -1512,7 +1513,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if (!mounted || selected?['dataset_id']?.toString() != id) return;
       _snack(permissions.isEmpty ? 'Dataset access revoked.' : 'Dataset access updated.');
     } catch (e) {
-      _snack(e);
+      _snack(e, GlassToastType.error);
     } finally {
       _pendingAccessOperations.remove(operation);
       if (mounted) setState(() {});
@@ -1539,7 +1540,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if (!current() || !mounted) return;
       final review = (response as Map)['review'] == true;
       final choices = (response['choices'] as List).whereType<Map>().toList();
-      if (choices.isEmpty) { _snack('No active Managers in this branch.'); return; }
+      if (choices.isEmpty) { _snack('No active Managers in this branch.', GlassToastType.info); return; }
       final result = await showDialog<Map<String, dynamic>>(context: context, builder: (dialog) {
         Widget decision(Map row, String label, String action) => OutlinedButton(
           onPressed: () => Navigator.pop(dialog, <String, dynamic>{'row': row, 'action': action}),
@@ -1584,7 +1585,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       if (changed is! Map || changed['success'] != true) throw StateError('Download change was not confirmed.');
       if (current()) _snack(messages[action]!);
     } catch (e) {
-      if (current()) _snack(e);
+      if (current()) _snack(e, GlassToastType.error);
     } finally {
       _pendingAccessOperations.remove(operation);
       if (mounted) setState(() {});
@@ -1636,7 +1637,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       var filename = _name(selected!);
       if (!filename.toLowerCase().endsWith('.csv')) filename += '.csv';
       await FilePicker.platform.saveFile(dialogTitle: 'Save managed dataset', fileName: filename, bytes: r.bodyBytes);
-    } catch (e) { _snack(e); }
+    } catch (e) { _snack(e, GlassToastType.error); }
   }
 
   List<List<String>> _previewCsvRows(Uint8List bytes) {
@@ -2328,7 +2329,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       ) == true;
       if (!mounted) return;
       if (datasetResult['content_unchanged'] == true) {
-        _snack('Identical CSV already exists. The existing dataset was kept; no duplicate data was uploaded.');
+        _snack('Identical CSV already exists. The existing dataset was kept; no duplicate data was uploaded.', GlassToastType.info);
       } else {
         _snack(
           datasetId == null
@@ -2338,11 +2339,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       }
     } catch (e) {
       if (_cancelUploadRequested) {
-        _snack('Previous upload was cancelled before confirmation. Refresh the dataset list, then retry when ready.');
+        _snack('Previous upload was cancelled before confirmation. Refresh the dataset list, then retry when ready.', GlassToastType.warning);
       } else if (e is TimeoutException || e is http.ClientException) {
-        _snack('Previous upload failed because the connection ended before confirmation. Refresh the dataset list, then retry; the incomplete upload will be cleaned up automatically.');
+        _snack('Previous upload failed because the connection ended before confirmation. Refresh the dataset list, then retry; the incomplete upload will be cleaned up automatically.', GlassToastType.error);
       } else {
-        _snack('Previous upload failed: $e Refresh the dataset list, then retry when ready.');
+        _snack('Previous upload failed: $e Refresh the dataset list, then retry when ready.', GlassToastType.error);
       }
     } finally {
       _activeUploadClient?.close();
@@ -2380,7 +2381,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       await _load();
       _snack('Dataset deleted.');
     } catch (e) {
-      _snack(e);
+      _snack(e, GlassToastType.error);
     } finally {
       if (mounted) setState(() { _deletingDataset = false; });
     }
@@ -2412,14 +2413,17 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       // backend resolves the pinned source version using this copy capability.
       openInsightFlowAnalysis(context, managedWorkingCopyId: workingCopyId, initialView: "AI_ANALYTICS", authorized: _analysisAllowed && !widget.readOnly);
     } catch (e) {
-      _snack(e);
+      _snack(e, GlassToastType.error);
     } finally {
       if (mounted) setState(() { _openingWorkingCopy = false; });
     }
   }
 
-  void _snack(Object e) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))));
+  void _snack(Object message, [GlassToastType? type]) {
+    if (mounted) {
+      showAppToast(context, message, type ??
+          (message is String ? GlassToastType.success : GlassToastType.error));
+    }
   }
 
   String _name(Map<String,dynamic> d) {
