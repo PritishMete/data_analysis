@@ -43,6 +43,17 @@ void main() {
         await gesture.moveTo(const Offset(65, 80));
         await tester.pumpAndSettle();
         expect(tester.getCenter(highlight).dy, 80);
+        expect(
+          (tester.widget<DecoratedBox>(highlight).decoration as BoxDecoration)
+              .color,
+          const Color(0xFF1C2230),
+        );
+        for (final label in ['Row 0', 'Row 1']) {
+          expect(
+            tester.widget<Text>(find.text(label)).style!.color,
+            const Color(0xFFA995FF),
+          );
+        }
         await gesture.moveTo(const Offset(70, 136));
         await tester.pumpAndSettle();
         expect(tester.getCenter(highlight).dy, 136);
@@ -74,30 +85,58 @@ void main() {
       await drag.moveTo(const Offset(70, 136));
       await drag.cancel();
       await tester.pumpAndSettle();
-      expect(highlight, findsNothing);
+      expect(tester.getCenter(highlight).dy, 24);
       await tester.tap(find.text('Row 1'));
       await tester.pumpAndSettle();
       expect(selected, [1]);
     },
   );
 
-  testWidgets(
-    'short menus scroll without selecting and support hold then slide',
-    (tester) async {
-      await tester.pumpWidget(app(height: 160));
-      await tester.dragFrom(const Offset(70, 136), const Offset(0, -112));
-      await tester.pumpAndSettle();
-      expect(selected, isEmpty);
-      final last = tester.getCenter(find.text('Row 4'));
-      expect(last.dy, lessThan(160));
-      final gesture = await tester.startGesture(Offset(70, last.dy - 112));
-      await tester.pump(const Duration(milliseconds: 600));
-      await gesture.moveTo(last);
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(selected, [4]);
-    },
-  );
+  testWidgets('short menus select immediately on drag and release', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app(height: 160));
+    final gesture = await tester.startGesture(const Offset(70, 24));
+    await gesture.moveTo(const Offset(70, 136));
+    expect(selected, isEmpty);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(selected, [2]);
+  });
+
+  testWidgets('dragging at the edge reveals the last tab', (tester) async {
+    await tester.pumpWidget(app(height: 160));
+    final gesture = await tester.startGesture(const Offset(70, 24));
+    await gesture.moveTo(const Offset(70, 156));
+    await tester.pumpAndSettle();
+    final last = tester.getCenter(find.text('Row 4'));
+    expect(last.dy, lessThan(160));
+    expect(selected, isEmpty);
+    await gesture.moveTo(last);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(selected, [4]);
+  });
+
+  testWidgets('hover glides directly from active to last and back', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app());
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(300, 100));
+    addTearDown(mouse.removePointer);
+    expect(tester.getCenter(highlight).dy, 24);
+    await mouse.moveTo(const Offset(70, 248));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getCenter(highlight).dy, inExclusiveRange(24, 248));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(highlight).dy, 248);
+    await mouse.moveTo(const Offset(300, 100));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(highlight).dy, 24);
+    expect(selected, isEmpty);
+  });
 
   testWidgets(
     'sliding in a real drawer activates only the release target and closes once',
