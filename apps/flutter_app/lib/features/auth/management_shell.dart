@@ -5803,16 +5803,15 @@ class _ManagementShellState extends State<ManagementShell> {
           decoration: const BoxDecoration(
             border: Border(bottom: BorderSide(color: _figmaLine)),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: _navbarSearch(
-                  collapsedContent: const Row(
-                    children: [
-                      ManagementMenuButton(),
-                      SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
+          child: _navbarSearch(
+            collapsedContent: Row(
+              children: [
+                const ManagementMenuButton(),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: viewport.maxWidth < 420
+                      ? const SizedBox.shrink()
+                      : const Text(
                           '◈ InsightFlow',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -5823,14 +5822,10 @@ class _ManagementShellState extends State<ManagementShell> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              _workspaceAccountActions(),
-            ],
+                _workspaceAccountActions(),
+              ],
+            ),
           ),
         ),
         Expanded(

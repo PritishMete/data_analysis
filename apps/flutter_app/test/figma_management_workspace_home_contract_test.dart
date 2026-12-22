@@ -183,7 +183,7 @@ void main() {
     expect(mobileNavbar, isNot(contains('borderRadius:')));
     expect(mobileNavbar, contains('ManagementMenuButton()'));
     expect(mobileNavbar, contains('_navbarSearch('));
-    expect(mobileNavbar, contains('collapsedContent: const Row('));
+    expect(mobileNavbar, contains('collapsedContent: Row('));
   });
 
 
