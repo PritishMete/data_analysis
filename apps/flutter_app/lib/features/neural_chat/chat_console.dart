@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import 'chat_glass_surface.dart';
 import '../dashboard/data_screen.dart';
 import 'chat_composer.dart';
 import 'chat_message_surface.dart';
@@ -45,8 +46,9 @@ class ChatConsole extends StatelessWidget {
           ),
           if (state.chatFilteredRows.isNotEmpty) ...[
             GlassDivider(color: CupertinoColors.separator.resolveFrom(context)),
-            Padding(
-              padding: const EdgeInsets.all(12),
+            ChatGlassSurface(
+              margin: const EdgeInsets.all(4),
+              padding: const EdgeInsets.all(8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -126,8 +128,8 @@ class ChatConsole extends StatelessWidget {
             : null;
         final resultCard = confidence == null && details == null
             ? null
-            : Card(
-                color: const Color(0x33233A4D),
+            : ChatGlassSurface(
+                margin: const EdgeInsets.all(4),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   ListTile(
                     dense: true,
