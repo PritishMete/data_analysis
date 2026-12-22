@@ -154,6 +154,15 @@ class ManagementPageContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final scale =
         context.dependOnInheritedWidgetOfExactType<_DrawerScale>()?.scale ?? 1;
-    return Transform.scale(scale: scale, child: child);
+    // Anchor at the visible top, even when the scrollable child is many
+    // screens tall. A center pivot pushes the heading down as it shrinks.
+    final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    final top = position != null && position.hasPixels ? position.pixels : 0.0;
+    return Transform.scale(
+      alignment: Alignment.topCenter,
+      origin: Offset(0, top),
+      scale: scale,
+      child: child,
+    );
   }
 }
