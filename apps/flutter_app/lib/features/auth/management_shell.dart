@@ -5770,7 +5770,7 @@ class _ManagementShellState extends State<ManagementShell> {
       backgroundColor: _figmaBackground.withValues(alpha: .78),
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(12)),
+        borderRadius: BorderRadius.zero,
       ),
       child: ManagementSidePanel(child: SafeArea(
         child: Column(
@@ -6139,10 +6139,8 @@ class _ManagementShellState extends State<ManagementShell> {
         textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
         primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
       ),
-      child: Scaffold(
-        backgroundColor: _figmaBackground,
+      child: ManagementDrawerScaffold(
         drawer: mobile ? _buildFigmaMobileDrawer() : null,
-        drawerScrimColor: Colors.black.withValues(alpha: 0.58),
         body: LiquidGlassScope(
           child: Stack(
             children: [

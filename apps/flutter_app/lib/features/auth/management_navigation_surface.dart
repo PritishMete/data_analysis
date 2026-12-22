@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
@@ -54,11 +56,59 @@ class ManagementSidePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassContainer.card(
+    shape: const LiquidRoundedRectangle(borderRadius: 0),
     useOwnLayer: true,
     settings: settings,
     quality: GlassQuality.premium,
     padding: padding,
     clipBehavior: Clip.antiAlias,
     child: child,
+  );
+}
+
+/// Only the page beneath the temporary drawer is filtered. The drawer and
+/// Scaffold's animated scrim are painted separately above it.
+class ManagementDrawerScaffold extends StatefulWidget {
+  const ManagementDrawerScaffold({super.key, required this.body, this.drawer});
+
+  final Widget body;
+  final Widget? drawer;
+
+  @override
+  State<ManagementDrawerScaffold> createState() =>
+      _ManagementDrawerScaffoldState();
+}
+
+class _ManagementDrawerScaffoldState extends State<ManagementDrawerScaffold> {
+  bool _open = false;
+
+  @override
+  void didUpdateWidget(ManagementDrawerScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.drawer == null) _open = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    drawer: widget.drawer,
+    drawerScrimColor: Colors.black.withValues(alpha: .18),
+    onDrawerChanged: (open) => setState(() => _open = open),
+    body: TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: _open && widget.drawer != null ? 2 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      child: widget.body,
+      builder: (context, sigma, child) => ImageFiltered(
+        enabled: sigma > 0,
+        imageFilter: ui.ImageFilter.blur(
+          sigmaX: sigma,
+          sigmaY: sigma,
+          tileMode: ui.TileMode.clamp,
+        ),
+        child: child,
+      ),
+    ),
   );
 }

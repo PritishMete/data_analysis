@@ -185,7 +185,7 @@ void main() {
       'child: SafeArea(',
     );
     expect(mobileDrawer, contains('ManagementSidePanel('));
-    expect(mobileDrawer, contains('Radius.circular(12)'));
+    expect(mobileDrawer, contains('borderRadius: BorderRadius.zero'));
 
     final mobileNavbar = region(
       'Widget _buildFigmaMobileViewport(',
