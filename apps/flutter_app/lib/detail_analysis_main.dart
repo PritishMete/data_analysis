@@ -12,6 +12,7 @@ import 'package:web/web.dart' as web;
 
 import 'app_colors.dart';
 import 'features/neural_chat/chat_composer.dart';
+import 'features/neural_chat/chat_message_surface.dart';
 import 'core/services/powerbi_detail_analysis_service.dart';
 import 'core/services/business_analysis_context.dart';
 import 'core/services/chat_reasoning_service.dart';
@@ -2216,9 +2217,6 @@ class _ChatMessageViewState extends State<_ChatMessageView> {
         message.result?['analyst_business_response'] is Map;
     final useSharedSelection =
         hasStructuredQualityResponse || hasStructuredBusinessResponse;
-    final color = message.user
-        ? TechColors.borderActive.withValues(alpha: .22)
-        : Colors.white.withValues(alpha: .06);
     return Align(
       alignment: message.user ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -2229,62 +2227,61 @@ class _ChatMessageViewState extends State<_ChatMessageView> {
               : double.infinity,
         ),
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(17),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              message.user ? 'YOU' : 'VIBE ANALYSIS',
-              style: TextStyle(
-                fontSize: 10,
-                letterSpacing: 1,
-                color: message.user
-                    ? TechColors.borderActive
-                    : CupertinoColors.secondaryLabel.resolveFrom(context),
-              ),
-            ),
-            const SizedBox(height: 6),
-            if (!hasStructuredQualityResponse && !hasStructuredBusinessResponse)
-              SelectableText(
-                message.text,
-                style: const TextStyle(fontSize: 13, height: 1.35),
-              ),
-            if (!message.user)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () async {
-                    await Clipboard.setData(
-                      ClipboardData(text: _copyText(message)),
-                    );
-                    if (!mounted) return;
-                    setState(() => _copied = true);
-                    Future<void>.delayed(const Duration(seconds: 2), () {
-                      if (mounted) setState(() => _copied = false);
-                    });
-                  },
-                  icon: Icon(_copied ? Icons.check : Icons.copy, size: 14),
-                  label: Text(_copied ? 'Copied' : 'Copy'),
+        child: ChatMessageSurface(
+          isUser: message.user,
+          detailed: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                message.user ? 'YOU' : 'VIBE ANALYSIS',
+                style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 1,
+                  color: message.user
+                      ? TechColors.borderActive
+                      : CupertinoColors.secondaryLabel.resolveFrom(context),
                 ),
               ),
-            if (message.result != null) ...[
-              const SizedBox(height: 14),
-              useSharedSelection
-                  ? SelectionArea(child: widget.resultBuilder(context, message))
-                  : widget.resultBuilder(context, message),
+              const SizedBox(height: 6),
+              if (!hasStructuredQualityResponse && !hasStructuredBusinessResponse)
+                SelectableText(
+                  message.text,
+                  style: const TextStyle(fontSize: 13, height: 1.35),
+                ),
+              if (!message.user)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: _copyText(message)),
+                      );
+                      if (!mounted) return;
+                      setState(() => _copied = true);
+                      Future<void>.delayed(const Duration(seconds: 2), () {
+                        if (mounted) setState(() => _copied = false);
+                      });
+                    },
+                    icon: Icon(_copied ? Icons.check : Icons.copy, size: 14),
+                    label: Text(_copied ? 'Copied' : 'Copy'),
+                  ),
+                ),
+              if (message.result != null) ...[
+                const SizedBox(height: 14),
+                useSharedSelection
+                    ? SelectionArea(child: widget.resultBuilder(context, message))
+                    : widget.resultBuilder(context, message),
+              ],
+              if (message.sessionSummary != null)
+                AnalystSessionSummary(summary: message.sessionSummary!),
+              if (!message.user && message.suggestions.isNotEmpty)
+                AnalystSuggestions(
+                  suggestions: message.suggestions,
+                  onSelected: widget.onSuggestionSelected,
+                ),
             ],
-            if (message.sessionSummary != null)
-              AnalystSessionSummary(summary: message.sessionSummary!),
-            if (!message.user && message.suggestions.isNotEmpty)
-              AnalystSuggestions(
-                suggestions: message.suggestions,
-                onSelected: widget.onSuggestionSelected,
-              ),
-          ],
+          ),
         ),
       ),
     );

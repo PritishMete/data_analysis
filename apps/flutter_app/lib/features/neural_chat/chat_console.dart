@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../dashboard/data_screen.dart';
 import 'chat_composer.dart';
+import 'chat_message_surface.dart';
 import 'key_picker.dart';
 
 // Height of the scrolling message list only — does NOT include the header,
@@ -261,27 +262,17 @@ class _ChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bubbleColor = isUser
-        ? CupertinoColors.activeBlue.withValues(alpha: 0.9)
-        : CupertinoColors.white.withValues(alpha: 0.08);
     final textColor = isUser ? CupertinoColors.white : CupertinoColors.label.resolveFrom(context);
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.72),
-        decoration: BoxDecoration(
-          color: bubbleColor,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isUser ? 16 : 4),
-            bottomRight: Radius.circular(isUser ? 4 : 16),
-          ),
+        child: ChatMessageSurface(
+          isUser: isUser,
+          child: Text(text, style: TextStyle(color: textColor, fontSize: 13, height: 1.3)),
         ),
-        child: Text(text, style: TextStyle(color: textColor, fontSize: 13, height: 1.3)),
       ),
     );
   }
