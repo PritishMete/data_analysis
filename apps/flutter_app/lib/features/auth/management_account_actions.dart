@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'management_control_glass.dart';
+import '../expenses/personal_expenses.dart';
 import 'management_exit_icon.dart';
 
 class ManagementAccountActions extends StatelessWidget {
@@ -42,6 +43,7 @@ class ManagementAccountActions extends StatelessWidget {
           ),
           const SizedBox(width: 16),
         ],
+        const ExpensesButton(),
         IconButton(
           tooltip: 'Profile',
           onPressed: onProfile,

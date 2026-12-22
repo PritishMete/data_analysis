@@ -1,0 +1,90 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
+
+import '../../core/auth/supabase_auth_service.dart';
+import '../../core/config/backend_origin.dart';
+
+typedef Fields = Map<String, dynamic>;
+typedef ExpenseCall = Future<Fields> Function(Fields data);
+
+Future<Fields> expenseRequest(String owner, Fields data) async {
+  final session = await InsightFlowSupabaseAuthService.ensureSession();
+  if (session == null || session.user.id != owner) return {'error': 'sign_in'};
+  final response = await http
+      .post(
+        Uri.parse('$insightFlowBackendOrigin/v1/authz/personal-expenses'),
+        headers: {
+          'Authorization': 'Bearer ${session.accessToken}',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode(data),
+      )
+      .timeout(const Duration(seconds: 30));
+  if (response.statusCode == 401 ||
+      InsightFlowSupabaseAuthService.currentSupabaseUser?.id != owner) {
+    return {'error': 'sign_in'};
+  }
+  final result = jsonDecode(utf8.decode(response.bodyBytes)) as Fields;
+  if (response.statusCode != 200 && result['error'] == null) {
+    return {'error': 'unavailable'};
+  }
+  return result;
+}
+
+int? parsePaise(String input) {
+  final match = RegExp(
+    r'^([0-9]{1,9})(?:\.([0-9]{1,2}))?$',
+  ).firstMatch(input.trim());
+  if (match == null) return null;
+  return int.parse(match[1]!) * 100 +
+      int.parse((match[2] ?? '').padRight(2, '0'));
+}
+
+final _indian = NumberFormat.decimalPattern('en_IN');
+String rupees(int value, {bool plain = false}) {
+  final whole = value.abs() ~/ 100;
+  final fraction = (value.abs() % 100).toString().padLeft(2, '0');
+  final number = plain ? '$whole' : _indian.format(whole);
+  return '${value < 0 ? '-' : ''}${plain ? '' : '₹'}$number.$fraction';
+}
+
+String monthOf(DateTime date) => DateFormat('yyyy-MM', 'en_US').format(date);
+String dateOf(DateTime date) => DateFormat('yyyy-MM-dd', 'en_US').format(date);
+
+class Ledger {
+  Ledger(this.rows, this.budget);
+  final List<Fields> rows;
+  final int budget;
+  int get spent => _total('expense');
+  int get income => _total('income');
+  int _total(String kind) => rows
+      .where((r) => r['kind'] == kind)
+      .fold<int>(0, (sum, r) => sum + (r['paise'] as int));
+  List<MapEntry<String, int>> get categories {
+    final totals = <String, int>{};
+    for (final r in rows.where((r) => r['kind'] == 'expense')) {
+      final key = r['category'] as String;
+      totals[key] = (totals[key] ?? 0) + (r['paise'] as int);
+    }
+    return totals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  }
+
+  Uint8List csv() {
+    String cell(String text) {
+      final safe = RegExp(r'^\s*[=+@-]').hasMatch(text) ? "'$text" : text;
+      return '"${safe.replaceAll('"', '""')}"';
+    }
+
+    final out = StringBuffer('\uFEFFDate,Type,Category,Description,INR\r\n');
+    for (final row in rows) {
+      out.write(
+        '${row['date']},${row['kind']},${cell(row['category'])},${cell(row['description'])},',
+      );
+      out.write('${rupees(row['paise'], plain: true)}\r\n');
+    }
+    return Uint8List.fromList(utf8.encode(out.toString()));
+  }
+}

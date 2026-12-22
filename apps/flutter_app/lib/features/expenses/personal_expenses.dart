@@ -1,0 +1,672 @@
+import 'dart:async';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/auth/supabase_auth_service.dart';
+import '../../core/interop/office_host.dart';
+import 'entry_editor.dart';
+import 'ledger.dart';
+
+const _blue = Color(0xff96c4ff);
+const _muted = Color(0xffb0bcd1);
+const _green = Color(0xff73e2c4);
+const _peach = Color(0xffffb5a2);
+
+class ExpensesButton extends StatelessWidget {
+  const ExpensesButton({super.key, this.labelled = false});
+  final bool labelled;
+  @override
+  Widget build(BuildContext context) {
+    if (!kIsWeb || isRunningInsideOffice) return const SizedBox.shrink();
+    void open() {
+      final owner = InsightFlowSupabaseAuthService.currentSupabaseUser?.id;
+      if (owner == null) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (ctx) => PersonalExpensesScreen(
+            owner: owner,
+            onExit: () => Navigator.pop(ctx),
+          ),
+        ),
+      );
+    }
+
+    const icon = Icon(Icons.account_balance_wallet_outlined, color: _blue);
+    return labelled
+        ? TextButton.icon(
+            onPressed: open,
+            icon: icon,
+            label: const Text('My expenses'),
+          )
+        : IconButton(tooltip: 'My expenses', onPressed: open, icon: icon);
+  }
+}
+
+class PersonalExpensesScreen extends StatefulWidget {
+  const PersonalExpensesScreen({
+    super.key,
+    required this.owner,
+    required this.onExit,
+    this.call,
+  });
+  final String owner;
+  final VoidCallback onExit;
+  final ExpenseCall? call;
+  @override
+  State<PersonalExpensesScreen> createState() => _SheetState();
+}
+
+class _SheetState extends State<PersonalExpensesScreen>
+    with WidgetsBindingObserver {
+  final _code = TextEditingController();
+  String? _challenge, _grant, _error;
+  Timer? _timer;
+  final _clock = ValueNotifier<int>(0);
+  DateTime? _deadline;
+  DateTime _month = DateUtils.addMonthsToMonthDate(DateTime.now(), 0);
+  Ledger? _ledger;
+  Fields? _editing;
+  bool _budget = false, _busy = false;
+  int _generation = 0;
+  int get _remaining => _deadline?.difference(DateTime.now()).inSeconds ?? 0;
+  Future<Fields> _send(Fields data) =>
+      widget.call?.call(data) ?? expenseRequest(widget.owner, data);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_grant != null &&
+        (_remaining <= 0 || state == AppLifecycleState.detached)) {
+      _lock();
+    }
+  }
+
+  void _revoke(String? key) {
+    if (key != null) {
+      unawaited(
+        _send({
+          'action': 'lock',
+          'grant': key,
+        }).then<void>((_) {}, onError: (Object _) {}),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    _revoke(_grant);
+    _code.dispose();
+    _clock.dispose();
+    super.dispose();
+  }
+
+  void _lock([String? reason]) {
+    _timer?.cancel();
+    _revoke(_grant);
+    _code.clear();
+    setState(() {
+      _generation++;
+      _challenge = _grant = null;
+      _deadline = null;
+      _ledger = null;
+      _editing = null;
+      _busy = false;
+      _error = reason;
+    });
+  }
+
+  Future<void> _run(Fields input, {DateTime? target}) async {
+    if (_busy) return;
+    if (_grant != null && _remaining <= 0) {
+      _lock();
+      return;
+    }
+    final generation = _generation;
+    final month = target ?? _month;
+    final start = DateTime.now();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final response = await _send({
+        ...input,
+        if (_grant != null) ...{'grant': _grant, 'month': monthOf(month)},
+      });
+      if (!mounted || generation != _generation) {
+        if (mounted) _revoke(response['grant']);
+        return;
+      }
+      final error = response['error'];
+      if (error == 'sign_in' ||
+          error == 'locked' ||
+          (_grant != null && _remaining <= 0)) {
+        _lock(
+          error == 'sign_in'
+              ? 'Sign in again to continue.'
+              : 'Sheet locked. Request a new code.',
+        );
+        return;
+      }
+      if (error != null) {
+        _error =
+            const {
+              'wait':
+                  'Wait a minute before resending. You can request up to five codes per hour.',
+              'invalid_code':
+                  'Incorrect or expired code. Check the latest email.',
+              'refresh':
+                  'The entry changed. Refresh the month before editing again.',
+              'invalid': 'Check the date, description and amount.',
+              'month_full': 'This month already has 5,000 entries.',
+            }[error] ??
+            'Service unavailable. Try again shortly.';
+        if (error == 'refresh') _editing = null;
+        return;
+      }
+      switch (input['action']) {
+        case 'request':
+          _challenge = response['challenge'] as String;
+          _code.clear();
+        case 'verify':
+          _code.clear();
+          _challenge = null;
+          _grant = response['grant'] as String;
+          _deadline = start.add(Duration(seconds: response['seconds'] as int));
+          _clock.value = _remaining;
+          _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+            if (_remaining <= 0) {
+              _lock('Your five minutes ended. Request a new code.');
+            } else {
+              _clock.value = _remaining;
+            }
+          });
+          _busy = false;
+          await _run({'action': 'list'});
+        default:
+          final rows = (response['entries'] as List).cast<Fields>();
+          _ledger = Ledger(rows, response['budget'] as int);
+          _editing = null;
+          _month = month;
+      }
+    } catch (_) {
+      if (mounted && generation == _generation) {
+        _error = _grant == null
+            ? 'Could not connect. Try again.'
+            : 'The response did not arrive. Refresh to check what was saved.';
+      }
+    } finally {
+      if (mounted && generation == _generation) setState(() => _busy = false);
+    }
+  }
+
+  Widget _panel(Widget child) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: const Color(0xff162033),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: const Color(0xff2b3951)),
+    ),
+    child: child,
+  );
+
+  Widget _unlock() {
+    final sent = _challenge != null;
+    void verify() {
+      if (_code.text.length == 8) {
+        _run({'action': 'verify', 'challenge': _challenge, 'code': _code.text});
+      }
+    }
+
+    return _panel(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.lock_outline_rounded, color: _blue, size: 34),
+          const SizedBox(height: 22),
+          Text(
+            sent ? 'Check your email' : 'Unlock your expense sheet',
+            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            sent
+                ? 'Enter the 8-digit code in this tab within five minutes.'
+                : 'Only you can open your records. Verify your sign-in email to view and edit expenses for five minutes.',
+            style: const TextStyle(color: _muted, height: 1.5),
+          ),
+          const SizedBox(height: 22),
+          if (sent) ...[
+            TextField(
+              controller: _code,
+              keyboardType: TextInputType.number,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              maxLength: 8,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => verify(),
+              decoration: const InputDecoration(labelText: 'Email code'),
+            ),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _busy || _code.text.length != 8 ? null : verify,
+                child: const Text('Unlock sheet'),
+              ),
+            ),
+            TextButton(
+              onPressed: _busy ? null : () => _run({'action': 'request'}),
+              child: const Text('Send a new code'),
+            ),
+          ] else
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _busy ? null : () => _run({'action': 'request'}),
+                icon: const Icon(Icons.mail_outline),
+                label: const Text('Email me a code'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _edit(Fields item, {bool budget = false}) => setState(() {
+    _editing = item;
+    _budget = budget;
+    _error = null;
+  });
+  Future<void> _export() async {
+    if (_remaining <= 0) {
+      _lock();
+      return;
+    }
+    try {
+      await FilePicker.platform.saveFile(
+        fileName: 'expenses-${monthOf(_month)}.csv',
+        bytes: _ledger!.csv(),
+      );
+    } catch (_) {
+      if (mounted && _grant != null) {
+        setState(() => _error = 'Could not save the CSV on this device.');
+      }
+    }
+  }
+
+  Widget _amount(String label, int amount, Color color) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(color: _muted)),
+      const SizedBox(height: 4),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          rupees(amount),
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 20,
+            color: color,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  List<Widget> _overview(Ledger sheet) {
+    final spent = sheet.spent, income = sheet.income, budget = sheet.budget;
+    final categories = sheet.categories;
+    return [
+      _panel(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Net this month', style: TextStyle(color: _muted)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                rupees(income - spent),
+                style: const TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(child: _amount('Income', income, _green)),
+                const SizedBox(width: 12),
+                Expanded(child: _amount('Expenses', spent, _peach)),
+              ],
+            ),
+            const Divider(height: 32),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    budget == 0
+                        ? 'Monthly budget'
+                        : spent > budget
+                        ? 'Over budget'
+                        : 'Left to spend',
+                    style: const TextStyle(color: _muted),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _edit({
+                          if (budget > 0) 'paise': budget,
+                        }, budget: true),
+                  child: Text(budget > 0 ? 'Edit budget' : 'Set budget'),
+                ),
+              ],
+            ),
+            if (budget > 0) ...[
+              Text('${rupees((budget - spent).abs())} of ${rupees(budget)}'),
+              const SizedBox(height: 10),
+              LinearProgressIndicator(
+                value: (spent / budget).clamp(0.0, 1.0),
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(6),
+                color: spent > budget ? _peach : _blue,
+              ),
+            ],
+          ],
+        ),
+      ),
+      if (categories.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        _panel(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Spending by category',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
+              ),
+              for (final e in categories) ...[
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(child: Text(e.key)),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(rupees(e.value))),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: e.value / spent,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(4),
+                  color: _green,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ];
+  }
+
+  Widget _sheet(Ledger sheet, double width) {
+    final overview = Column(children: _overview(sheet));
+    final rows = _panel(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Entries (${sheet.rows.length})',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Save this month as a CSV',
+                onPressed: sheet.rows.isEmpty || _busy ? null : _export,
+                icon: const Icon(Icons.download_outlined),
+              ),
+            ],
+          ),
+          FilledButton.icon(
+            onPressed: _busy ? null : () => _edit({}),
+            icon: const Icon(Icons.add),
+            label: const Text('Add entry'),
+          ),
+          if (sheet.rows.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 24, bottom: 12),
+              child: Text(
+                'No entries this month. Add an expense or income to get started.',
+                style: TextStyle(color: _muted, height: 1.5),
+              ),
+            ),
+          for (final row in sheet.rows)
+            InkWell(
+              onTap: _busy ? null : () => _edit(row),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                decoration: const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: Color(0xff2b3951))),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            row['description'],
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            "${row['date'].toString().substring(8)} · ${row['category']}",
+                            style: const TextStyle(color: _muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      flex: 2,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          "${row['kind'] == 'income' ? '+' : '−'}${rupees(row['paise'])}",
+                          style: TextStyle(
+                            color: row['kind'] == 'income' ? _green : _peach,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, color: _muted, size: 18),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (width < 740) {
+      return Column(children: [overview, const SizedBox(height: 16), rows]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 4, child: overview),
+        const SizedBox(width: 20),
+        Expanded(flex: 6, child: rows),
+      ],
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    final open = _grant != null;
+    final width = MediaQuery.sizeOf(context).width;
+    return Scaffold(
+      backgroundColor: const Color(0xff0c1321),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        leading: IconButton(
+          onPressed: widget.onExit,
+          tooltip: 'Close sheet',
+          icon: const Icon(Icons.arrow_back),
+        ),
+        title: const Text('My expenses', style: TextStyle(fontSize: 18)),
+        actions: open
+            ? [
+                ValueListenableBuilder<int>(
+                  valueListenable: _clock,
+                  builder: (context, seconds, _) => Text(
+                    '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
+                    style: const TextStyle(color: _muted),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Lock now',
+                  onPressed: _lock,
+                  icon: const Icon(Icons.lock_outline),
+                ),
+              ]
+            : null,
+      ),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SingleChildScrollView(
+            key: ValueKey(
+              !open
+                  ? 'locked'
+                  : _editing == null
+                  ? monthOf(_month)
+                  : 'editor',
+            ),
+            padding: EdgeInsets.fromLTRB(16, open ? 8 : 48, 16, 40),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: open && _editing == null ? 1040 : 440,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_busy) const LinearProgressIndicator(),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(color: _peach),
+                      ),
+                    ),
+                  if (!open)
+                    _unlock()
+                  else if (_editing != null)
+                    _panel(
+                      EntryEditor(
+                        month: _month,
+                        item: _editing!,
+                        budget: _budget,
+                        busy: _busy,
+                        onCancel: () => setState(() {
+                          _editing = null;
+                          _error = null;
+                        }),
+                        onSubmit: (data) => _run(data),
+                      ),
+                    )
+                  else ...[
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Previous month',
+                          onPressed: _busy || monthOf(_month) == '2000-01'
+                              ? null
+                              : () => _run(
+                                  {'action': 'list'},
+                                  target: DateUtils.addMonthsToMonthDate(
+                                    _month,
+                                    -1,
+                                  ),
+                                ),
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                        Expanded(
+                          child: Text(
+                            DateFormat('MMMM yyyy', 'en_US').format(_month),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Next month',
+                          onPressed: _busy || monthOf(_month) == '2099-12'
+                              ? null
+                              : () => _run(
+                                  {'action': 'list'},
+                                  target: DateUtils.addMonthsToMonthDate(
+                                    _month,
+                                    1,
+                                  ),
+                                ),
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                        IconButton(
+                          tooltip: 'Refresh month',
+                          onPressed: _busy
+                              ? null
+                              : () => _run({'action': 'list'}),
+                          icon: const Icon(Icons.refresh),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    if (_ledger != null) _sheet(_ledger!, width),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: ThemeData.dark(useMaterial3: true).copyWith(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: _blue,
+        brightness: Brightness.dark,
+      ),
+      inputDecorationTheme: const InputDecorationTheme(
+        border: OutlineInputBorder(),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+      ),
+    ),
+    child: Builder(builder: _body),
+  );
+}
