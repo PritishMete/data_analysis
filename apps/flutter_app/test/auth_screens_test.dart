@@ -140,6 +140,30 @@ void main() {
     expect(find.textContaining('If this email is registered'), findsOneWidget);
   });
 
+  testWidgets('onboarding fields and actions share the flat glass preset', (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await pumpFigmaAuth(tester, FigmaAuthFormScaffold(
+      title: 'Profile', subtitle: 'Workspace',
+      children: [
+        FigmaAuthTextField(controller: controller, placeholder: 'Name'),
+        FigmaAuthSelectField(label: 'Country', value: null, placeholder: 'Choose', onTap: () {}),
+        FigmaAuthButton(glass: true, label: 'Continue', enabled: true,
+          onTap: () {}, child: const Text('Continue')),
+      ],
+    ), const Size(1280, 720));
+    await tester.pump(const Duration(milliseconds: 100));
+    final controls = find.byType(AdaptiveGlass);
+    expect(controls, findsNWidgets(3));
+    expect(tester.widget<AdaptiveGlass>(controls.first).settings.thickness, inExclusiveRange(10, 14.67));
+    await tester.pump(const Duration(milliseconds: 200));
+    for (final glass in tester.widgetList<AdaptiveGlass>(controls)) {
+      expect(glass.settings.thickness, 14.67);
+      expect(glass.settings.fresnelStrength, 0.12);
+      expect(glass.settings.edgeAbsorption, 0.0);
+    }
+  });
+
   testWidgets('glass animates to the flat rim preset on both forms', (tester) async {
     await pumpFigmaAuth(tester, const SignInScreen(), const Size(1440, 1040));
     final controls = find.byType(AdaptiveGlass);

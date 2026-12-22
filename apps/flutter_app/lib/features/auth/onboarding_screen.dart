@@ -199,10 +199,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _flowCard({required IconData icon, required String title, required String subtitle, required String tag, required VoidCallback onTap}) {
-    return authGlassControl(child: Material(
+    return AuthGlassControl(field: true, child: Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(18),
@@ -356,7 +356,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _input(TextEditingController controller, String hint, IconData icon, {TextInputType keyboard = TextInputType.text, bool obscure = false, Widget? suffix}) {
-    return authGlassControl(child: Padding(
+    return AuthGlassControl(field: true, child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       child: TextField(
         controller: controller,

@@ -1,21 +1,59 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-Widget authGlassControl({required Widget child, bool primary = false}) {
-  final radius = BorderRadius.circular(16);
-  return ClipRRect(
-    borderRadius: radius,
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+import '../../liquid_glass_widgets.dart' show AdaptiveGlass, LiquidGlassSettings,
+    LiquidRoundedRectangle, LiquidRoundedSuperellipse;
+
+/// Shared glass for authentication and onboarding fields and actions.
+class AuthGlassControl extends StatelessWidget {
+  const AuthGlassControl({
+    super.key,
+    required this.child,
+    this.field = false,
+    this.primary = false,
+  });
+
+  final Widget child;
+  final bool field;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(field ? 12 : 24);
+    const target = LiquidGlassSettings(
+      blur: 4,
+      thickness: 14.67,
+      fresnelStrength: 0.12,
+      edgeAbsorption: 0.0,
+      glassColor: Color.fromRGBO(255, 255, 255, 0.08),
+      lightAngle: 0.75 * math.pi,
+      lightIntensity: 0.7,
+      saturation: 1.2,
+      glowIntensity: 0,
+      shadowElevation: 0,
+    );
+    final start = target.copyWith(thickness: 10, fresnelStrength: 1);
+    return TweenAnimationBuilder<double>(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      tween: Tween(begin: 0.0, end: 1.0),
+      builder: (context, t, content) => AdaptiveGlass(
+        shape: field
+            ? const LiquidRoundedSuperellipse(borderRadius: 12)
+            : const LiquidRoundedRectangle(borderRadius: 24),
+        allowElevation: false,
+        settings: t == 1 ? target : LiquidGlassSettings.lerp(start, target, t),
+        child: content!,
+      ),
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
-          border: Border.all(color: primary ? const Color(0x99C2FFE2) : const Color(0x40FFFFFF)),
-          color: primary ? null : const Color(0x1AFFFFFF),
+          border: Border.all(color: primary ? const Color(0xAAC2FFE2) : const Color(0x55FFFFFF)),
           gradient: primary
               ? const LinearGradient(
                   begin: Alignment.topLeft,
@@ -26,8 +64,8 @@ Widget authGlassControl({required Widget child, bool primary = false}) {
         ),
         child: child,
       ),
-    ),
-  );
+    );
+  }
 }
 
 abstract final class FigmaAuthColors {
@@ -141,10 +179,10 @@ class FigmaAuthTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       borderSide: const BorderSide(color: Colors.transparent),
     );
-    return authGlassControl(child: TextField(
+    return AuthGlassControl(field: true, child: TextField(
       controller: controller, enabled: enabled, obscureText: obscureText,
       keyboardType: keyboardType, textInputAction: textInputAction,
       onSubmitted: onSubmitted, inputFormatters: inputFormatters,
@@ -213,14 +251,14 @@ class FigmaAuthSelectField extends StatelessWidget {
       FigmaAuthLabel(label),
       SizedBox(
         height: 46,
-        child: authGlassControl(child: OutlinedButton(
+        child: AuthGlassControl(field: true, child: OutlinedButton(
           onPressed: onTap,
           style: OutlinedButton.styleFrom(
             backgroundColor: Colors.transparent,
             foregroundColor: FigmaAuthColors.text,
             disabledForegroundColor: FigmaAuthColors.muted,
             side: BorderSide.none,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             padding: const EdgeInsets.symmetric(horizontal: 12),
           ),
           child: Row(
@@ -331,12 +369,12 @@ class FigmaAuthButton extends StatelessWidget {
           disabledBackgroundColor: glass ? Colors.transparent : FigmaAuthColors.raised,
           disabledForegroundColor: FigmaAuthColors.muted,
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(glass ? 24 : 16)),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
         child: child,
       );
-    return glass ? authGlassControl(primary: primary && enabled, child: button) : button;
+    return glass ? AuthGlassControl(primary: primary && enabled, child: button) : button;
   }
 }
 
