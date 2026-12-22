@@ -5803,29 +5803,36 @@ class _ManagementShellState extends State<ManagementShell> {
           decoration: const BoxDecoration(
             border: Border(bottom: BorderSide(color: _figmaLine)),
           ),
-          child: _navbarSearch(
-            collapsedContent: Row(
-              children: [
-                const ManagementMenuButton(),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: viewport.maxWidth < 420
-                      ? const SizedBox.shrink()
-                      : const Text(
-                          '◈ InsightFlow',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: _figmaText,
-                            fontSize: 20,
-                            height: 1.45,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _navbarSearch(
+                  collapsedContent: Row(
+                    children: [
+                      const ManagementMenuButton(),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: viewport.maxWidth < 420
+                            ? const SizedBox.shrink()
+                            : const Text(
+                                '◈ InsightFlow',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: _figmaText,
+                                  fontSize: 20,
+                                  height: 1.45,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
-                _workspaceAccountActions(),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              _workspaceAccountActions(),
+            ],
           ),
         ),
         Expanded(
