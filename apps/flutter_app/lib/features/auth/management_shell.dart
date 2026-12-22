@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../app_colors.dart';
 import 'management_exit_icon.dart';
+import 'management_dashboard_card.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
@@ -1371,17 +1372,9 @@ class _ManagementShellState extends State<ManagementShell> {
       ));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
+      ManagementDashboardCard(
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF2B1F4A), Color(0xFF151922)],
-          ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .75)),
-        ),
+        accent: const Color(0xFFA995FF),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _eyebrow(readOnly ? 'READ-ONLY WORKSPACE' : _uiRoleLabel().toUpperCase()),
           const SizedBox(height: 9),
@@ -1402,13 +1395,9 @@ class _ManagementShellState extends State<ManagementShell> {
         final gap = 10.0;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(spacing: gap, runSpacing: gap, children: metrics.map((metric) =>
-          SizedBox(width: width, child: Container(
+          SizedBox(width: width, child: ManagementDashboardCard(
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF151922),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF2B3344)),
-            ),
+            radius: 12,
             child: Row(children: [
               Icon(metric.$3, color: const Color(0xFF66DFE8), size: 22),
               const SizedBox(width: 11),
@@ -1429,7 +1418,7 @@ class _ManagementShellState extends State<ManagementShell> {
         ).toList());
       }),
       const SizedBox(height: 13),
-      _glassRow(
+      ManagementDashboardCard(
         padding: const EdgeInsets.all(15),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(readOnly ? Icons.visibility_outlined : Icons.info_outline,
@@ -1442,7 +1431,7 @@ class _ManagementShellState extends State<ManagementShell> {
       ),
       if (teamWorkspace) ...[
         const SizedBox(height: 13),
-        _sectionSkeletonPanel(child: Column(
+        ManagementDashboardCard(padding: const EdgeInsets.all(15), child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(readOnly ? 'Authorized people' : 'Team members',
@@ -1550,15 +1539,8 @@ class _ManagementShellState extends State<ManagementShell> {
     final latest = audit.take(5).toList();
 
     Widget panel(String title, IconData icon, Widget child, {Widget? action}) =>
-        Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF151922),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF2B3344).withValues(alpha: .88)),
-            boxShadow: const [
-              BoxShadow(color: Color(0x10000000), blurRadius: 18, offset: Offset(0, 4)),
-            ],
-          ),
+        ManagementDashboardCard(
+          radius: 12,
           padding: const EdgeInsets.all(15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1578,18 +1560,10 @@ class _ManagementShellState extends State<ManagementShell> {
         );
 
     Widget metric(String label, String value, String detail, IconData icon, Color accent) =>
-        Container(
+        ManagementDashboardCard(
           constraints: const BoxConstraints(minHeight: 116),
           padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [accent.withValues(alpha: .13), const Color(0xFF151922)],
-            ),
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: accent.withValues(alpha: .9)),
-          ),
+          radius: 11, accent: accent,
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
               width: 43, height: 43,
@@ -5210,18 +5184,9 @@ class _ManagementShellState extends State<ManagementShell> {
             if (accessMode.isNotEmpty)
               accessMode == 'copy_only' ? 'Authorized copy' : 'Original access',
           ].join(' · ');
-    return Container(
+    return ManagementDashboardCard(
       width: width,
       height: 168,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _figmaLine),
-        gradient: const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Color(0xFF1B1F28), _figmaPanel],
-        ),
-      ),
       child: Stack(
         children: [
           const Positioned(
@@ -5300,18 +5265,9 @@ class _ManagementShellState extends State<ManagementShell> {
           event['dataset_name'].toString(),
           event['created_at']?.toString().split('T').first ?? '—',
         )).toList();
-    return Container(
+    return ManagementDashboardCard(
       width: width,
       height: 296,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _figmaLine),
-        gradient: const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Color(0xFF1B1F28), _figmaPanel],
-        ),
-      ),
       child: Stack(
         children: [
           const Positioned(
@@ -5480,16 +5436,8 @@ class _ManagementShellState extends State<ManagementShell> {
           top: 216,
           right: 32,
           height: 176,
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [Color(0xFF2B1F4A), Color(0xFF141F29)],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _figmaLine),
-            ),
+          child: ManagementDashboardCard(
+            accent: const Color(0xFFA995FF),
             child: Stack(
               children: [
                 const Positioned(
@@ -5995,16 +5943,10 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
           ),
           const SizedBox(height: 24),
-          Container(
+          ManagementDashboardCard(
             constraints: const BoxConstraints(minHeight: 176),
             padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF2B1F4A), Color(0xFF141F29)],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _figmaLine),
-            ),
+            accent: const Color(0xFFA995FF),
             child: Wrap(
               spacing: 24,
               runSpacing: 20,
