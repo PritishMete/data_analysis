@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../../theme/flat_glass_settings.dart';
+
 class ChatComposer extends StatefulWidget {
   const ChatComposer({
     super.key,
@@ -108,7 +110,9 @@ class _ChatComposerState extends State<ChatComposer> {
           },
           shape: LiquidRoundedSuperellipse(borderRadius: _wrapped ? 12 : 22),
           useOwnLayer: true,
-          quality: GlassQuality.premium,
+          // Standard passes the calibrated thickness through unchanged on web.
+          quality: GlassQuality.standard,
+          settings: flatGlassSettings,
           interactionBehavior: GlassInteractionBehavior.full,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           bottom: Padding(
