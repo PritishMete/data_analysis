@@ -4834,11 +4834,8 @@ class _ManagementShellState extends State<ManagementShell> {
       top: 0,
       width: 216,
       bottom: 0,
-      child: ManagementNavigationSurface(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.zero,
-          border: Border.all(color: _figmaLine),
-        ),
+      child: ManagementSidePanel(
+        padding: const EdgeInsets.all(1),
         child: Stack(
           children: [
             const Positioned(
@@ -5679,10 +5676,8 @@ class _ManagementShellState extends State<ManagementShell> {
     final navigation = _figmaNavigationItems();
     return SizedBox(
       width: 72,
-      child: ManagementNavigationSurface(
-        decoration: const BoxDecoration(
-          border: Border(right: BorderSide(color: _figmaLine)),
-        ),
+      child: ManagementSidePanel(
+        padding: const EdgeInsets.only(right: 1),
         child: Stack(
           children: [
             const Positioned(
@@ -5775,9 +5770,9 @@ class _ManagementShellState extends State<ManagementShell> {
       backgroundColor: _figmaBackground.withValues(alpha: .78),
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.zero,
+        borderRadius: BorderRadius.all(Radius.circular(12)),
       ),
-      child: ManagementNavigationSurface(child: SafeArea(
+      child: ManagementSidePanel(child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
