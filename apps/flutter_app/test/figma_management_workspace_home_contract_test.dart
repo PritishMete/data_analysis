@@ -184,6 +184,11 @@ void main() {
     expect(mobileNavbar, contains('ManagementMenuButton()'));
     expect(mobileNavbar, contains('_navbarSearch('));
     expect(mobileNavbar, contains('collapsedContent: Row('));
+    // Account actions start with Expenses and stay outside the expanding field.
+    expect(
+      mobileNavbar.replaceAll(RegExp(r'\s+'), ''),
+      contains('],),),),constSizedBox(width:8),_workspaceAccountActions(),'),
+    );
   });
 
 
