@@ -149,7 +149,7 @@ void main() {
 
     final desktopFrame = region(
       'Widget _buildFigmaDesktopFrame(',
-      'Widget _drawerItem(',
+      'ManagementDrawerDestination _drawerItem(',
     );
     expect(desktopFrame, contains('return ClipRect('));
     expect(desktopFrame, isNot(contains('ClipRRect(')));
@@ -160,6 +160,8 @@ void main() {
     );
     expect(desktopNavbar, isNot(contains('borderRadius:')));
     expect(desktopNavbar, contains('ManagementMenuButton()'));
+    expect(desktopNavbar.indexOf('Icon(CupertinoIcons.search'),
+        greaterThan(desktopNavbar.indexOf('Search anything')));
 
     final tabletNavbar = region(
       'Widget _buildFigmaTabletViewport(',
@@ -216,6 +218,7 @@ void main() {
     expect(view, contains(r'_figmaNavigationTap(item.$1)'));
     expect(view, contains(r'_figmaNavigationActive(item.$1)'));
     expect(view, contains('ListView'));
+    expect(view, contains('ManagementDrawerMenu('));
     expect(view, contains('Settings & help'));
     expect(view, contains('View datasets'));
     expect(view, isNot(contains('insightsActive')));

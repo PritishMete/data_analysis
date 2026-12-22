@@ -11,6 +11,7 @@ import '../../app_colors.dart';
 import 'management_control_glass.dart';
 import '../../theme/flat_glass_settings.dart';
 import 'management_exit_icon.dart';
+import 'management_drawer_menu.dart';
 import 'management_account_actions.dart';
 import 'management_dashboard_card.dart';
 import 'management_navigation_surface.dart';
@@ -4242,7 +4243,7 @@ class _ManagementShellState extends State<ManagementShell> {
             decoration: InputDecoration(
               hintText: 'Search people, datasets, or insights…',
               hintStyle: const TextStyle(color: Color(0xFF8FB3D4), fontSize: 11),
-              prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFFBBD8F2), size: 20),
+              suffixIcon: const Icon(CupertinoIcons.search, color: Color(0xFFBBD8F2), size: 20),
               filled: true, fillColor: Colors.transparent,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
               enabledBorder: OutlineInputBorder(
@@ -4842,16 +4843,19 @@ class _ManagementShellState extends State<ManagementShell> {
                       : null,
                   child: const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 14),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Search anything…    ⌘ K',
-                        style: TextStyle(
-                          color: _figmaMuted,
-                          fontSize: 13,
-                          height: 1.45,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Search anything…    ⌘ K',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: _figmaMuted, fontSize: 13, height: 1.45),
+                          ),
                         ),
-                      ),
+                        SizedBox(width: 8),
+                        Icon(CupertinoIcons.search, size: 20, color: _figmaText),
+                      ],
                     ),
                   ),
                 ),
@@ -5416,48 +5420,18 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  Widget _drawerItem({
+  ManagementDrawerDestination _drawerItem({
     required String label,
     required bool active,
     required VoidCallback? onTap,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap == null
-              ? null
-              : () {
-                  Navigator.of(context).pop();
-                  onTap();
-                },
-          borderRadius: BorderRadius.circular(10),
-          child: Ink(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: active ? _figmaRaised : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              border: active ? Border.all(color: _figmaLine) : null,
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: active ? _figmaViolet : _figmaMuted,
-                  fontSize: 14,
-                  height: 1.45,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  }) => (
+    label: label,
+    active: active,
+    onTap: onTap == null ? null : () {
+      Navigator.of(context).pop();
+      onTap();
+    },
+  );
 
   Widget _buildNavigationDrawer() {
     final navigation = _figmaNavigationItems();
@@ -5490,12 +5464,16 @@ class _ManagementShellState extends State<ManagementShell> {
                 padding: EdgeInsets.zero,
                 primary: false,
                 children: [
-                  for (final item in navigation)
-                    _drawerItem(
-                      label: '${item.$3} ${item.$2}',
-                      active: _figmaNavigationActive(item.$1),
-                      onTap: _figmaNavigationTap(item.$1),
-                    ),
+                  ManagementDrawerMenu(
+                    items: [
+                      for (final item in navigation)
+                        _drawerItem(
+                          label: '${item.$3} ${item.$2}',
+                          active: _figmaNavigationActive(item.$1),
+                          onTap: _figmaNavigationTap(item.$1),
+                        ),
+                    ],
+                  ),
                   if (wide && _sectionAllowed(ManagementSection.dataAccess))
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
