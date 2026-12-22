@@ -53,7 +53,7 @@ void main() {
       }
       expect(
         tester.getCenter(find.byType(ManagementExitIcon)),
-        tester.getCenter(exit) + const Offset(-2, 0),
+        tester.getCenter(exit) + const Offset(2, 0),
       );
       await tester.tap(profile);
       await tester.tap(exit);

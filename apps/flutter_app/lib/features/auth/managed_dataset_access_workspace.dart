@@ -15,47 +15,11 @@ import '../../core/auth/supabase_auth_service.dart';
 import '../../core/services/diagnostic_telemetry_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import 'dataset_preview_read.dart';
+import 'dataset_upload_dialog.dart';
 import 'management_navigation.dart';
 import 'management_shimmer.dart';
 
 String _managedDatasetSha256(Uint8List bytes) => sha256.convert(bytes).toString();
-
-class _DatasetUploadProgressRing extends StatelessWidget {
-  const _DatasetUploadProgressRing({required this.progress});
-
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final determinate = progress > 0;
-    final percent = (progress.clamp(0.0, 1.0) * 100).round();
-    return Semantics(
-      label: determinate
-          ? 'Dataset upload $percent percent complete'
-          : 'Preparing dataset upload',
-      value: determinate ? '$percent%' : null,
-      child: SizedBox(
-        width: 58,
-        height: 58,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            CircularProgressIndicator(
-              value: determinate ? progress.clamp(0.0, 1.0) : null,
-              strokeWidth: 7,
-              backgroundColor: Colors.white.withValues(alpha: .14),
-              color: const Color(0xFF42D6FF),
-            ),
-            if (determinate)
-              Text('$percent%', style: const TextStyle(
-                color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700,
-              )),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class ManagedDatasetAccessWorkspace extends StatefulWidget {
   const ManagedDatasetAccessWorkspace({
@@ -2040,7 +2004,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     _uploadStatus = 'Preparing upload…';
     _pendingFilename = null;
     if (mounted) setState(() {});
-    DialogRoute<void>? uploadDialogRoute;
+    DialogRoute<bool>? uploadDialogRoute;
+    var uploadAgain = false;
     try {
       // Keep the native/browser file picker immediate; ask for the dataset
       // label before resolving remote scope or starting the upload.
@@ -2169,47 +2134,49 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         }
       }
 
+      if (!mounted) return;
       _cancelUploadRequested = false;
       _uploadProgress = 0;
-      _uploadStatus = 'Sending CSV and waiting for storage confirmation…';
+      final start = Completer<bool>();
       StateSetter? updateUploadDialog;
+      final route = DialogRoute<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            updateUploadDialog = setDialogState;
+            return DatasetUploadDialog(
+              filename: file.name,
+              bytes: file.size,
+              progress: start.isCompleted ? _uploadProgress : null,
+              onStart: () {
+                if (start.isCompleted) return;
+                setDialogState(() => start.complete(true));
+              },
+              onCancel: () {
+                if (start.isCompleted) {
+                  _cancelUploadRequested = true;
+                  _activeUploadClient?.close();
+                }
+                Navigator.of(dialogContext).pop(false);
+              },
+              onAgain: () => Navigator.of(dialogContext).pop(true),
+            );
+          },
+        ),
+      );
+      uploadDialogRoute = route;
+      unawaited(Navigator.of(context, rootNavigator: true).push(route).then((_) {
+        updateUploadDialog = null;
+        if (!start.isCompleted) start.complete(false);
+      }));
+      if (!await start.future || !mounted || _cancelUploadRequested) return;
+      setState(() => _uploadStatus = 'Sending CSV and waiting for storage confirmation…');
       final uploadClient = http.Client();
       _activeUploadClient = uploadClient;
-      if (mounted) {
-        setState(() {});
-        final navigator = Navigator.of(context, rootNavigator: true);
-        final route = DialogRoute<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialogState) {
-            updateUploadDialog = setDialogState;
-            return AlertDialog(
-            backgroundColor: const Color(0xFF0B1725),
-            title: const Text('Importing dataset', style: TextStyle(color: Colors.white)),
-            content: Row(children: [
-              _DatasetUploadProgressRing(progress: _uploadProgress),
-              const SizedBox(width: 12),
-              Expanded(child: Text(_uploadStatus, style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
-            ]),
-            actions: [
-              if (_uploadProgress < 0.99) TextButton(
-                onPressed: () {
-                  _cancelUploadRequested = true;
-                  updateUploadDialog = null;
-                  _activeUploadClient?.close();
-                  Navigator.of(dialogContext).pop();
-                },
-                child: const Text('CANCEL UPLOAD'),
-              ).withManagementGlass(radius: 24),
-            ],
-          );
-          }),
-        );
-        uploadDialogRoute = route;
-        unawaited(navigator.push(route));
-      }
       final reservation = await _post('/v1/managed-datasets/oracle/uploads',
           {'size': file.size}, headersOverride: uploadHeaders);
+      if (_cancelUploadRequested || !mounted) return;
       final partBytes = reservation['part_bytes'] as int;
       final urls = (reservation['urls'] as List).cast<String>();
       final uploadId = reservation['upload_id'] as String;
@@ -2264,6 +2231,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         }
         await Future.wait(batch);
       }
+      if (_cancelUploadRequested || !mounted) return;
       Future<http.StreamedResponse> sendUpload({String? replaceId, bool confirmDuplicate = false}) {
         final request = http.Request('POST', Uri.parse(
             '$insightFlowBackendBaseUrl/v1/managed-datasets/oracle/uploads/$uploadId/complete'));
@@ -2353,6 +2321,10 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       updateUploadDialog?.call(() {});
       await _load();
       if (!mounted) return;
+      uploadAgain = await route.popped.timeout(
+        const Duration(seconds: 1), onTimeout: () => false,
+      ) == true;
+      if (!mounted) return;
       if (datasetResult['content_unchanged'] == true) {
         _snack('Identical CSV already exists. The existing dataset was kept; no duplicate data was uploaded.');
       } else {
@@ -2383,6 +2355,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         _uploading = false;
       }
     }
+    if (uploadAgain && mounted) await _upload(datasetId: datasetId);
   }
 
   Future<void> _deleteDataset() async {
