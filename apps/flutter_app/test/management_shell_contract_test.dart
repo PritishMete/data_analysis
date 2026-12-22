@@ -22,7 +22,7 @@ void main() {
   test('People search cannot bypass role-aware section policy', () {
     final source = _shellSource();
     final searchStart = source.indexOf('void _submitNavbarSearch(');
-    final searchEnd = source.indexOf('Widget _navbarSearch()', searchStart);
+    final searchEnd = source.indexOf('Widget _navbarSearch(', searchStart);
     expect(searchStart, greaterThanOrEqualTo(0));
     expect(searchEnd, greaterThan(searchStart));
     final handler = source.substring(searchStart, searchEnd);
