@@ -502,7 +502,7 @@ class _CompanyRegistrationScreenState
           const FigmaAuthLabel('EMAIL *'),
           SizedBox(
             height: kProfileFieldHeight,
-            child: FigmaAuthSurface(
+            child: AuthGlassControl(field: true, child: Padding(
               padding: const EdgeInsets.all(12),
               child: Align(
                 alignment: Alignment.centerLeft,
@@ -522,7 +522,7 @@ class _CompanyRegistrationScreenState
                                       ),
                 ),
               ),
-            ),
+            )),
           ),
         ],
       );
@@ -533,7 +533,7 @@ class _CompanyRegistrationScreenState
           const FigmaAuthLabel('EMPLOYEE ID'),
           SizedBox(
             height: kProfileFieldHeight,
-            child: FigmaAuthSurface(
+            child: AuthGlassControl(field: true, child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: const Align(
                 alignment: Alignment.centerLeft,
@@ -548,7 +548,7 @@ class _CompanyRegistrationScreenState
                                       ),
                 ),
               ),
-            ),
+            )),
           ),
         ],
       );

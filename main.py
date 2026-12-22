@@ -2665,11 +2665,7 @@ async def powerbi_business_analysis(
             result["dashboard_context"] = dashboard
             if query and re.search(r"\b(?:generate|create|current)\b.*\breport\b|\breport\b.*\b(?:generate|create)\b", query, re.IGNORECASE):
                 from uuid import uuid4
-                from xml.sax.saxutils import escape
-                from reportlab.lib import colors
-                from reportlab.lib.pagesizes import letter
-                from reportlab.lib.styles import getSampleStyleSheet
-                from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+                from pdfme import PDF
 
                 query_text = query.casefold().replace("-", "_")
                 report_type = next((kind for kind in ("comparison", "filtered", "executive", "detailed", "context_inherited") if kind in query_text), "detailed")
@@ -2679,26 +2675,32 @@ async def powerbi_business_analysis(
                 report_root = Path(tempfile.gettempdir()) / "insightflow_reports"
                 report_root.mkdir(parents=True, exist_ok=True)
                 report_path = report_root / report_filename
-                styles = getSampleStyleSheet()
-                document = SimpleDocTemplate(str(report_path), pagesize=letter, title="Business Analysis Report")
-                story = [Paragraph("Business Analysis Report", styles["Title"]), Spacer(1, 12)]
-                story.append(Paragraph(f"Report type: {escape(report_type.title())}", styles["Normal"]))
-                story.append(Paragraph(f"Scope: {escape(', '.join(f'{key}={value}' for key, value in report_scope.items()))}", styles["Normal"]))
-                story.append(Spacer(1, 12))
-                kpi_rows = [["Metric", "Observed value"]] + [
-                    [
-                        item["label"],
-                        f"INR {item['value']}"
-                        if item["label"].casefold() in {"revenue", "profit"}
-                        else item["value"],
-                    ]
-                    for item in result["analyst_business_response"]["kpis"]
-                ]
-                kpi_table = Table(kpi_rows, repeatRows=1)
-                kpi_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17324D")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("GRID", (0, 0), (-1, -1), .4, colors.grey), ("PADDING", (0, 0), (-1, -1), 6)]))
-                story.extend([kpi_table, Spacer(1, 12), Paragraph("Key observations", styles["Heading2"])])
-                story.extend(Paragraph(f"• {escape(text)}", styles["BodyText"]) for text in result["analyst_business_response"]["key_insights"])
-                document.build(story)
+                # The built-in PDF fonts use WinAnsi encoding.
+                def pdf_text(value):
+                    return str(value).encode("cp1252", errors="replace").decode("latin1")
+
+                document = PDF(page_size="letter", margin=72)
+                document.add_page()
+                document.text({".b;s:18": "Business Analysis Report"}, text_align="c")
+                document.page.y += 12
+                document.text(f"Report type: {report_type.title()}")
+                scope = ", ".join(f"{key}={value}" for key, value in report_scope.items())
+                document.text(pdf_text(f"Scope: {scope}"))
+                document.page.y += 12
+                header = {"b": True, "c": 1, "cell_fill": "#17324D"}
+                rows = [[{".": label, "style": header.copy()} for label in ("Metric", "Observed value")]]
+                for item in result["analyst_business_response"]["kpis"]:
+                    label, value = item["label"], item["value"]
+                    if label.casefold() in {"revenue", "profit"}:
+                        value = f"INR {value}"
+                    rows.append([pdf_text(label), pdf_text(value)])
+                document.table(rows, style={"cell_margin": 6, "border_width": 0.4, "border_color": 0.5})
+                document.page.y += 12
+                document.text({".b;s:14": "Key observations"})
+                for text in result["analyst_business_response"]["key_insights"]:
+                    document.text(pdf_text(f"• {text}"))
+                with report_path.open("wb") as output:
+                    document.output(output)
                 report_meta = {"filename": report_filename, "report_type": report_type, "scope": report_scope}
                 result["report"] = report_meta
                 result["report_type"] = report_type

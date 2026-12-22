@@ -228,6 +228,7 @@ class _SupabaseEmailVerificationScreenState
         ),
         const SizedBox(height: 14),
         FigmaAuthButton(
+          glass: true,
           onTap: _busy ? () {} : _checkVerification,
           enabled: !_busy,
           width: double.infinity,
@@ -240,6 +241,7 @@ class _SupabaseEmailVerificationScreenState
         ),
         const SizedBox(height: 8),
         FigmaAuthButton(
+          glass: true,
           onTap: _busy ? () {} : _resend,
           enabled: !_busy,
           width: double.infinity,

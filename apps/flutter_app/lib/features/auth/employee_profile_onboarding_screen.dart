@@ -598,7 +598,7 @@ class _EmployeeProfileOnboardingScreenState
         FigmaAuthLabel(label),
         SizedBox(
           height: kProfileFieldHeight,
-          child: FigmaAuthSurface(
+          child: AuthGlassControl(field: true, child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Align(
               alignment: Alignment.centerLeft,
@@ -612,7 +612,7 @@ class _EmployeeProfileOnboardingScreenState
                 ),
               ),
             ),
-          ),
+          )),
         ),
       ],
     );

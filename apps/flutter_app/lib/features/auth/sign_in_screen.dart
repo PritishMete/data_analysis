@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -10,8 +8,6 @@ import '../../core/auth/powerbi_mode.dart';
 import '../../core/auth/auth_captcha.dart';
 import '../../core/auth/captcha_timeout.dart';
 import '../../core/auth/supabase_auth_service.dart';
-import '../../liquid_glass_widgets.dart' show AdaptiveGlass, LiquidGlassSettings,
-    LiquidRoundedRectangle, LiquidRoundedSuperellipse;
 import 'figma_auth_widgets.dart';
 
 class SignInScreen extends StatefulWidget {
@@ -407,58 +403,6 @@ class _SignInScreenState extends State<SignInScreen> {
     onPressed: _loading || _transitioning ? null : () => _switchMode(createAccount),
   );
 
-  // RTL demo: grouped-section corners for two-line fields and the
-  // search bar's half-height radius for single-line actions.
-  Widget _authSurface({
-    required Widget child,
-    bool field = false,
-    bool primary = false,
-  }) {
-    final radius = BorderRadius.circular(field ? 12 : 24);
-    const target = LiquidGlassSettings(
-      blur: 4,
-      thickness: 14.67,
-      fresnelStrength: 0.12,
-      edgeAbsorption: 0.0,
-      glassColor: Color.fromRGBO(255, 255, 255, 0.08),
-      lightAngle: 0.75 * math.pi,
-      lightIntensity: 0.7,
-      saturation: 1.2,
-      glowIntensity: 0,
-      shadowElevation: 0,
-    );
-    final start = target.copyWith(thickness: 10, fresnelStrength: 1);
-    return TweenAnimationBuilder<double>(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-      tween: Tween(begin: 0.0, end: 1.0),
-      builder: (context, t, content) => AdaptiveGlass(
-        shape: field
-            ? const LiquidRoundedSuperellipse(borderRadius: 12)
-            : const LiquidRoundedRectangle(borderRadius: 24),
-        allowElevation: false,
-        settings: t == 1 ? target : LiquidGlassSettings.lerp(start, target, t),
-        child: content!,
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          border: Border.all(color: primary ? const Color(0xAAC2FFE2) : const Color(0x55FFFFFF)),
-          gradient: primary
-              ? const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xF59AF3CC), Color(0xCC60DCA6)],
-                )
-              : null,
-        ),
-        child: child,
-      ),
-    );
-  }
-
   Widget _figmaAuthField({
     required TextEditingController controller,
     required String label,
@@ -469,7 +413,7 @@ class _SignInScreenState extends State<SignInScreen> {
     Widget? suffixIcon,
     required VoidCallback onSubmitted,
   }) {
-    return _authSurface(field: true, child: SizedBox(
+    return AuthGlassControl(field: true, child: SizedBox(
       height: 80,
       child: Stack(
         children: [
@@ -531,7 +475,7 @@ class _SignInScreenState extends State<SignInScreen> {
     required VoidCallback onTap,
     bool primary = false,
   }) {
-    return _authSurface(primary: primary, child: SizedBox(
+    return AuthGlassControl(primary: primary, child: SizedBox(
       height: 48,
       width: double.infinity,
       child: Material(
@@ -666,7 +610,7 @@ class _SignInScreenState extends State<SignInScreen> {
           const SizedBox(height: 12),
           Tooltip(
             message: 'Sign in by email without a password',
-            child: _authSurface(child: OutlinedButton.icon(
+            child: AuthGlassControl(child: OutlinedButton.icon(
               onPressed: _loading || _transitioning ? null : _sendMagicLink,
               icon: _sendingLink
                   ? const CupertinoActivityIndicator()
