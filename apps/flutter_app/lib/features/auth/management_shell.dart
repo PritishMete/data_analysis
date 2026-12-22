@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../app_colors.dart';
+import 'management_exit_icon.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
@@ -4347,7 +4348,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
           TextButton.icon(
             onPressed: _confirmSignOut,
-            icon: const Icon(Icons.logout_rounded, color: Color(0xFFD9ECFF), size: 18),
+            icon: const ManagementExitIcon(size: 18),
             label: const Text('Sign out', style: TextStyle(color: Color(0xFFD9ECFF), fontSize: 11, fontWeight: FontWeight.w700)),
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -4368,7 +4369,7 @@ class _ManagementShellState extends State<ManagementShell> {
               Row(children: [
                 brand, const Spacer(),
                 IconButton(tooltip: 'Sign out', onPressed: _confirmSignOut,
-                  icon: const Icon(Icons.logout_rounded, color: Color(0xFFD9ECFF))),
+                  icon: const ManagementExitIcon()),
                 IconButton(tooltip: 'Profile', onPressed: _showCurrentUserProfile,
                   icon: const Icon(Icons.account_circle_outlined, color: Color(0xFFD9ECFF))),
               ]),
@@ -5068,7 +5069,7 @@ class _ManagementShellState extends State<ManagementShell> {
           IconButton(
             tooltip: 'Sign out',
             onPressed: _confirmSignOut,
-            icon: const Icon(Icons.logout, color: _figmaText),
+            icon: const ManagementExitIcon(),
           ),
           IconButton(
             tooltip: 'Profile',

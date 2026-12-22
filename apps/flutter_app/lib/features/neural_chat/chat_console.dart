@@ -1,11 +1,10 @@
 // lib/features/neural_chat/chat_console.dart
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../dashboard/data_screen.dart';
+import 'chat_composer.dart';
 import 'key_picker.dart';
 
 // Height of the scrolling message list only — does NOT include the header,
@@ -33,39 +32,14 @@ class ChatConsole extends StatelessWidget {
           GlassDivider(color: CupertinoColors.separator.resolveFrom(context)),
           Padding(
             padding: const EdgeInsets.all(10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Shortcuts(
-                    shortcuts: const <SingleActivator, Intent>{
-                      SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-                      SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-                    },
-                    child: Actions(
-                      actions: <Type, Action<Intent>>{
-                        ActivateIntent: CallbackAction<ActivateIntent>(
-                          onInvoke: (intent) {
-                            if (!state.isSearchingChat) state.processChatQuery();
-                            return null;
-                          },
-                        ),
-                      },
-                      child: GlassTextField(
-                        controller: state.chatController,
-                        placeholder: 'Ask about your data…',
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                GlassIconButton(
-                  size: 40,
-                  icon: state.isSearchingChat
-                      ? const CupertinoActivityIndicator()
-                      : const Icon(CupertinoIcons.paperplane_fill),
-                  onPressed: state.isSearchingChat ? null : state.processChatQuery,
-                ),
-              ],
+            child: ChatComposer(
+              controller: state.chatController,
+              onSend: state.processChatQuery,
+              busy: state.isSearchingChat || state.isUploadingFile,
+              replacesSession: state.chatHistory.isNotEmpty || state.analysisData != null,
+              onPickDataset: state.canUploadDataset && !state.isManagedDatasetSession
+                  ? state.pickAndLoadFile
+                  : null,
             ),
           ),
           if (state.chatFilteredRows.isNotEmpty) ...[
