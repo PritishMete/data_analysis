@@ -25,11 +25,47 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
   static const _inset = 12.0;
   int? _highlight;
   int? _pointer;
-  bool _tracking = false;
+  Offset? _dragPosition;
+  EdgeDraggingAutoScroller? _scroller;
 
-  void _start(Offset point) {
-    _tracking = true;
+  @override
+  void dispose() {
+    _scroller?.stopAutoScroll();
+    super.dispose();
+  }
+
+  Offset _local(Offset global) =>
+      (context.findRenderObject() as RenderBox).globalToLocal(global);
+
+  void _drag(Offset global) {
+    _dragPosition = global;
+    final point = _local(global);
     _track(point);
+    final scrollable = Scrollable.maybeOf(context);
+    if (scrollable == null ||
+        !scrollable.position.hasContentDimensions ||
+        scrollable.position.maxScrollExtent <= 0) {
+      return;
+    }
+    final viewport = scrollable.context.findRenderObject() as RenderBox;
+    if (!viewport.paintBounds.contains(viewport.globalToLocal(global)) ||
+        point.dx < _inset ||
+        point.dx >= context.size!.width - _inset) {
+      _scroller?.stopAutoScroll();
+      return;
+    }
+    // Keep off-screen tabs reachable without a separate scrolling gesture.
+    _scroller ??= EdgeDraggingAutoScroller(
+      scrollable,
+      velocityScalar: 16,
+      onScrollViewScrolled: () {
+        final position = _dragPosition;
+        if (mounted && position != null) _drag(position);
+      },
+    );
+    _scroller!.startAutoScrollIfNecessary(
+      Rect.fromCenter(center: global, width: 1, height: 40),
+    );
   }
 
   // A cancelled pointer can also end an accepted Flutter pan. Only an
@@ -37,11 +73,12 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
   void _finish(PointerEvent event) {
     if (event.pointer != _pointer) return;
     _pointer = null;
-    final select = _tracking && event is PointerUpEvent;
-    _tracking = false;
+    final select = _dragPosition != null && event is PointerUpEvent;
+    _dragPosition = null;
+    _scroller?.stopAutoScroll();
     _clear();
     if (!select) return;
-    final point = event.localPosition;
+    final point = _local(event.position);
     final index = _indexAt(point);
     if (index != null && point.dy % _stride < _height) {
       widget.items[index].onTap?.call();
@@ -83,7 +120,7 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
     if (_highlight != null) setState(() => _highlight = null);
   }
 
-  Widget _row(ManagementDrawerDestination item) => Padding(
+  Widget _row(ManagementDrawerDestination item, bool highlighted) => Padding(
     padding: const EdgeInsets.fromLTRB(_inset, 0, _inset, _gap),
     child: Material(
       color: Colors.transparent,
@@ -91,25 +128,17 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
         onTap: item.onTap,
         hoverColor: Colors.transparent,
         highlightColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
         borderRadius: BorderRadius.circular(24),
-        child: Ink(
+        child: Container(
           height: _height,
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: item.active && _highlight == null
-                ? const Color(0xFF1C2230)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(24),
-            border: item.active && _highlight == null
-                ? Border.all(color: const Color(0xFF2B3344))
-                : null,
-          ),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
               item.label,
               style: TextStyle(
-                color: item.active
+                color: item.active || highlighted
                     ? const Color(0xFFA995FF)
                     : const Color(0xFFA6B0C3),
                 fontSize: 14,
@@ -125,14 +154,17 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
 
   @override
   Widget build(BuildContext context) {
+    final active = widget.items.indexWhere((item) => item.active);
+    final target = _highlight ?? active;
     return MouseRegion(
+      onEnter: (event) => _track(event.localPosition, haptic: false),
       onHover: (event) => _track(event.localPosition, haptic: false),
       onExit: (_) => _clear(),
       child: GlassGlow(
         glowOnTapOnly: false,
         glowRadius: .6,
         glowBlurRadius: 40,
-        glowColor: Colors.white.withValues(alpha: .15),
+        glowColor: const Color(0xFFA995FF).withValues(alpha: .15),
         child: Listener(
           onPointerDown: (event) => _pointer ??= event.pointer,
           onPointerUp: _finish,
@@ -140,17 +172,13 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onPanDown: (d) => _track(d.localPosition, haptic: false),
-            onPanStart: (d) => _start(d.localPosition),
-            onPanUpdate: (d) => _track(d.localPosition),
-            onPanCancel: _clear,
-            // On short screens a normal vertical swipe scrolls the ListView.
-            // Holding first lets the user slide to select instead.
-            onLongPressStart: (d) => _start(d.localPosition),
-            onLongPressMoveUpdate: (d) => _track(d.localPosition),
+            onVerticalDragDown: (d) => _track(d.localPosition, haptic: false),
+            onVerticalDragStart: (d) => _drag(d.globalPosition),
+            onVerticalDragUpdate: (d) => _drag(d.globalPosition),
+            onVerticalDragCancel: _clear,
             child: Stack(
               children: [
-                if (_highlight != null)
+                if (target >= 0)
                   AnimatedPositioned(
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
@@ -158,21 +186,23 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
                     curve: Curves.easeOutCubic,
                     left: _inset,
                     right: _inset,
-                    top: _highlight! * _stride,
+                    top: target * _stride,
                     height: _height,
                     child: DecoratedBox(
                       key: const ValueKey('drawer-highlight'),
                       decoration: BoxDecoration(
-                        color: const Color(0x3DFFFFFF),
+                        color: const Color(0xFF1C2230),
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: const Color(0x0DFFFFFF),
-                          width: .5,
-                        ),
+                        border: Border.all(color: const Color(0xFF2B3344)),
                       ),
                     ),
                   ),
-                Column(children: [for (final item in widget.items) _row(item)]),
+                Column(
+                  children: [
+                    for (var i = 0; i < widget.items.length; i++)
+                      _row(widget.items[i], i == target),
+                  ],
+                ),
               ],
             ),
           ),
