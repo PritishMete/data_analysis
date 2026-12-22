@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../app_colors.dart';
+import 'management_control_glass.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/services/diagnostic_telemetry_service.dart';
@@ -1095,7 +1096,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     child: Text(location['location_name']?.toString() ?? 'Branch', overflow: TextOverflow.ellipsis),
                   )).toList(),
                   onChanged: (value) => setDialogState(() { locationId = value; }),
-                ),
+                ).withManagementGlass(),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: managerId,
@@ -1106,13 +1107,13 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     child: Text((member['employee_name'] ?? member['name'] ?? member['employee_id'] ?? member['principal_id']).toString(), overflow: TextOverflow.ellipsis),
                   )).toList(),
                   onChanged: (value) => setDialogState(() { managerId = value; }),
-                ),
+                ).withManagementGlass(),
               ],
             )),
             actions: [
-              TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('CANCEL')),
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('CANCEL')).withManagementGlass(radius: 24),
               FilledButton(onPressed: locationId == null || managerId == null
-                ? null : () => Navigator.of(dialogContext).pop(true), child: const Text('GRANT ACCESS')),
+                ? null : () => Navigator.of(dialogContext).pop(true), child: const Text('GRANT ACCESS')).withManagementGlass(radius: 24),
             ],
           ),
         ),
@@ -1172,7 +1173,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     await refreshGrants();
                     setDialogState(() {});
                   },
-                ),
+                ).withManagementGlass(),
                 const SizedBox(height: 10),
                 if (grants.isEmpty)
                   const Text('No active Manager upload grants exist for this branch.', style: TextStyle(color: TechColors.textMuted, fontSize: 11))
@@ -1188,15 +1189,15 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                       return DropdownMenuItem(value: grant['grant_id']?.toString(), child: Text(name.toString(), overflow: TextOverflow.ellipsis));
                     }).toList(),
                     onChanged: (value) => setDialogState(() { grantId = value; }),
-                  ),
+                  ).withManagementGlass(),
               ],
             )),
             actions: [
-              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('CANCEL')),
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('CANCEL')).withManagementGlass(radius: 24),
               FilledButton(
                 onPressed: grantId == null ? null : () => Navigator.of(dialogContext).pop({'grant_id': grantId!, 'location_id': locationId!}),
                 child: const Text('REVOKE ACCESS'),
-              ),
+              ).withManagementGlass(radius: 24),
             ],
           ),
         ),
@@ -1294,8 +1295,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       content: TextField(controller: controller, maxLength: 1000, maxLines: 3,
         style: const TextStyle(color: Colors.white),
         decoration: const InputDecoration(labelText: 'Decision note (optional)', labelStyle: TextStyle(color: Color(0xFF9DBDDC)))),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCEL')),
-        TextButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text(approve ? 'APPROVE' : 'REJECT'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('CANCEL')).withManagementGlass(radius: 24),
+        TextButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text(approve ? 'APPROVE' : 'REJECT')).withManagementGlass(radius: 24)],
     ));
     controller.dispose();
     if (note == null) return;
@@ -1458,11 +1459,11 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                   trailing: OutlinedButton(
                     onPressed: () => Navigator.pop(dialog, o),
                     child: Text(o['active'] == true ? 'Revoke' : (kind == 'copy' ? 'Grant' : 'Authorize')),
-                  )),
+                  ).withManagementGlass()),
               ],
             ],
         ]))),
-        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close')).withManagementGlass(radius: 24)],
       ));
       if (chosen == null || !current()) return;
       final delegate = chosen['kind'] == 'delegate';
@@ -1475,8 +1476,8 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           : (allow ? 'Assign a working copy to $member?' : 'Withdraw the working copy you assigned to $member?');
       final confirmed = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
         title: Text(_name(dataset)), content: Text(message), actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(allow ? 'Confirm' : 'Confirm revoke')),
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')).withManagementGlass(radius: 24),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(allow ? 'Confirm' : 'Confirm revoke')).withManagementGlass(radius: 24),
         ]));
       if (!current() || confirmed != true) return;
       final changed = await _post(path, {'workspace_id': workspace, 'kind': chosen['kind'],
@@ -1527,14 +1528,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             decoration: const InputDecoration(labelText: 'Choose a team member'),
             items: recipients.entries.map((entry) => DropdownMenuItem<String>(
               value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))).toList(),
-            onChanged: (value) => update(() => user = value)),
+            onChanged: (value) => update(() => user = value)).withManagementGlass(),
           const SizedBox(height: 16),
           const Text('Grant assigns a working copy of the current version. Revoke removes this direct assignment. The original stays protected.'),
         ])),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-          OutlinedButton(onPressed: user == null ? null : () => Navigator.pop(dialog, false), child: const Text('Revoke')),
-          FilledButton(onPressed: user == null ? null : () => Navigator.pop(dialog, true), child: const Text('Grant')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')).withManagementGlass(radius: 24),
+          OutlinedButton(onPressed: user == null ? null : () => Navigator.pop(dialog, false), child: const Text('Revoke')).withManagementGlass(),
+          FilledButton(onPressed: user == null ? null : () => Navigator.pop(dialog, true), child: const Text('Grant')).withManagementGlass(radius: 24),
         ],
       )));
     if (!mounted || grant == null || user == null || !_canShareCopy ||
@@ -1588,7 +1589,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         Widget decision(Map row, String label, String action) => OutlinedButton(
           onPressed: () => Navigator.pop(dialog, <String, dynamic>{'row': row, 'action': action}),
           child: Text(label),
-        );
+        ).withManagementGlass();
         return AlertDialog(
           title: Text(review ? 'Manager download approvals' : 'Download original CSV'),
           content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(
@@ -1613,7 +1614,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               ],
             ],
           ))),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close'))],
+          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close')).withManagementGlass(radius: 24)],
         );
       });
       if (result == null || !current() || !mounted) return;
@@ -1867,7 +1868,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                         TextButton(
                           onPressed: () => Navigator.of(dialogContext).pop(),
                           child: const Text('Cancel'),
-                        ),
+                        ).withManagementGlass(radius: 24),
                         const SizedBox(width: 10),
                         FilledButton(
                           onPressed: () {
@@ -1877,7 +1878,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                             }
                           },
                           style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF78DEAF),
+                            backgroundColor: const Color(0xDB78DEAF),
                             foregroundColor: const Color(0xFF0B0D12),
                             minimumSize: const Size(132, 40),
                             shape: RoundedRectangleBorder(
@@ -1885,7 +1886,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                             ),
                           ),
                           child: const Text('Continue upload'),
-                        ),
+                        ).withManagementGlass(radius: 24),
                       ],
                     ),
                   ],
@@ -1950,7 +1951,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('CLOSE'),
-            ),
+            ).withManagementGlass(radius: 24),
           ],
         ),
       );
@@ -2017,13 +2018,13 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('CANCEL'),
-            ),
+            ).withManagementGlass(radius: 24),
             FilledButton(
               onPressed: selectedId == null
                   ? null
                   : () => Navigator.of(dialogContext).pop(selectedId),
               child: const Text('REPLACE DATASET'),
-            ),
+            ).withManagementGlass(radius: 24),
           ],
         ),
       ),
@@ -2206,7 +2207,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                   Navigator.of(dialogContext).pop();
                 },
                 child: const Text('CANCEL UPLOAD'),
-              ),
+              ).withManagementGlass(radius: 24),
             ],
           );
           }),
@@ -2515,14 +2516,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         label: Text(label),
         style: OutlinedButton.styleFrom(
           foregroundColor: active ? const Color(0xFF0B0D12) : _figmaText,
-          backgroundColor: active ? _figmaPrimary : const Color(0xFF1C2230),
+          backgroundColor: active ? _figmaPrimary.withValues(alpha: .86) : Colors.transparent,
           side: BorderSide(color: active ? _figmaPrimary : _figmaLine),
           minimumSize: const Size(0, 40),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
         ),
-      );
+      ).withManagementGlass();
 
 
   static const Color _figmaPanel = Color(0xFF151922);
@@ -3059,14 +3060,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               child: FilledButton(
                 onPressed: dataset == null ? null : () => _select(dataset),
                 style: FilledButton.styleFrom(
-                  backgroundColor: _figmaPrimary,
+                  backgroundColor: _figmaPrimary.withValues(alpha: .86),
                   foregroundColor: _figmaText,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
                 child: const Text('Continue to quality →'),
-              ),
+              ).withManagementGlass(radius: 24),
             ),
           ],
         ),
@@ -3123,13 +3124,13 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         label: Text(label),
         style: OutlinedButton.styleFrom(
           foregroundColor: active ? _figmaViolet : _figmaMuted,
-          backgroundColor: active ? const Color(0xFF1C2230) : _figmaPanel,
+          backgroundColor: active ? const Color(0x28A995FF) : Colors.transparent,
           side: BorderSide(color: active ? _figmaViolet : _figmaLine),
           minimumSize: const Size(0, 48),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
-      ),
+      ).withManagementGlass(),
     );
   }
 
@@ -3264,7 +3265,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         if (_uploading && _pendingFilename != null)
           Text('$_pendingFilename · $_uploadStatus'),
         _eye('RESOURCE SEARCH'),
-        LayoutBuilder(builder: (context, constraints) => SizedBox(width: constraints.maxWidth < 350 ? constraints.maxWidth : 320, child: TextField(onChanged: (v) => setState(() => search = v), style: const TextStyle(color: _figmaText, fontSize: 12), decoration: InputDecoration(hintText: 'Search managed resources', prefixIcon: const Icon(Icons.search, size: 16), isDense: true, suffixIcon: (search ?? '').isEmpty ? null : IconButton(tooltip: 'Clear search', onPressed: () => setState(() => search = ''), icon: const Icon(Icons.close, size: 16)))))),
+        LayoutBuilder(builder: (context, constraints) => SizedBox(width: constraints.maxWidth < 350 ? constraints.maxWidth : 320, child: TextField(onChanged: (v) => setState(() => search = v), style: const TextStyle(color: _figmaText, fontSize: 12), decoration: InputDecoration(hintText: 'Search managed resources', prefixIcon: const Icon(Icons.search, size: 16), isDense: true, suffixIcon: (search ?? '').isEmpty ? null : IconButton(tooltip: 'Clear search', onPressed: () => setState(() => search = ''), icon: const Icon(Icons.close, size: 16)))).withManagementGlass())),
         SizedBox(width: 150, child: DropdownButtonFormField<String>(
           value: _sortBy,
           isExpanded: true,
@@ -3275,7 +3276,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             DropdownMenuItem(value: 'status', child: Text('Status')),
           ],
           onChanged: (value) => setState(() => _sortBy = value ?? 'newest'),
-        )),
+        ).withManagementGlass()),
         SizedBox(width: 145, child: DropdownButtonFormField<String>(
           value: _statusFilter,
           isExpanded: true,
@@ -3289,7 +3290,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             DropdownMenuItem(value: 'failed', child: Text('Failed')),
           ],
           onChanged: (value) => setState(() => _statusFilter = value ?? 'all'),
-        )),
+        ).withManagementGlass()),
         if (locationOptions.isNotEmpty)
           SizedBox(width: 170, child: DropdownButtonFormField<String>(
             value: locationOptions.containsKey(_locationFilter) || _locationFilter == 'all' ? _locationFilter : 'all',
@@ -3300,7 +3301,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               ...locationOptions.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))),
             ],
             onChanged: (value) => setState(() => _locationFilter = value ?? 'all'),
-          )),
+          ).withManagementGlass()),
         if (!widget.readOnly && _analysisAllowed)
           _action('OPEN AI ANALYTICS', Icons.auto_awesome,
             () => openInsightFlowAnalysis(context, initialView: 'AI_ANALYTICS', authorized: _analysisAllowed && !widget.readOnly),

@@ -1,0 +1,50 @@
+import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
+
+/// Keep the original control in charge of layout, focus, semantics and menus.
+/// Only the backing receives the shader so floating labels and ink stay clear.
+extension ManagementControlGlass on Widget {
+  Widget withManagementGlass({double radius = 14}) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      Positioned.fill(
+        child: IgnorePointer(
+          child: AdaptiveGlass(
+            shape: LiquidRoundedRectangle(borderRadius: radius),
+            settings: flatGlassSettings,
+            quality: GlassQuality.standard,
+            allowElevation: false,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(color: Colors.white.withValues(alpha: .22)),
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (this is FilledButton)
+        Builder(
+          builder: (context) {
+            final theme = Theme.of(context);
+            return FilledButtonTheme(
+              data: FilledButtonThemeData(
+                style: (theme.filledButtonTheme.style ?? const ButtonStyle())
+                    .copyWith(
+                      backgroundColor: WidgetStateProperty.resolveWith(
+                        (states) => states.contains(WidgetState.disabled)
+                            ? null
+                            : theme.colorScheme.primary.withValues(alpha: .86),
+                      ),
+                    ),
+              ),
+              child: this,
+            );
+          },
+        )
+      else
+        this,
+    ],
+  );
+}
