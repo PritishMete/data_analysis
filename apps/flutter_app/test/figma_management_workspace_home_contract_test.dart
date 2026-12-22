@@ -136,7 +136,7 @@ void main() {
     expect(source, contains('_buildFigmaMobileViewport(viewport)'));
   });
 
-  test('Management navigation outer edges are square at every breakpoint', () {
+  test('Side panels use Premium cards and top bars remain square', () {
     final source =
         _shellSource();
 
@@ -159,7 +159,7 @@ void main() {
       'Widget _buildFigmaDesktopSidebar(',
       'child: Stack(',
     );
-    expect(desktopSidebar, contains('borderRadius: BorderRadius.zero'));
+    expect(desktopSidebar, contains('ManagementSidePanel('));
     expect(desktopSidebar, isNot(contains('BorderRadius.circular(')));
 
     final desktopNavbar = region(
@@ -172,7 +172,7 @@ void main() {
       'Widget _buildFigmaTabletRail(',
       'child: Stack(',
     );
-    expect(tabletRail, isNot(contains('borderRadius:')));
+    expect(tabletRail, contains('ManagementSidePanel('));
 
     final tabletNavbar = region(
       'Widget _buildFigmaTabletViewport(',
@@ -184,8 +184,8 @@ void main() {
       'Widget _buildFigmaMobileDrawer(',
       'child: SafeArea(',
     );
-    expect(mobileDrawer, contains('borderRadius: BorderRadius.zero'));
-    expect(mobileDrawer, isNot(contains('Radius.circular(')));
+    expect(mobileDrawer, contains('ManagementSidePanel('));
+    expect(mobileDrawer, contains('Radius.circular(12)'));
 
     final mobileNavbar = region(
       'Widget _buildFigmaMobileViewport(',

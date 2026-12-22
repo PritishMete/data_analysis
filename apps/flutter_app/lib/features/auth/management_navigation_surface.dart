@@ -29,3 +29,36 @@ class ManagementNavigationSurface extends StatelessWidget {
     ),
   );
 }
+
+/// The Default White Premium card from the Quality Tiers example.
+class ManagementSidePanel extends StatelessWidget {
+  const ManagementSidePanel({
+    super.key,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  static const settings = LiquidGlassSettings(
+    glassColor: Color.fromRGBO(255, 255, 255, .12),
+    thickness: 28,
+    lightIntensity: .9,
+    blur: 3,
+    ambientStrength: .22,
+    chromaticAberration: .02,
+    refractiveIndex: 1.25,
+    saturation: 1.2,
+  );
+
+  @override
+  Widget build(BuildContext context) => GlassContainer.card(
+    useOwnLayer: true,
+    settings: settings,
+    quality: GlassQuality.premium,
+    padding: padding,
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+}

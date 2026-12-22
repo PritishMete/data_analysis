@@ -92,7 +92,28 @@ class GlassContainer extends StatelessWidget {
     this.allowElevation = false,
     this.glowIntensity = 0.0,
     this.platformViewBackdrop = false,
-  });
+  }) : _ambientShadow = true;
+
+  /// Continuous corners and a self-lit rim, as in the Quality Tiers card.
+  const GlassContainer.card({
+    super.key,
+    this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.margin,
+    this.shape = const LiquidRoundedSuperellipse(borderRadius: 12),
+    this.settings,
+    this.useOwnLayer = false,
+    this.quality,
+    this.clipBehavior = Clip.none,
+    this.width,
+    this.height,
+  })  : alignment = null,
+        allowElevation = false,
+        glowIntensity = 0,
+        platformViewBackdrop = false,
+        _ambientShadow = false;
+
+  final bool _ambientShadow;
 
   // ===========================================================================
   // Content Properties
@@ -298,12 +319,14 @@ class GlassContainer extends StatelessWidget {
     );
 
     // Shared ambient glow keeps glass surfaces visually consistent with the top-tab reference.
-    glassWidget = DecoratedBox(
-      decoration: BoxDecoration(
-        boxShadow: [GlowDesignSystem.ambientShadow(context)],
-      ),
-      child: glassWidget,
-    );
+    if (_ambientShadow) {
+      glassWidget = DecoratedBox(
+        decoration: BoxDecoration(
+          boxShadow: [GlowDesignSystem.ambientShadow(context)],
+        ),
+        child: glassWidget,
+      );
+    }
 
     // 5. Apply width/height constraints
     if (width != null || height != null) {
