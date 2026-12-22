@@ -66,7 +66,7 @@ class ManagementSidePanel extends StatelessWidget {
   );
 }
 
-/// Only the page beneath the temporary drawer is filtered. The drawer and
+/// Only the page beneath the temporary drawer scales and blurs. The drawer and
 /// Scaffold's animated scrim are painted separately above it.
 class ManagementDrawerScaffold extends StatefulWidget {
   const ManagementDrawerScaffold({super.key, required this.body, this.drawer});
@@ -94,20 +94,23 @@ class _ManagementDrawerScaffoldState extends State<ManagementDrawerScaffold> {
     drawerScrimColor: Colors.black.withValues(alpha: .18),
     onDrawerChanged: (open) => setState(() => _open = open),
     body: TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: _open && widget.drawer != null ? 2 : 0),
+      tween: Tween(begin: 0, end: _open && widget.drawer != null ? 1 : 0),
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 220),
       curve: Curves.easeOut,
       child: widget.body,
-      builder: (context, sigma, child) => ImageFiltered(
-        enabled: sigma > 0,
-        imageFilter: ui.ImageFilter.blur(
-          sigmaX: sigma,
-          sigmaY: sigma,
-          tileMode: ui.TileMode.clamp,
+      builder: (context, progress, child) => Transform.scale(
+        scale: 1 - .02 * progress,
+        child: ImageFiltered(
+          enabled: progress > 0,
+          imageFilter: ui.ImageFilter.blur(
+            sigmaX: 2 * progress,
+            sigmaY: 2 * progress,
+            tileMode: ui.TileMode.clamp,
+          ),
+          child: child,
         ),
-        child: child,
       ),
     ),
   );

@@ -4,7 +4,7 @@ import 'package:liquid_glass_widgets/features/auth/management_navigation_surface
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 void main() {
-  testWidgets('only the page behind an open drawer is dimmed and blurred', (
+  testWidgets('drawer gently scales, dims and blurs only the page behind it', (
     tester,
   ) async {
     final key = GlobalKey();
@@ -19,14 +19,28 @@ void main() {
     ImageFiltered filter() => tester.widget<ImageFiltered>(
       find.ancestor(of: find.byKey(key), matching: find.byType(ImageFiltered)),
     );
+    double pageScale() {
+      final page = find.byKey(key);
+      final width = tester.getTopRight(page).dx - tester.getTopLeft(page).dx;
+      return width / tester.getSize(page).width;
+    }
+
     await tester.pumpWidget(app());
+    final center = tester.getCenter(find.byKey(key));
     expect(filter().enabled, isFalse);
+    expect(pageScale(), 1);
     expect(
       tester.widget<Scaffold>(find.byType(Scaffold)).drawerScrimColor!.a,
       closeTo(.18, .001),
     );
     Scaffold.of(key.currentContext!).openDrawer();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(pageScale(), inExclusiveRange(.98, 1));
     await tester.pumpAndSettle();
+    expect(pageScale(), closeTo(.98, .0001));
+    expect(tester.getCenter(find.byKey(key)), center);
+    expect(tester.getTopRight(find.byType(Drawer)).dx, 216);
     expect(filter().enabled, isTrue);
     expect(
       find.ancestor(
@@ -36,13 +50,18 @@ void main() {
       findsNothing,
     );
     await tester.tapAt(const Offset(300, 250));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(pageScale(), inExclusiveRange(.98, 1));
     await tester.pumpAndSettle();
     expect(filter().enabled, isFalse);
+    expect(pageScale(), 1);
     Scaffold.of(key.currentContext!).openDrawer();
     await tester.pumpAndSettle();
     await tester.pumpWidget(app(mobile: false));
     await tester.pumpAndSettle();
     expect(filter().enabled, isFalse);
+    expect(pageScale(), 1);
     expect(tester.takeException(), isNull);
   });
 
