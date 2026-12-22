@@ -68,7 +68,6 @@ void main() {
       'Audit Activity',
       'AI Analytics',
       'Workspace /',
-      'Search anything…    ⌘ K',
       'Your next insight is already waiting.',
       'TURN QUESTIONS INTO CONFIDENCE',
       'Your data has a story. Find it.',
@@ -160,8 +159,7 @@ void main() {
     );
     expect(desktopNavbar, isNot(contains('borderRadius:')));
     expect(desktopNavbar, contains('ManagementMenuButton()'));
-    expect(desktopNavbar.indexOf('Icon(CupertinoIcons.search'),
-        greaterThan(desktopNavbar.indexOf('Search anything')));
+    expect(desktopNavbar, contains('_navbarSearch()'));
 
     final tabletNavbar = region(
       'Widget _buildFigmaTabletViewport(',
@@ -169,6 +167,7 @@ void main() {
     );
     expect(tabletNavbar, isNot(contains('borderRadius:')));
     expect(tabletNavbar, contains('ManagementMenuButton()'));
+    expect(tabletNavbar, contains('_navbarSearch()'));
 
     final mobileDrawer = region(
       'Widget _buildNavigationDrawer(',
@@ -183,6 +182,7 @@ void main() {
     );
     expect(mobileNavbar, isNot(contains('borderRadius:')));
     expect(mobileNavbar, contains('ManagementMenuButton()'));
+    expect(mobileNavbar, contains('_navbarSearch()'));
   });
 
 
