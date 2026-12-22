@@ -32,7 +32,7 @@ void main() {
     }
 
     await tester.pumpWidget(app());
-    final center = tester.getCenter(find.byKey(key));
+    final anchor = tester.getTopLeft(find.byKey(key)).dy;
     expect(filter().enabled, isFalse);
     expect(pageScale(), 1);
     expect(
@@ -49,7 +49,7 @@ void main() {
       tester.getRect(find.byKey(const ValueKey('background'))),
       tester.getRect(find.byType(Scaffold)),
     );
-    expect(tester.getCenter(find.byKey(key)), center);
+    expect(tester.getTopLeft(find.byKey(key)).dy, anchor);
     expect(tester.getTopRight(find.byType(Drawer)).dx, 216);
     expect(filter().enabled, isTrue);
     expect(
@@ -74,6 +74,49 @@ void main() {
     expect(pageScale(), 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'long pages keep the visible top fixed throughout drawer motion',
+    (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      const marker = ValueKey('visible-row');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ManagementDrawerScaffold(
+            drawer: const Drawer(width: 216),
+            body: SingleChildScrollView(
+              controller: scroll,
+              child: const ManagementPageContent(
+                child: Column(
+                  children: [
+                    SizedBox(height: 1200),
+                    SizedBox(key: marker, height: 48, width: 200),
+                    SizedBox(height: 3000),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      scroll.jumpTo(1200);
+      await tester.pumpAndSettle();
+      final row = find.byKey(marker);
+      final anchor = tester.getTopLeft(row);
+      expect(anchor.dy, 0);
+      final scaffold = Scaffold.of(tester.element(row));
+      for (final toggle in [scaffold.openDrawer, scaffold.closeDrawer]) {
+        toggle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 110));
+        expect(tester.getTopLeft(row).dy, closeTo(anchor.dy, .001));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(row).dy, closeTo(anchor.dy, .001));
+        expect(scroll.offset, 1200);
+      }
+    },
+  );
 
   for (final width in [360.0, 768.0, 1440.0, 1920.0]) {
     testWidgets('only hamburger opens navigation at $width', (tester) async {
