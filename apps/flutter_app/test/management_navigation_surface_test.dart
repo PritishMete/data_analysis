@@ -4,6 +4,48 @@ import 'package:liquid_glass_widgets/features/auth/management_navigation_surface
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 void main() {
+  testWidgets('only the page behind an open drawer is dimmed and blurred', (
+    tester,
+  ) async {
+    final key = GlobalKey();
+    Widget app({bool mobile = true}) => MaterialApp(
+      home: ManagementDrawerScaffold(
+        drawer: mobile
+            ? const Drawer(width: 216, child: Text('Navigation'))
+            : null,
+        body: SizedBox.expand(key: key, child: const Text('Workspace')),
+      ),
+    );
+    ImageFiltered filter() => tester.widget<ImageFiltered>(
+      find.ancestor(of: find.byKey(key), matching: find.byType(ImageFiltered)),
+    );
+    await tester.pumpWidget(app());
+    expect(filter().enabled, isFalse);
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).drawerScrimColor!.a,
+      closeTo(.18, .001),
+    );
+    Scaffold.of(key.currentContext!).openDrawer();
+    await tester.pumpAndSettle();
+    expect(filter().enabled, isTrue);
+    expect(
+      find.ancestor(
+        of: find.text('Navigation'),
+        matching: find.byType(ImageFiltered),
+      ),
+      findsNothing,
+    );
+    await tester.tapAt(const Offset(300, 250));
+    await tester.pumpAndSettle();
+    expect(filter().enabled, isFalse);
+    Scaffold.of(key.currentContext!).openDrawer();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(app(mobile: false));
+    await tester.pumpAndSettle();
+    expect(filter().enabled, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final size in const [
     Size(216, 560),
     Size(72, 560),
@@ -47,7 +89,7 @@ void main() {
         expect(glass.settings.edgeAbsorption, 0.0);
       } else {
         expect(find.byType(GlassContainer), findsOneWidget);
-        expect((glass.shape as LiquidRoundedSuperellipse).borderRadius, 12);
+        expect((glass.shape as LiquidRoundedRectangle).borderRadius, 0);
         expect(glass.useOwnLayer, isTrue);
         expect(glass.quality, GlassQuality.premium);
         expect(glass.settings.thickness, 28);
