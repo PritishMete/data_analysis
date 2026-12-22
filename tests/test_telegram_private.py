@@ -152,7 +152,12 @@ def test_agent_gets_masked_schema_and_sql_runs(config, monkeypatch):
     monkeypatch.setattr(query_router, "_run_router_agent", planner)
     monkeypatch.setattr(tg, "_download", Mock(return_value=CSV))
     res = tg.handle(
-        update(settings, document=file(), caption="Total Sales where Region is East", text=None),
+        update(
+            settings,
+            document=file(),
+            caption="Total Sales where Region is East",
+            text=None,
+        ),
         engine,
     )
     text = json.loads(res["body"])["text"]
@@ -179,7 +184,10 @@ def test_workbook_read_only_and_bad_inputs():
 def test_size_mismatch_and_unsafe_download_path(config, monkeypatch):
     transport = Mock()
     monkeypatch.setattr(tg, "_telegram_request", transport)
-    for path, size in (("documents/../test.csv", len(CSV)), ("documents/file.csv", len(CSV) + 1)):
+    for path, size in (
+        ("documents/../test.csv", len(CSV)),
+        ("documents/file.csv", len(CSV) + 1),
+    ):
         transport.return_value = json.dumps(
             {"ok": True, "result": {"file_path": path, "file_size": size}}
         )
@@ -222,3 +230,153 @@ def test_unrelated_events_leave_lambda_dispatch_alone(config, monkeypatch):
     assert lambda_handler.handler({"rawPath": "/health"}, None)["statusCode"] == 204
     assert "sendMessage" in lambda_handler.handler(update(settings), None)["body"]
     app.assert_called_once()
+
+
+def _http(status, body=b"", retry=None):
+    response = Mock(status=status)
+    response.read.return_value = body
+    response.getheader.return_value = retry
+    return response
+
+
+def _metadata():
+    return _http(
+        200,
+        json.dumps(
+            {
+                "ok": True,
+                "result": {"file_path": "documents/file_1.csv", "file_size": len(CSV)},
+            }
+        ).encode(),
+    )
+
+
+def _connections(monkeypatch, *results):
+    connections = []
+    for result in results:
+        conn = Mock()
+        if isinstance(result, Exception):
+            conn.getresponse.side_effect = result
+        else:
+            conn.getresponse.return_value = result
+        connections.append(conn)
+    monkeypatch.setattr(tg.http.client, "HTTPSConnection", Mock(side_effect=connections))
+    monkeypatch.setattr(tg.time, "sleep", Mock())
+    return connections
+
+
+def test_start_greets_owner_without_fetching_a_file(config, monkeypatch):
+    engine, settings = config
+    _connections(monkeypatch)
+    answer = json.loads(tg.handle(update(settings), engine)["body"])["text"]
+    assert "InsightFlow" in answer and "CSV" in answer and "caption" in answer
+    tg.http.client.HTTPSConnection.assert_not_called()
+
+
+def test_retries_in_place_without_repeating_work_or_logging_private_data(
+    config, monkeypatch, caplog
+):
+    engine, settings = config
+    connections = _connections(
+        monkeypatch,
+        TimeoutError(settings["TELEGRAM_BOT_TOKEN"]),
+        _metadata(),
+        _http(503, b"private error"),
+        _http(200, CSV),
+    )
+    event = update(settings, document=file(), text=None)
+    reply = json.loads(tg.handle(event, engine)["body"])
+    assert "4 rows" in reply["text"]
+    assert not tg.handle(event, engine)["body"]
+    with engine.begin() as db:
+        assert (
+            db.exec_driver_sql(
+                "SELECT request_count FROM api_rate_limit_buckets WHERE bucket_key='tg:owner:day'"
+            ).scalar_one()
+            == 1
+        )
+    assert [c.request.call_args.args[0] for c in connections] == [
+        "POST",
+        "POST",
+        "GET",
+        "GET",
+    ]
+    assert all(c.close.call_count == 1 for c in connections)
+    assert tg.time.sleep.call_count == 2
+    assert "timeout" in caplog.text and "503" in caplog.text
+    for private in (
+        settings["TELEGRAM_BOT_TOKEN"],
+        file()["file_id"],
+        "private error",
+        "file_1.csv",
+        "East",
+        str(OWNER),
+    ):
+        assert private not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ConnectionResetError(),
+        tg.http.client.IncompleteRead(b"partial"),
+        _http(200, CSV[:-1]),
+        _http(408),
+        _http(502),
+        _http(504),
+    ],
+)
+def test_retry_interrupted_download_only(config, monkeypatch, failure):
+    _connections(monkeypatch, _metadata(), failure, _http(200, CSV))
+    assert tg._download(file()) == CSV
+    assert tg.time.sleep.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "response", [_http(429, b'{"parameters":{"retry_after":1}}'), _http(503, retry="1")]
+)
+def test_short_server_wait_is_respected(config, monkeypatch, response):
+    _connections(monkeypatch, response, _metadata(), _http(200, CSV))
+    assert tg._download(file()) == CSV
+    tg.time.sleep.assert_called_once_with(1)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        _http(400),
+        _http(403),
+        _http(404),
+        _http(302),
+        tg.ssl.SSLCertVerificationError(),
+        _http(429, b'{"parameters":{"retry_after":120}}'),
+        _http(503, retry="120"),
+    ],
+)
+def test_permanent_or_long_wait_does_not_retry(config, monkeypatch, failure):
+    engine, settings = config
+    _connections(monkeypatch, failure)
+    reply = tg.handle(update(settings, document=file(), text=None), engine)
+    assert "4 rows" not in reply["body"]
+    assert tg.http.client.HTTPSConnection.call_count == 1
+    tg.time.sleep.assert_not_called()
+
+
+def test_retry_limit_reports_one_failure(config, monkeypatch):
+    engine, settings = config
+    _connections(monkeypatch, TimeoutError(), TimeoutError(), TimeoutError())
+    event = update(settings, document=file(), text=None)
+    assert "automatically" in tg.handle(event, engine)["body"]
+    assert tg.http.client.HTTPSConnection.call_count == 3
+    assert tg.time.sleep.call_count == 2
+    assert not tg.handle(event, engine)["body"]
+
+
+def test_slow_metadata_leaves_only_remaining_budget_for_content(config, monkeypatch):
+    _connections(monkeypatch, _metadata(), TimeoutError())
+    # The request for metadata used almost all of the shared time budget.
+    monkeypatch.setattr(tg, "time", Mock(monotonic=Mock(side_effect=[10, 10, 27, 27.95])))
+    with pytest.raises(tg._FileUnavailable):
+        tg._download(file())
+    assert tg.http.client.HTTPSConnection.call_args.kwargs["timeout"] == 1
+    tg.time.sleep.assert_not_called()

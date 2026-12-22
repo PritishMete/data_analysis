@@ -24,8 +24,25 @@ returns a summary. For example, ask “What are the total sales by region?”
   formulas are not recalculated. Grouped answers show at most ten groups.
 * Ten unique owner messages per UTC day, including help, as a test limit.
   Existing database rate buckets track daily usage and keyed update digests
-  for duplicate suppression. Failed attempts count. A missing response can
-  require a new message. This limit does not cap infrastructure costs.
+  for duplicate suppression. A message counts once even if file retrieval
+  needs a retry. This limit does not cap infrastructure costs.
+
+## Starting and troubleshooting
+
+In an embedded browser, select **Open in Web** on the Telegram landing
+page. **Start Bot** requests a native app. In the private web chat, press
+**Start** or send `/start` for instructions.
+
+Each metadata lookup and file download can retry twice on transient network
+errors, interrupted file transfers or temporary server errors. Requests use
+an 18-second shared retry window and respect short server delays. A long
+rate limit, certificate failure, invalid file or access error stops the
+operation. Retries never replay the AI request or send extra replies.
+After a final download error, reply to the original file when ready.
+
+Lambda logs report failed transfer stages, attempt numbers, error categories
+and retry decisions. Never log URLs, tokens, file names, IDs, content or
+raw network exceptions.
 
 ## Configuration
 
