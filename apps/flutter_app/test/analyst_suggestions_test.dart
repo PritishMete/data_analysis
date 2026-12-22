@@ -1,7 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' show AdaptiveGlass, GlassQuality;
 
-import '../lib/widgets/analyst_suggestions.dart';
+import 'package:liquid_glass_widgets/widgets/analyst_suggestions.dart';
+
+void checkGlass(WidgetTester tester, int count) {
+  final surfaces = find.byType(AdaptiveGlass);
+  expect(surfaces, findsNWidgets(count));
+  for (final glass in tester.widgetList<AdaptiveGlass>(surfaces)) {
+    expect(glass.quality, GlassQuality.standard);
+    expect(glass.settings.thickness, 14.67);
+    expect(glass.settings.fresnelStrength, 0.12);
+    expect(glass.settings.edgeAbsorption, 0.0);
+  }
+}
 
 void main() {
   testWidgets('renders contextual suggestions and dispatches exact query', (tester) async {
@@ -30,6 +42,7 @@ void main() {
     );
 
     expect(find.byKey(const ValueKey('analyst-suggestions')), findsOneWidget);
+    checkGlass(tester, 2);
     expect(find.text('You could also ask'), findsOneWidget);
     await tester.tap(find.text('How did North perform in 2025?'));
     await tester.pump();
@@ -81,6 +94,7 @@ void main() {
       ),
     );
 
+    checkGlass(tester, 1);
     expect(find.byKey(const ValueKey('analyst-session-summary')), findsOneWidget);
     expect(find.textContaining('North'), findsWidgets);
     expect(find.textContaining('2025'), findsWidgets);

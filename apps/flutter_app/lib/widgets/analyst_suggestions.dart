@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../features/neural_chat/chat_glass_surface.dart';
 import '../app_colors.dart';
 
 /// Lightweight context-aware follow-up chips shown under analytical answers.
@@ -72,21 +73,24 @@ class _SuggestionChip extends StatelessWidget {
 
     return Tooltip(
       message: reason == null || reason.isEmpty ? query : reason,
-      child: ActionChip(
-        key: ValueKey('analyst-suggestion-$query'),
-        label: Text(
-          text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12),
+      child: ChatGlassSurface(
+        radius: 12,
+        child: ActionChip(
+          key: ValueKey('analyst-suggestion-$query'),
+          label: Text(
+            text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12),
+          ),
+          avatar: const Icon(Icons.arrow_outward_rounded, size: 15),
+          onPressed: query.isEmpty ? null : () => onSelected(query),
+          side: BorderSide.none,
+          backgroundColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
         ),
-        avatar: const Icon(Icons.arrow_outward_rounded, size: 15),
-        onPressed: query.isEmpty ? null : () => onSelected(query),
-        side: BorderSide(color: TechColors.borderMuted.withValues(alpha: .9)),
-        backgroundColor: Colors.white.withValues(alpha: .035),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.compact,
       ),
     );
   }
@@ -117,15 +121,10 @@ class AnalystSessionSummary extends StatelessWidget {
         .toList(growable: false);
 
     return SelectionArea(
-      child: Container(
+      child: ChatGlassSurface(
         key: const ValueKey('analyst-session-summary'),
         margin: const EdgeInsets.only(top: 10),
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .035),
-          border: Border.all(color: Colors.white.withValues(alpha: .08)),
-          borderRadius: BorderRadius.circular(14),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

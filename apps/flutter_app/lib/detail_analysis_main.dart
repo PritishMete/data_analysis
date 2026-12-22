@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:web/web.dart' as web;
 
+import 'features/neural_chat/chat_glass_surface.dart';
 import 'app_colors.dart';
 import 'features/neural_chat/chat_composer.dart';
 import 'features/neural_chat/chat_message_surface.dart';
@@ -2269,9 +2270,12 @@ class _ChatMessageViewState extends State<_ChatMessageView> {
                 ),
               if (message.result != null) ...[
                 const SizedBox(height: 14),
-                useSharedSelection
-                    ? SelectionArea(child: widget.resultBuilder(context, message))
-                    : widget.resultBuilder(context, message),
+                ChatGlassSurface(
+                  padding: const EdgeInsets.all(10),
+                  child: useSharedSelection
+                      ? SelectionArea(child: widget.resultBuilder(context, message))
+                      : widget.resultBuilder(context, message),
+                ),
               ],
               if (message.sessionSummary != null)
                 AnalystSessionSummary(summary: message.sessionSummary!),

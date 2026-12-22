@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../neural_chat/chat_glass_surface.dart';
 import '../../app_colors.dart';
 import '../dashboard/data_screen.dart';
 import '../neural_chat/chat_console.dart';
@@ -460,14 +461,19 @@ class _ConversationPanel extends StatelessWidget {
         Wrap(
           spacing: 6,
           runSpacing: 6,
-          children: _prompts.map((prompt) => ActionChip(
-            visualDensity: VisualDensity.compact,
-            avatar: const Icon(Icons.arrow_outward, size: 13),
-            label: Text(prompt, style: const TextStyle(fontSize: 11)),
-            onPressed: state.isSearchingChat ? null : () {
-              state.chatController.text = prompt;
-              state.processChatQuery();
-            },
+          children: _prompts.map((prompt) => ChatGlassSurface(
+            radius: 12,
+            child: ActionChip(
+              backgroundColor: Colors.transparent,
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+              avatar: const Icon(Icons.arrow_outward, size: 13),
+              label: Text(prompt, style: const TextStyle(fontSize: 11)),
+              onPressed: state.isSearchingChat ? null : () {
+                state.chatController.text = prompt;
+                state.processChatQuery();
+              },
+            ),
           )).toList(),
         ),
         const SizedBox(height: 10),
