@@ -98,6 +98,7 @@ dependencies:
   flutter_phone_direct_caller: ^2.2.1
   extension_google_sign_in_as_googleapis_auth: ^3.0.0
   excel: ^4.0.6
+  xml: ^6.5.0
   geolocator: ^14.0.1
   geocoding: ^4.0.0
   flutter_polyline_points: ^3.0.1

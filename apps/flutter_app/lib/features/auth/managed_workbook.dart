@@ -1,13 +1,59 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart' show InputStream, ZipDirectory;
+import 'package:archive/archive.dart'
+    show ArchiveFile, InputStream, ZipDecoder, ZipDirectory, ZipEncoder;
 import 'package:excel/excel.dart' as xl;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:xml/xml.dart';
 
 const managedFileTypes = ['csv', 'xlsx'];
 const _limit = 100 * 1024 * 1024;
+
+// The Excel decoder prefers <f> over its saved <v>. Normalize the in-memory
+// copy before decoding so the normal numeric and date styles still apply.
+List<int> _useSavedResults(Uint8List bytes) {
+  final archive = ZipDecoder().decodeBytes(bytes);
+  var changed = false;
+  for (final file in archive.files) {
+    if (!file.name.startsWith('xl/worksheets/') ||
+        !file.name.endsWith('.xml')) {
+      continue;
+    }
+    final source = utf8.decode(file.content as List<int>);
+    if (!source.contains('<f')) continue;
+    final document = XmlDocument.parse(source);
+    var modified = false;
+    for (final cell in document.findAllElements('c')) {
+      final formula = cell.getElement('f');
+      if (formula == null) continue;
+      modified = true;
+      final type = cell.getAttribute('t');
+      final result = cell.getElement('v');
+      if (type == 'e' ||
+          result == null ||
+          (type != 'str' && result.innerText.trim().isEmpty)) {
+        // Leave an explicit marker for validation on the selected sheet only.
+        cell.setAttribute('t', 'n');
+        formula.innerText = type == 'e' ? 'error' : 'missing';
+        continue;
+      }
+      formula.remove();
+      if (type == 'str') {
+        cell.setAttribute('t', 'inlineStr');
+        final text = XmlElement(XmlName('t'), [], [XmlText(result.innerText)]);
+        result.replace(XmlElement(XmlName('is'), [], [text]));
+      }
+    }
+    if (modified) {
+      final data = utf8.encode(document.toXmlString());
+      archive.addFile(ArchiveFile(file.name, data.length, data));
+      changed = true;
+    }
+  }
+  return changed ? ZipEncoder().encode(archive)! : bytes;
+}
 
 xl.Excel openManagedWorkbook(Uint8List bytes) {
   const unreadable = FormatException(
@@ -30,7 +76,7 @@ xl.Excel openManagedWorkbook(Uint8List bytes) {
   }
   late final xl.Excel book;
   try {
-    book = xl.Excel.decodeBytes(bytes);
+    book = xl.Excel.decodeBytes(_useSavedResults(bytes));
   } catch (_) {
     throw unreadable;
   }
@@ -41,11 +87,6 @@ xl.Excel openManagedWorkbook(Uint8List bytes) {
 }
 
 String _csvCell(xl.CellValue? value) {
-  if (value is xl.FormulaCellValue) {
-    throw const FormatException(
-      'This sheet has formulas. Paste the results as values before importing.',
-    );
-  }
   final text = value is xl.DateCellValue
       ? value.toString().split('T').first
       : value?.toString() ?? '';
@@ -65,6 +106,17 @@ Uint8List managedSheetCsv(xl.Sheet sheet) {
   var columns = 0;
   for (var i = 0; i < sheet.maxRows; i++) {
     final row = sheet.row(i);
+    for (final cell in row) {
+      final value = cell?.value;
+      if (value is xl.FormulaCellValue) {
+        final address = cell!.cellIndex.cellId;
+        throw FormatException(
+          value.formula == 'error'
+              ? 'Excel reported an error in $address. Correct it and save the workbook.'
+              : 'No saved result for $address. Recalculate and save in Excel, then upload again.',
+        );
+      }
+    }
     var end = row.length;
     while (end > 0 && (row[end - 1]?.value?.toString().trim() ?? '').isEmpty) {
       end--;
@@ -121,7 +173,7 @@ Future<PlatformFile?> prepareManagedFile(
         const Padding(
           padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
           child: Text(
-            'Only the selected sheet is imported as CSV. The workbook stays on this device.',
+            'Only the selected sheet is imported as CSV using the last saved formula results. The workbook stays on this device.',
           ),
         ),
         for (final sheet in book.sheets.keys)
