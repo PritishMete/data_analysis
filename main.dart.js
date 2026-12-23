@@ -42368,16 +42368,17 @@ this.b=b
 this.c=c},
 a2g:function a2g(a,b){this.a=a
 this.b=b},
-KL:function KL(a,b,c,d,e,f,g,h,i){var _=this
+KL:function KL(a,b,c,d,e,f,g,h,i,j){var _=this
 _.d=a
 _.e=b
 _.f=c
 _.r=d
 _.w=e
-_.z=f
-_.Q=g
-_.id=h
-_.a=i},
+_.x=f
+_.z=g
+_.Q=h
+_.id=i
+_.a=j},
 S9:function S9(a,b,c,d,e,f,g){var _=this
 _.d=a
 _.f=_.e=$
@@ -136224,7 +136225,7 @@ return null},
 $S:0}
 A.a41.prototype={
 F(a){var s,r,q,p=this,o=null
-if(p.d)return new A.KL(new A.aN_(),A.b([A.aFd(!0,44,o,o,20,!1,o,!1,o,1,p.e,o,o,"Profile",o,o),A.aFd(!0,44,o,o,20,!1,o,!1,o,1,new A.aN0(a),o,o,"Expenses",o,o),A.aFd(!0,44,o,o,20,!1,o,!1,o,1,p.f,o,o,"Logout",o,o)],t.p),B.a8M,!0,180,B.aeK,B.kU,B.dG,o)
+if(p.d)return new A.KL(new A.aN_(),A.b([A.aFd(!0,56,o,o,20,!1,o,!1,o,1,p.e,o,o,"Profile",o,o),A.aFd(!0,56,o,o,20,!1,o,!1,o,1,new A.aN0(a),o,o,"Expenses",o,o),A.aFd(!0,56,o,o,20,!1,o,!1,o,1,p.f,o,o,"Logout",o,o)],t.p),B.a8M,!0,156,24,B.aeK,B.kU,B.dG,o)
 s=t.p
 r=A.b([],s)
 q=p.c
@@ -151251,8 +151252,7 @@ a6=r.z
 a7=A.xA(b7,r.Q)
 r=Math.min(a5,a4)
 a8=B.a00.ar(0,B.h.aU(d,0,1))
-b5.a.toString
-r=A.ar(r/2,32,a8)
+r=A.ar(r/2,b5.a.x,a8)
 r.toString
 j=b5.x
 i=b5.ch
@@ -162810,7 +162810,7 @@ B.caw=new A.T("Dynamic column boundary splitter",null,null,null,null,null,null,n
 B.caW=new A.T("Split text into columns using detected delimiters",null,null,null,null,null,null,null,null,null)
 B.a8K=new A.tV(B.abO,B.caw,B.caW,null,null,null,B.bg,null,null,null,!0,null,!1,!1,null)
 B.a8L=new A.a2g(0,"none")
-B.a8M=new A.a2g(9,"bottomRight")
+B.a8M=new A.a2g(3,"topRight")
 B.bX=new A.KO(0,"standard")
 B.kU=new A.KO(1,"premium")
 B.er=new A.KO(2,"minimal")
