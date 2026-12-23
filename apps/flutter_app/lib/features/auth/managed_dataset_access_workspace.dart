@@ -20,6 +20,7 @@ import 'dataset_preview_lines.dart';
 import 'dataset_preview_read.dart';
 import 'dataset_upload_dialog.dart';
 import 'management_navigation.dart';
+import 'workspace_refresh.dart';
 import 'management_shimmer.dart';
 
 class ManagedDatasetAccessWorkspace extends StatefulWidget {
@@ -39,7 +40,7 @@ class ManagedDatasetAccessWorkspace extends StatefulWidget {
   final bool figmaWorkspaceUpload;
   final bool memberView;
   @override
-  State<ManagedDatasetAccessWorkspace> createState() => _ManagedDatasetAccessWorkspaceState();
+  State<ManagedDatasetAccessWorkspace> createState() => ManagedDatasetAccessWorkspaceState();
 }
 
 class ManagedDatasetAccessSkeleton extends StatelessWidget {
@@ -372,7 +373,7 @@ class _ManagedDatasetRequestException implements Exception {
   String toString() => message;
 }
 
-class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorkspace> {
+class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorkspace> {
   bool loading = true, rowsLoading = false;
   bool _uploading = false;
   bool _cancelUploadRequested = false;
@@ -800,6 +801,12 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         }
       });
     }
+  }
+
+  Future<void>? _manualRefresh;
+  Future<void> refreshData() {
+    if (loading || _uploading) return Future.value();
+    return _manualRefresh ??= _load().whenComplete(() => _manualRefresh = null);
   }
 
   Future<void> _load() async {
@@ -3002,7 +3009,16 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.figmaWorkspaceUpload) return _buildManagedAccessControls();
+    if (!widget.figmaWorkspaceUpload) {
+      return WorkspaceRefresh(
+        onRefresh: refreshData,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          child: _buildManagedAccessControls(),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3220,7 +3236,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         if (canManage && _directoryReady) _action('MANAGER UPLOAD GRANTS', Icons.admin_panel_settings_outlined, _grantManagerUpload),
         if (canManage && _directoryReady) _action('REVOKE MANAGER UPLOAD', Icons.remove_moderator_outlined, _revokeManagerUpload),
         if (canUpload) _action('IMPORT CSV / EXCEL', Icons.file_upload_outlined, () => _upload(), active: true),
-        _action('REFRESH', Icons.refresh, _load),
+        _action('REFRESH', Icons.refresh, refreshData),
         ]),
       ])),
       if (!widget.readOnly &&

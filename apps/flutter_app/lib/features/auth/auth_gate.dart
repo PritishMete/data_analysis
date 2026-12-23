@@ -463,9 +463,7 @@ class _AuthenticatedGateState extends State<_AuthenticatedGate> {
           onPressed: InsightFlowSupabaseAuthService.signOut),
       ],
     ),
-    body: SafeArea(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(16), child: child,
-    )),
+    body: SafeArea(child: child),
   );
 
   @override

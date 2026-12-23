@@ -51,6 +51,7 @@ class AnalysisScreen extends StatelessWidget {
     // The previous dashboard-level empty-state guard routed every tab to the
     // same PipelineScreen, so individual tabs did not remain category-specific.
     return ListView(
+      physics: state.isManagedDatasetSession ? const AlwaysScrollableScrollPhysics() : null,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 150),
       children: [
         if (!hasAnalysisData) ...[

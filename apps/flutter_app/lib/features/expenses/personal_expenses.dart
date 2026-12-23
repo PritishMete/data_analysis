@@ -1,3 +1,4 @@
+import '../auth/workspace_refresh.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -647,7 +648,10 @@ class _SheetState extends State<PersonalExpensesScreen>
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
+          child: WorkspaceRefresh(
+            onRefresh: open && _editing == null ? () => _run({'action': 'list'}) : null,
+            child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
             key: ValueKey(
               !open
                   ? 'locked'
@@ -742,7 +746,7 @@ class _SheetState extends State<PersonalExpensesScreen>
                 ],
               ),
             ),
-          ),
+          )),
         ),
       ),
     );
