@@ -44,6 +44,13 @@ When expenses are unlocked, use /ledger for a table, /sheet for a one-use
 read-only link, /pdf for a document, or /image for a photo. Plain requests
 such as “show me the sheet” also work. Exports show the current unsaved
 preview if one exists. Use /cancel to switch back to saved Slice entries.
+After saving, request /sheet for a fresh link. The bot never emails a
+sheet code automatically when saving. Statements separate debits and credits.
+The opening amount goes in the balance column only. Transfers in and out
+affect the balance but stay separate from income and spending. Each date
+with transactions ends with its closing balance. A draft uses the amounts
+in the preview and any prior balance shown. This is a personal ledger,
+not a bank feed. Long chat tables may condense to daily closes.
 Those show the latest 30 rows by date with earlier amounts carried forward.
 Same-day saved entries use a stable order, not a bank timestamp. Long labels
 are abbreviated in chat and attachments. Use the sheet for full labels.

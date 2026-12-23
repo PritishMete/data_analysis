@@ -63,7 +63,17 @@ def render(attachment):
     image = attachment.kind == "image"
     data = attachment.ledger.data()
     rows, summary = data["rows"], data["summary"]
-    cap = 30 if image else 15
+    # Keep each daily close with its final transaction, including at page breaks.
+    ends = set(data["day_ends"])
+    pages = [[]]
+    used = 0
+    for i, row in enumerate(rows):
+        size = 27 + (22 if i in ends else 0)
+        if not image and used + size > 518:
+            pages.append([])
+            used = 0
+        pages[-1].append((i, row))
+        used += size
     width = 620
     pdf = PDF(margin=0)
     fonts = [pdf.fonts.get_font("Helvetica", mode) for mode in ("n", "b")]
@@ -93,9 +103,8 @@ def render(attachment):
             f"BT {rgb(color)} /{font.ref} {size} Tf {x:.2f} {height - y} Td <{encoded}> Tj ET\n"
         )
 
-    for start in range(0, len(rows), cap):
-        page = rows[start : start + cap]
-        bottom = 174 + 27 * len(page)
+    for page_number, page in enumerate(pages, 1):
+        bottom = 174 + 27 * len(page) + 22 * sum(i in ends for i, row in page)
         height = bottom + 44 + (len(summary) - 4) * 23 if image else 850
         pdf.add_page(page_size=(width, height))
         for font, ref in zip(fonts, refs):
@@ -131,31 +140,42 @@ def render(attachment):
         rect(24, 136, 572, 25, "#dfece9")
         for x, name in [
             (32, "DATE"),
-            (108, "DESCRIPTION"),
-            (285, "TYPE"),
-            (462, "AMOUNT"),
+            (105, "DESCRIPTION"),
+            (249, "TYPE"),
+            (384, "DEBIT"),
+            (479, "CREDIT"),
             (588, "BALANCE"),
         ]:
-            label(x, 153, name, 9, True, teal, x > 400)
-        for i, (day, desc, kind, amount, running) in enumerate(page):
-            y = 161 + i * 27
-            if i % 2 == 0:
+            label(x, 153, name, 9, True, teal, x >= 384)
+        y = 161
+        for index, (day, desc, kind, debit, credit, running) in page:
+            if index % 2 == 0:
                 rect(24, y, 572, 27, "#f3f7f9")
             label(32, y + 18, day, 9, False, muted)
-            label(108, y + 18, desc, 10, limit=169)
-            label(285, y + 18, kind, 9, False, muted)
+            label(105, y + 18, desc, 10, limit=137)
+            label(249, y + 18, kind, 9, False, muted)
             label(
-                462,
-                y + 18,
-                amount,
-                10,
-                True,
-                "#a13724" if amount.startswith("-") else teal,
-                True,
+                384, y + 18, debit or "-", 10, True, "#a13724" if debit else muted, True
             )
+            label(479, y + 18, credit or "-", 10, True, teal if credit else muted, True)
             label(
                 588, y + 18, running, 10 if len(running) < 19 else 8, False, navy, True
             )
+            y += 27
+            if index in ends:
+                rect(24, y, 572, 22, "#dfece9")
+                label(32, y + 15, day, 9, True, teal)
+                label(105, y + 15, "Day-end balance", 10, True, teal)
+                label(
+                    588,
+                    y + 15,
+                    running,
+                    10 if len(running) < 19 else 8,
+                    True,
+                    teal,
+                    True,
+                )
+                y += 22
         for i, (name, value) in enumerate(summary[4:]):
             y = bottom + 23 * i
             if i == 0:
@@ -173,10 +193,7 @@ def render(attachment):
         label(
             596,
             height - 15,
-            "PRIVATE   /   "
-            + str(1 + start // cap)
-            + " of "
-            + str((len(rows) + cap - 1) // cap),
+            "PRIVATE   /   " + str(page_number) + " of " + str(len(pages)),
             9,
             True,
             teal,

@@ -886,3 +886,79 @@ def test_table_formatting_length_is_utf16():
     assert result["entities"] == [
         dict(type="pre", offset=0, length=len("Date  🌱  Tea") + 1)
     ]
+
+
+def test_daily_debit_credit_balances_and_consecutive_closes():
+    from slice_ledger import Ledger
+    from telegram_statement import Attachment, render
+    import pypdfium2 as pdfium
+
+    entries, total = parse_note(
+        "2026-03-01\nOpening balance 950.15\n+100 Client\n-50 snack\n"
+        "2026-03-03\nTransfer in 25\nTransfer out 15\n-55.10 taxi\nTotal 955.05",
+        date.today(),
+    )
+    ledger = Ledger("Preview", entries, 0, total)
+    data = ledger.data()
+    assert data["day_ends"] == [2, 5]
+    assert data["rows"][0][3:] == ["", "", "₹950.15"]
+    assert data["rows"][1][3:] == ["", "₹100.00", "₹1,050.15"]
+    assert data["rows"][2][3:] == ["₹50.00", "", "₹1,000.15"]
+    assert data["rows"][3][3:] == ["", "₹25.00", "₹1,025.15"]
+    assert data["rows"][4][3:] == ["₹15.00", "", "₹1,010.15"]
+    assert data["rows"][5][3:] == ["₹55.10", "", "₹955.05"]
+    assert dict(data["summary"])["Closing balance"] == "₹955.05"
+    assert ledger.table().count("Day close") == 2
+    with pdfium.PdfDocument(render(Attachment(ledger, "pdf"))) as report:
+        page = report[0]
+        txt = page.get_textpage().get_text_bounded()
+        assert "DEBIT" in txt and "CREDIT" in txt
+        assert txt.count("Day-end balance") == 2
+        assert "1,000.15" in txt and "955.05" in txt
+
+
+def test_daily_close_long_ledger_no_truncation():
+    from slice_ledger import Ledger
+    from slice_notes import SPENDING
+    from telegram_statement import Attachment, render
+    import pypdfium2 as pdfium
+
+    entries = [
+        dict(
+            occurred=f"2026-04-{day:02}",
+            paise=-100,
+            category=SPENDING,
+            description="Travel " * 8,
+        )
+        for day in range(30, 0, -1)
+    ]
+    view = Ledger("Saved entries", entries, 10000)
+    assert len(view.table()) < 3100
+    assert view.table().count("2026-04-") == 30
+    assert view.data()["rows"][0][-1] == "₹99.00"
+    assert view.data()["rows"][-1][-1] == "₹70.00"
+    with pdfium.PdfDocument(render(Attachment(view, "pdf"))) as report:
+        assert len(report) == 3
+        for i in range(len(report)):
+            page = report[i]
+            assert page.get_textpage().get_text_bounded().count("Day-end balance") == 10
+
+
+def test_sheet_link_requested_after_saving(chat):
+    app, mail, db, _ = chat
+    send = app.chat
+    unlock(send, mail)
+    reply = send("2026-02-01\nOpening balance 50\n+100 salary\n2026-02-02\n-60 tea")
+    saved = send(save_cmd(reply))
+    assert "/sheet" in saved and "\n/ledger" in saved
+    assert "Day close" in send("show me my day end balance")
+    link = send("give me a temporary link to check my expenses")
+    assert "Read-only" in link
+    code = re.search(r"\b[0-9]{6,10}\b", mail[-1])[0]
+    payload = json.loads(redeem(db, link.split("#")[-1], code)["body"])
+    assert payload["source"] == "Saved entries" and payload["day_ends"] == [1, 2]
+    assert [payload["rows"][i][-1] for i in payload["day_ends"]] == [
+        "₹150.00",
+        "₹90.00",
+    ]
+    assert len(mail) == 2
