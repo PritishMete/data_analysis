@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import os
 import re
 from urllib.parse import urlencode
@@ -84,6 +85,35 @@ def _siteverify(secret: str, token: str, *, hcaptcha_sitekey: str = "") -> dict:
         connection.close()
 
 
+_PROVIDER_ERRORS = (
+    "invalid-input-secret", "missing-input-secret", "sitekey-secret-mismatch",
+    "not-using-dummy-passcode", "expired-input-response", "already-seen-response",
+    "invalid-input-response", "missing-input-response", "timeout-or-duplicate",
+    "bad-request", "internal-error", "invalid-remoteip", "missing-remoteip",
+)
+
+
+def _rejection_reason(result: dict, *, alternate: bool, allowed_hosts: set[str]) -> str | None:
+    """Only fixed labels may reach the log. Do not record provider data."""
+    if result.get("success") is not True:
+        errors = result.get("error-codes")
+        if isinstance(errors, list):
+            for code in _PROVIDER_ERRORS:
+                if code in errors:
+                    return code
+        return "provider-rejected"
+    if not alternate and result.get("action") != _ACTION:
+        return "action-mismatch"
+    hostname = result.get("hostname")
+    if not isinstance(hostname, str) or not hostname:
+        return "hostname-missing"
+    if hostname == "not-provided":
+        return "hostname-not-provided"
+    if hostname.lower() not in allowed_hosts:
+        return "hostname-mismatch"
+    return None
+
+
 @router.post("/captcha/google", status_code=204)
 def verify_google_captcha(req: CaptchaRequest) -> Response:
     secret = os.getenv("INSIGHTFLOW_TURNSTILE_SECRET_KEY", "").strip()
@@ -114,12 +144,11 @@ def verify_google_captcha(req: CaptchaRequest) -> Response:
     except (OSError, ValueError, http.client.HTTPException):
         # Never log or reflect a secret, token, or provider payload.
         raise HTTPException(503, "CAPTCHA verification unavailable.") from None
-    hostname = result.get("hostname")
-    if (
-        result.get("success") is not True
-        or (not alternate and result.get("action") != _ACTION)
-        or not isinstance(hostname, str)
-        or hostname.lower() not in allowed_hosts
-    ):
+    reason = _rejection_reason(result, alternate=alternate, allowed_hosts=allowed_hosts)
+    if reason:
+        logging.getLogger(__name__).warning(
+            "google_captcha_rejected provider=%s reason=%s",
+            "hcaptcha" if alternate else "turnstile", reason,
+        )
         raise HTTPException(403, "CAPTCHA verification failed.")
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
