@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('managed dataset upload contract is CSV-only and exposes upload states', () {
+  test('managed dataset upload contract accepts CSV and XLSX and exposes upload states', () {
     final source = File(
       'lib/features/auth/authorization_management_screen.dart',
     ).readAsStringSync();
 
     expect(source, contains("FileType.custom"));
-    expect(source, contains("allowedExtensions: const ['csv']"));
+    expect(source, contains("allowedExtensions: managedFileTypes"));
     expect(source, contains("_datasetUploading"));
     expect(source, contains("_datasetUploadFileName"));
     expect(source, contains("_datasetUploadFileSize"));
