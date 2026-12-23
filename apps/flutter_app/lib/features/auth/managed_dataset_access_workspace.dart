@@ -1680,10 +1680,6 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
 
   Future<String?> _promptDatasetName(String suggestedName, List<List<String>> previewRows) async {
     final controller = TextEditingController(text: suggestedName);
-    final columnCount = previewRows.fold<int>(
-      1,
-      (count, row) => row.length > count ? row.length : count,
-    );
     try {
       return await showDialog<String>(
         context: context,
@@ -1716,7 +1712,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     const SizedBox(height: 12),
                     TextField(
                       controller: controller,
-                      autofocus: true,
+                      autofocus: viewport.width >= 600,
                       maxLength: 255,
                       textInputAction: TextInputAction.done,
                       style: const TextStyle(color: Colors.white, fontSize: 14),
@@ -1755,62 +1751,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     ),
                     const SizedBox(height: 8),
                     Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          if (columnCount * 160 > constraints.maxWidth || constraints.maxWidth < 520) {
-                            return ManagementDatasetPreview(
-                              columns: List.generate(columnCount, (i) =>
-                                previewRows.isNotEmpty && i < previewRows.first.length
-                                    ? previewRows.first[i] : 'Column ${i + 1}'),
-                              rowCount: previewRows.isEmpty ? 0 : previewRows.length - 1,
-                              valueAt: (row, col) => col < previewRows[row + 1].length
-                                  ? previewRows[row + 1][col] : '—',
-                            ).withManagementGlass(radius: 8);
-                          }
-                          return SingleChildScrollView(
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Table(
-                                children: [
-                                  for (var rowIndex = 0; rowIndex < previewRows.length; rowIndex++)
-                                    TableRow(
-                                      decoration: BoxDecoration(
-                                        color: rowIndex == 0
-                                            ? const Color(0x24202A3A)
-                                            : Colors.transparent,
-                                      ),
-                                      children: [
-                                        for (var columnIndex = 0; columnIndex < columnCount; columnIndex++)
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 6,
-                                            ),
-                                            child: Text(
-                                              columnIndex < previewRows[rowIndex].length
-                                                  ? previewRows[rowIndex][columnIndex]
-                                                  : '--',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: rowIndex == 0
-                                                    ? const Color(0xFF66DFE8)
-                                                    : Colors.white,
-                                                fontSize: 10,
-                                                fontWeight: rowIndex == 0
-                                                    ? FontWeight.w600
-                                                    : FontWeight.w400,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ).withManagementGlass(radius: 8);
-                        },
-                      ),
+                      child: UploadPreviewTable(rows: previewRows).withManagementGlass(radius: 8),
                     ),
                     const SizedBox(height: 12),
                     Wrap(
@@ -1822,23 +1763,14 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                           child: const Text('Cancel'),
                         ).withManagementGlass(radius: 24),
                         const SizedBox(width: 10),
-                        FilledButton(
+                        ContinueUploadButton(
                           onPressed: () {
                             final name = controller.text.trim();
                             if (name.isNotEmpty) {
                               Navigator.of(dialogContext).pop(name);
                             }
                           },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xDB78DEAF),
-                            foregroundColor: const Color(0xFF0B0D12),
-                            minimumSize: const Size(132, 40),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          child: const Text('Continue upload'),
-                        ).withManagementGlass(radius: 8),
+                        ),
                       ],
                     ),
                   ],
@@ -2012,7 +1944,24 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         return;
       }
       if (!mounted) return;
-      final file = await prepareManagedFile(context, picked.files.single);
+      final pickedFile = picked.files.single;
+      String? datasetName;
+      if (pickedFile.extension?.toLowerCase() == 'xlsx') {
+        setState(() {
+          _pendingFilename = pickedFile.name;
+          _uploadStatus = 'Reading Excel worksheet…';
+        });
+      }
+      final file = await prepareManagedFile(context, pickedFile,
+        onPreview: datasetId != null ? null : (rows) async {
+          if (!mounted) return false;
+          final suggested = pickedFile.name.replaceFirst(RegExp(r'\.xlsx$', caseSensitive: false), '').trim();
+          datasetName = await _promptDatasetName(suggested, rows);
+          if (datasetName == null || !mounted) return false;
+          setState(() => _uploadStatus = 'Preparing the remaining Excel rows…');
+          return true;
+        },
+      );
       if (file == null || !mounted) return;
       _pendingFilename = file.name;
       if (file.size > 100 * 1024 * 1024) {
@@ -2027,8 +1976,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       final uploadScopeFuture = datasetId == null
           ? _loadUploadScopeSafely()
           : null;
-      String? datasetName;
-      if (datasetId == null) {
+      if (datasetId == null && datasetName == null) {
         final suggestedName = file.name
             .replaceFirst(RegExp(r'\.csv$', caseSensitive: false), '')
             .trim();
