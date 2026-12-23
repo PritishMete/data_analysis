@@ -101,7 +101,8 @@ void main() {
     final menu = tester.widget<GlassMenu>(find.byType(GlassMenu));
     expect(menu.enableInteractionGlow, isFalse);
     expect(menu.settings!.glowIntensity, 0);
-    expect(menu.settings!.fresnelStrength, 0);
+    expect(menu.settings!.shadowElevation, 0);
+    expect(menu.quality, GlassQuality.premium);
     final highlight = find.byKey(const ValueKey('glass-menu-highlight'));
     Offset row(String name) => tester.getCenter(find.text(name));
     const choices = ['Logout', 'Profile', 'Expenses'];
@@ -110,6 +111,7 @@ void main() {
       await tester.pumpAndSettle();
       final start = row(choice == 'Profile' ? 'Logout' : 'Profile');
       final end = row(choice);
+      final restingCenter = row('Expenses');
       final gesture = await tester.startGesture(
         start,
         kind: choice == 'Profile'
@@ -124,7 +126,9 @@ void main() {
       final y = tester.getCenter(highlight).dy;
       expect((y - start.dy) / (end.dy - start.dy), inExclusiveRange(0, 1));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(tester.getCenter(highlight).dy, closeTo(end.dy, 2));
+      final shift = row('Expenses').dy - restingCenter.dy;
+      expect(shift * (end.dy - start.dy).sign, inExclusiveRange(0.1, 12));
+      expect(tester.getCenter(highlight).dy, closeTo(row(choice).dy, 2));
       expect(actions, isNot(contains(choice)));
       await gesture.up();
       await tester.pumpAndSettle();
