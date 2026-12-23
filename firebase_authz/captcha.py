@@ -12,7 +12,7 @@ import os
 import re
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -93,7 +93,9 @@ _PROVIDER_ERRORS = (
 )
 
 
-def _rejection_reason(result: dict, *, alternate: bool, allowed_hosts: set[str]) -> str | None:
+def _rejection_reason(
+    result: dict, *, alternate: bool, allowed_hosts: set[str], origins: list[str],
+) -> str | None:
     """Only fixed labels may reach the log. Do not record provider data."""
     if result.get("success") is not True:
         errors = result.get("error-codes")
@@ -102,6 +104,14 @@ def _rejection_reason(result: dict, *, alternate: bool, allowed_hosts: set[str])
                 if code in errors:
                     return code
         return "provider-rejected"
+    # hCaptcha verifies the expected sitekey in _siteverify. Its hostname
+    # is browser-derived statistical metadata, not an authentication signal.
+    # Check the exact HTTPS origin for browser calls. Keep the existing
+    # hostname check for originless clients and Turnstile.
+    if alternate and origins:
+        if len(origins) != 1 or origins[0] not in {f"https://{host}" for host in allowed_hosts}:
+            return "origin-mismatch"
+        return None
     if not alternate and result.get("action") != _ACTION:
         return "action-mismatch"
     hostname = result.get("hostname")
@@ -115,7 +125,7 @@ def _rejection_reason(result: dict, *, alternate: bool, allowed_hosts: set[str])
 
 
 @router.post("/captcha/google", status_code=204)
-def verify_google_captcha(req: CaptchaRequest) -> Response:
+def verify_google_captcha(req: CaptchaRequest, request: Request) -> Response:
     secret = os.getenv("INSIGHTFLOW_TURNSTILE_SECRET_KEY", "").strip()
     allowed_hosts = {
         host.strip().lower()
@@ -134,7 +144,7 @@ def verify_google_captcha(req: CaptchaRequest) -> Response:
         if not sitekey or sitekey.startswith(("10000000-", "20000000-", "30000000-")) or secret == "0" * 42:
             raise HTTPException(503, "CAPTCHA verification unavailable.")
     # Cloudflare dummy secrets are reserved for the isolated Supabase tests.
-    # This real-provider endpoint requires a real secret and hostname/action.
+    # Both providers require production configuration and a nonempty host policy.
     if not secret or not allowed_hosts or re.fullmatch(r"[123]x0+AA", secret):
         raise HTTPException(503, "CAPTCHA verification unavailable.")
     if not token:
@@ -144,7 +154,10 @@ def verify_google_captcha(req: CaptchaRequest) -> Response:
     except (OSError, ValueError, http.client.HTTPException):
         # Never log or reflect a secret, token, or provider payload.
         raise HTTPException(503, "CAPTCHA verification unavailable.") from None
-    reason = _rejection_reason(result, alternate=alternate, allowed_hosts=allowed_hosts)
+    reason = _rejection_reason(
+        result, alternate=alternate, allowed_hosts=allowed_hosts,
+        origins=request.headers.getlist("origin"),
+    )
     if reason:
         logging.getLogger(__name__).warning(
             "google_captcha_rejected provider=%s reason=%s",

@@ -46,3 +46,7 @@ Security coverage exists in `tests/`, Firebase emulator workflows, PostgreSQL wo
 - Some route families and legacy paths coexist; every new endpoint needs explicit authz review.
 - Advisory AI/schema inference can be misunderstood if UI scope and uncertainty are not shown.
 - Dependency warnings and provider deprecations require ongoing maintenance.
+
+## Google sign-in CAPTCHA
+
+The Google redirect starts after server-side verification. For hCaptcha the verifier submits the expected site key with the proof and secret. Browser requests must have one exact HTTPS origin from the configured host list. Origin is a browser policy check and never replaces provider verification. [hCaptcha documents hostname as statistical metadata](https://docs.hcaptcha.com/#verify-the-user-response-server-side). Originless clients retain hostname validation. Turnstile requires both the configured hostname and the Google sign-in action. Verification grants no account, session or role. Server logs include only fixed rejection categories.
