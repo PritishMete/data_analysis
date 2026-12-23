@@ -4,6 +4,7 @@ import 'package:liquid_glass_widgets/features/auth/management_account_actions.da
 import 'package:liquid_glass_widgets/features/auth/management_exit_icon.dart';
 import 'package:liquid_glass_widgets/features/auth/management_overview_skeleton.dart';
 import 'package:liquid_glass_widgets/features/auth/management_dashboard_card.dart';
+import 'package:liquid_glass_widgets/features/auth/management_recent_analyses.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
 
@@ -62,6 +63,57 @@ void main() {
     });
   }
 
+  for (final width in [320.0, 360.0, 432.0, 600.0, 768.0, 1024.0]) {
+    testWidgets('Recent analyses stays within both gutters at $width', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final gutter = width >= 768 ? 32.0 : 16.0;
+      for (final card in [
+        const ManagementRecentAnalyses.loading(),
+        const ManagementRecentAnalyses(rows: []),
+        const ManagementRecentAnalyses(
+          rows: [
+            ('Revenue by region', 'employee_tasks', '2026-12-15'),
+            (
+              'Long analysis title with multiple words',
+              'a_very_long_dataset_name_that_needs_to_wrap',
+              '2026-12-16',
+            ),
+          ],
+        ),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(horizontal: gutter),
+                child: MediaQuery(
+                  data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+                  child: card,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        final rect = tester.getRect(find.byType(ManagementRecentAnalyses));
+        expect(rect.left, gutter);
+        expect(rect.right, width - gutter);
+        expect(find.byType(Scrollable), findsOneWidget);
+        final labels = find.byType(Text);
+        final count = labels.evaluate().length;
+        for (var i = 0; i < count; i++) {
+          final bounds = tester.getRect(labels.at(i));
+          expect(bounds.left, greaterThanOrEqualTo(rect.left));
+          expect(bounds.right, lessThanOrEqualTo(rect.right));
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
+
   for (final width in [360.0, 768.0, 1366.0]) {
     testWidgets('overview skeleton uses dashboard glass at $width', (
       tester,
@@ -72,7 +124,6 @@ void main() {
       tester.view.physicalSize = Size(width, 900);
       final skeleton = ManagementOverviewSkeleton(
         desktop: width >= 1280,
-        tablet: width == 768,
         viewportWidth: width,
         viewportHeight: 900,
       );
@@ -90,6 +141,20 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(ManagementDashboardCard), findsWidgets);
+      if (width < 1280) {
+        expect(
+          tester.getSize(find.byType(ManagementRecentAnalyses)).width,
+          width,
+        );
+        expect(
+          tester
+              .widgetList<Scrollable>(find.byType(Scrollable))
+              .any(
+                (w) => axisDirectionToAxis(w.axisDirection) == Axis.horizontal,
+              ),
+          isFalse,
+        );
+      }
       final glass = tester.widgetList<AdaptiveGlass>(
         find.byType(AdaptiveGlass),
       );

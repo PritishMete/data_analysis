@@ -21,6 +21,7 @@ import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import 'management_navigation.dart';
 import 'management_overview_skeleton.dart';
+import 'management_recent_analyses.dart';
 import 'management_shimmer.dart';
 import '../dashboard/navigation_tabs.dart' show kInsightFlowNavigationGlassSettings;
 import 'managed_dataset_access_workspace.dart';
@@ -4943,11 +4944,7 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  Widget _figmaRecentAnalyses({double width = 1160}) {
-    final extra = width - 1160;
-    final datasetX = 359 + extra * 0.3;
-    final statusX = 623 + extra * 0.5;
-    final updatedX = 799 + extra * 0.7;
+  Widget _figmaRecentAnalyses({double? width}) {
     // Only show analysis entries confirmed by the workspace service.
     final rows = audit.where((event) => event['action'] == 'analysis.run' &&
         event['outcome'] == 'succeeded' && event['dataset_name'] != null)
@@ -4956,6 +4953,11 @@ class _ManagementShellState extends State<ManagementShell> {
           event['dataset_name'].toString(),
           event['created_at']?.toString().split('T').first ?? '—',
         )).toList();
+    if (width == null) return ManagementRecentAnalyses(rows: rows);
+    final extra = width - 1160;
+    final datasetX = 359 + extra * 0.3;
+    final statusX = 623 + extra * 0.5;
+    final updatedX = 799 + extra * 0.7;
     return ManagementDashboardCard(
       width: width,
       height: 296,
@@ -5560,11 +5562,10 @@ class _ManagementShellState extends State<ManagementShell> {
     );
   }
 
-  Widget _figmaResponsiveOverview({required bool tablet}) {
+  Widget _figmaResponsiveOverview() {
     final datasets = _figmaDatasetSlots();
-    final contentWidth = tablet ? 920.0 : 520.0;
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: contentWidth),
+    return SizedBox(
+      width: double.infinity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -5672,10 +5673,7 @@ class _ManagementShellState extends State<ManagementShell> {
               buildCard: (width, index) => _figmaDatasetCard(datasets[index], width: width),
             ),
           const SizedBox(height: 32),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: _figmaRecentAnalyses(),
-          ),
+          _figmaRecentAnalyses(),
           const SizedBox(height: 32),
           _figmaManagementOverviewDetails(),
         ],
@@ -5700,21 +5698,17 @@ class _ManagementShellState extends State<ManagementShell> {
         ],
       );
 
-  Widget _figmaSectionContent({double maxWidth = 920}) {
+  Widget _figmaSectionContent() {
     if (_waitingForContent) {
       if (section == ManagementSection.overview) {
         final size = MediaQuery.sizeOf(context);
         return ManagementOverviewSkeleton(
           desktop: false,
-          tablet: maxWidth > 520,
           viewportWidth: size.width,
           viewportHeight: size.height,
         );
       }
-      return ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: _figmaLoadingSection(desktop: false),
-      );
+      return _figmaLoadingSection(desktop: false);
     }
     if (_contentError != null) {
       return Column(mainAxisSize: MainAxisSize.min, children: [
@@ -5723,10 +5717,10 @@ class _ManagementShellState extends State<ManagementShell> {
       ]);
     }
     if (section == ManagementSection.overview) {
-      return _figmaResponsiveOverview(tablet: maxWidth > 520);
+      return _figmaResponsiveOverview();
     }
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
+    return SizedBox(
+      width: double.infinity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -5794,7 +5788,7 @@ class _ManagementShellState extends State<ManagementShell> {
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(32, 32, 32, 40),
-            child: ManagementPageContent(child: Center(child: _figmaSectionContent(maxWidth: 920))),
+            child: ManagementPageContent(child: _figmaSectionContent()),
           ),
         ),
       ],
@@ -5845,7 +5839,7 @@ class _ManagementShellState extends State<ManagementShell> {
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
-            child: ManagementPageContent(child: Center(child: _figmaSectionContent(maxWidth: 520))),
+            child: ManagementPageContent(child: _figmaSectionContent()),
           ),
         ),
       ],
