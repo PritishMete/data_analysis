@@ -3,10 +3,23 @@
 <head>
   <base href="/">
   <meta charset="UTF-8">
-  <meta name="detail-analysis-build-id" content="4d00ca34baf7d70bb1374bc1a3c7fb85cc947286">
+  <meta name="detail-analysis-build-id" content="fb030726f467a90f1199129f005dc9b2f081a55c">
   <meta name="google-signin-client_id" content="791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com">
   <title>InsightFlow</title>
-  <script src="powerbi_browser.js?build=4d00ca34baf7d70bb1374bc1a3c7fb85cc947286"></script>
+  <!-- Download the app while host detection and local helpers load. -->
+  <link rel="preload" as="script" href="flutter_bootstrap.js?build=fb030726f467a90f1199129f005dc9b2f081a55c">
+  <link rel="preload" as="script" href="main.dart.js">
+  <style>
+    /* Keep single-finger gestures in Flutter, but let the browser zoom. */
+    html.insightflow-browser { overscroll-behavior-y: contain; }
+    html.insightflow-browser body[flt-embedding="full-page"] {
+      touch-action: pinch-zoom !important;
+    }
+    html.insightflow-browser.zoomed body[flt-embedding="full-page"] {
+      touch-action: pan-x pan-y pinch-zoom !important;
+    }
+  </style>
+  <script src="powerbi_browser.js?build=fb030726f467a90f1199129f005dc9b2f081a55c"></script>
   <!-- Negotiate the SDK connection alongside Office and Flutter startup.
        Only the enabled sign-in screen requests the actual provider script. -->
   <link rel="preconnect" href="https://js.hcaptcha.com">
@@ -87,8 +100,8 @@
   <script src="excel_secure_aggregation.js"></script>
   <script src="supply_model.js"></script>
   <script src="excel_delivery.js"></script>
-  <script src="excel_orders.js?build=4d00ca34baf7d70bb1374bc1a3c7fb85cc947286"></script>
-  <script src="excel_supply.js?build=4d00ca34baf7d70bb1374bc1a3c7fb85cc947286"></script>
+  <script src="excel_orders.js?build=fb030726f467a90f1199129f005dc9b2f081a55c"></script>
+  <script src="excel_supply.js?build=fb030726f467a90f1199129f005dc9b2f081a55c"></script>
   <script src="excel_qa_log.js"></script>
   <script src="excel_native_chart.js"></script>
   <script src="excel_synthetic_data.js"></script>
@@ -101,10 +114,34 @@
   function startFlutter() {
     if (flutterStarted) return;
     flutterStarted = true;
+    if (window.__insightFlowTopLevel && !window.__isOfficeHost) {
+      const root = document.documentElement;
+      root.classList.add("insightflow-browser");
+      // Older Flutter engines install a restrictive viewport during startup.
+      const allowZoom = new MutationObserver(() => {
+        const meta = document.head.querySelector("meta[flt-viewport]");
+        if (!meta) return;
+        allowZoom.disconnect();
+        if (/user-scalable=no|maximum-scale=1(?:\.0)?(?:,|$)/i.test(meta.content)) {
+          meta.content = "width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes";
+        }
+      });
+      allowZoom.observe(document.head, {childList: true});
+      const viewport = window.visualViewport;
+      if (viewport) {
+        const updateZoom = () => root.classList.toggle("zoomed", viewport.scale > 1.01);
+        viewport.addEventListener("resize", updateZoom);
+        updateZoom();
+      }
+      // Trackpad pinch and Ctrl+wheel should reach browser zoom before Flutter.
+      window.addEventListener("wheel", event => {
+        if (event.ctrlKey) event.stopPropagation();
+      }, {capture: true, passive: true});
+    }
 
     // Flutter reads buildConfig while evaluating the bootstrap script, so it
     // must be installed before the script is appended to the document.
-    var buildCommit = "4d00ca34baf7d70bb1374bc1a3c7fb85cc947286";
+    var buildCommit = "fb030726f467a90f1199129f005dc9b2f081a55c";
     window._flutter = window._flutter || {};
     window._flutter.buildConfig = {
       builds: [{
