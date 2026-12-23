@@ -7,6 +7,17 @@ String _shellSource() => File('lib/features/auth/management_shell.dart')
     .replaceAll('\r\n', '\n');
 
 void main() {
+  test('responsive overview keeps datasets and analyses in the vertical page', () {
+    final source = _shellSource();
+    final start = source.indexOf('Widget _figmaResponsiveOverview(');
+    final end = source.indexOf('Widget _figmaManagementOverviewDetails(', start);
+    final overview = source.substring(start, end);
+    expect(overview, contains('OverviewDatasetGrid('));
+    expect(overview, contains('_figmaRecentAnalyses()'));
+    expect(overview, isNot(contains('Axis.horizontal')));
+  });
+
+
   test('Desktop uses full width with equal content gutters', () {
     final source =
         _shellSource();

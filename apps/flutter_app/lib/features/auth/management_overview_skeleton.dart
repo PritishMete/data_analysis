@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'management_dashboard_card.dart';
 import 'management_navigation_surface.dart';
 import 'management_shimmer.dart';
+import 'management_recent_analyses.dart';
 
 /// Loading geometry for the Management Cell Overview only.
 class ManagementOverviewSkeleton extends StatelessWidget {
@@ -13,11 +14,9 @@ class ManagementOverviewSkeleton extends StatelessWidget {
     required this.desktop,
     required this.viewportWidth,
     required this.viewportHeight,
-    this.tablet = false,
   });
 
   final bool desktop;
-  final bool tablet;
   final double viewportWidth;
   final double viewportHeight;
 
@@ -296,8 +295,8 @@ class ManagementOverviewSkeleton extends StatelessWidget {
         ],
       );
 
-  Widget _responsiveCanvas() => ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: tablet ? 920 : 520),
+  Widget _responsiveCanvas() => SizedBox(
+        width: double.infinity,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -314,10 +313,7 @@ class ManagementOverviewSkeleton extends StatelessWidget {
             const SizedBox(height: 16),
             OverviewDatasetGrid(count: 3, buildCard: _datasetCard),
             const SizedBox(height: 32),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: _recent(1160),
-            ),
+            const ManagementRecentAnalyses.loading(),
             const SizedBox(height: 32),
             _details(),
           ],
