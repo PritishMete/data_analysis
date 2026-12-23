@@ -31,6 +31,8 @@ class ManagedDatasetAccessWorkspace extends StatefulWidget {
     this.capabilities = const <String>{},
     this.figmaWorkspaceUpload = false,
     this.memberView = false,
+    this.background = false,
+    this.onCoreReady,
   });
 
   /// External viewers can inspect explicitly authorized resources only.
@@ -39,6 +41,8 @@ class ManagedDatasetAccessWorkspace extends StatefulWidget {
   final Set<String> capabilities;
   final bool figmaWorkspaceUpload;
   final bool memberView;
+  final bool background;
+  final VoidCallback? onCoreReady;
   @override
   State<ManagedDatasetAccessWorkspace> createState() => ManagedDatasetAccessWorkspaceState();
 }
@@ -770,7 +774,30 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
     }
   }
 
-  @override void initState() { super.initState(); _load(); }
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load().whenComplete(_notifyCoreReady));
+  }
+
+  bool _reportedCore = false;
+  void _notifyCoreReady() {
+    if (!mounted || _reportedCore) return;
+    _reportedCore = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onCoreReady?.call();
+    });
+  }
+
+  @override
+  void didUpdateWidget(ManagedDatasetAccessWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.background && !widget.background && _hasLoadedCoreSnapshot &&
+        canViewOriginal && !rowsLoading && profile == null && rowsError == null) {
+      final item = selected ?? (!_showAccessControls ? datasets.firstOrNull : null);
+      if (item != null) unawaited(_select(item));
+    }
+  }
 
   bool _directoryReady = false;
   bool _directoryFailed = false;
@@ -826,7 +853,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       final savedId = !hadCoreSnapshot ? RefreshNavigation.read('dataset_selection') : null;
       DatasetPreviewRead? preview;
       void startPreview(String? id) {
-        if (hadCoreSnapshot || !mounted || generation != _loadGeneration ||
+        if (widget.background || hadCoreSnapshot || !mounted || generation != _loadGeneration ||
             widget.memberView || !canViewOriginal ||
             scope != RefreshNavigation.scope || workspace != insightFlowWorkspaceId) return;
         preview ??= DatasetPreviewRead.start(
@@ -918,14 +945,15 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
         _hasLoadedCoreSnapshot = true;
       });
 
+      _notifyCoreReady();
       if (!selectedStillAuthorized) {
         RefreshNavigation.write('dataset_selection', null);
       }
-      if ((!hadCoreSnapshot || selectedVersionChanged) && refreshedSelected != null) {
+      if (!widget.background && (!hadCoreSnapshot || selectedVersionChanged) && refreshedSelected != null) {
         // The persisted ID is only a hint. Reopen it only from the freshly
         // fetched authorized dataset list and load its profile anew.
         unawaited(_select(refreshedSelected, preview: preview));
-      } else if (widget.figmaWorkspaceUpload &&
+      } else if (!widget.background && widget.figmaWorkspaceUpload &&
           !_showAccessControls &&
           canViewOriginal &&
           selected == null &&
@@ -3009,6 +3037,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
 
   @override
   Widget build(BuildContext context) {
+    if (widget.background) return const SizedBox.shrink();
     if (!widget.figmaWorkspaceUpload) {
       return WorkspaceRefresh(
         onRefresh: refreshData,

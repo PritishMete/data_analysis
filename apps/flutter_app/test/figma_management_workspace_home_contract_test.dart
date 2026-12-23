@@ -102,7 +102,7 @@ void main() {
         _shellSource();
 
     expect(source, contains("request('/data-access/catalog')"));
-    expect(source, contains('workspaceDatasets = maps(r[6][\'datasets\']);'));
+    expect(source, contains('workspaceDatasets = maps(value[\'datasets\']);'));
     expect(source, contains('List<ManagementSection>? _parseAllowedSections'));
     expect(source, contains('bool _canUi(String capability)'));
     expect(source, contains('_sectionAllowed(ManagementSection.dataAccess)'));
@@ -195,7 +195,7 @@ void main() {
     expect(mobileNavbar, contains('ManagementMenuButton()'));
     expect(mobileNavbar, contains('_navbarSearch('));
     expect(mobileNavbar, contains('collapsedContent: Row('));
-    // Account actions start with Expenses and stay outside the expanding field.
+    // The compact account menu stays outside the expanding search field.
     expect(
       mobileNavbar.replaceAll(RegExp(r'\s+'), ''),
       contains('],),),),constSizedBox(width:8),_workspaceAccountActions(),'),

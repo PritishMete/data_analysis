@@ -384,9 +384,9 @@ void main() {
     expect(source, contains('Future<Map<String, dynamic>> _loadAuditSnapshot() async'));
     expect(source, contains("return const <String, dynamic>{\n        'audit': <Map<String, dynamic>>[]"));
     expect(source, contains('_loadAuditSnapshot()'));
-    expect(source, contains("maps(r[5]['invitations'])"));
+    expect(source, contains("maps(value['invitations'])"));
     expect(source, contains('Widget invitationView()'));
-    expect(source, contains("maps(r[5]['invitations'])"));
+    expect(source, contains("maps(value['invitations'])"));
     expect(source, isNot(contains('pendingInvitations = 0')));
     expect(source, contains('observedStatuses'));
     expect(source, contains('View invitation details'));
@@ -627,17 +627,17 @@ void main() {
         source.indexOf('void _restoreOnce('));
     final verified = flow.indexOf('if (roleId.isEmpty || policySections == null)');
     final enabled = flow.indexOf('loading = false;');
-    final deferred = flow.indexOf('if (_detailsDeferred)');
+    final deferred = flow.indexOf('await _datasetWait!.future');
     expect(verified, greaterThan(flow.indexOf("request('/overview')")));
     expect(enabled, greaterThan(verified));
     expect(deferred, greaterThan(enabled));
-    expect(flow, contains('_detailsDeferred = section == ManagementSection.dataAccess'));
+    expect(flow, contains('section == ManagementSection.dataAccess && !keepContent'));
     for (final read in ["request('/sections')", "request('/people')", '_loadAuditSnapshot()']) {
       expect(flow.indexOf(read), greaterThan(deferred));
     }
     expect(flow, contains('workspace == insightFlowWorkspaceId'));
-    expect(source, contains('if (_detailsDeferred && _needsDetails)'));
-    expect(source, contains('_needsDetails ? _detailsError : null'));
+    expect(source, contains('if (_needsDetails) _releaseDatasetWait()'));
+    expect(source, contains('_needsDetails && !_readyTabs.contains(section) ? _detailsError : null'));
   });
 
   test('dataset reconnects cancel stalled reads and preserve authorization boundaries', () {
