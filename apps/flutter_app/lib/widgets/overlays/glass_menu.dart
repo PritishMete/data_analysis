@@ -140,6 +140,10 @@ class GlassMenu extends StatefulWidget {
   /// If null, automatically determined by menu position.
   final bool? allowNegativeY;
 
+  /// Select the row under the pointer on release after a drag.
+  /// Scrollable menus always reserve drags for scrolling.
+  final bool continuousSelection;
+
   /// Whether to show glow/glare on touch for tactile feedback. Default: true.
   final bool enableInteractionGlow;
 
@@ -253,6 +257,7 @@ class GlassMenu extends StatefulWidget {
     this.menuHeight,
     this.menuPadding = EdgeInsets.zero,
     this.selectionColor = const Color(0x3DFFFFFF),
+    this.continuousSelection = false,
     this.enableInteractionGlow = true,
     this.glowOnTapOnly = true,
     this.glowColor,

@@ -9,8 +9,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
   Size? _triggerSize;
   double? _triggerBorderRadius;
   Offset _triggerGlobalPosition = Offset.zero; // captured in _openMenu
-  int? _hoveredIndex;
-  bool _isDragging = false;
+  int? _dragPointer;
   bool _hasStretched =
       false; // Prevents closing if we moved into stretch territory
   double _initialScrollOffset = 0.0;
@@ -48,7 +47,6 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
       // to prevent RangeError when the selection pill tries to measure
       // a now-deleted index.
       if (widget.items.length < oldWidget.items.length) {
-        _hoveredIndex = null;
         _hoveredIndexNotifier.value = null;
       }
     }
@@ -319,11 +317,15 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     _morphController.open();
   }
 
+  void _resetDrag() {
+    _dragPointer = null;
+    _isDraggingNotifier.value = false;
+    _hoveredIndexNotifier.value = null;
+    _hasStretched = false;
+  }
+
   void _closeMenu() {
-    setState(() {
-      _hoveredIndex = null;
-      _isDragging = false;
-    });
+    _resetDrag();
     // GlassMorphController.close() injects the -2.5 velocity hint internally,
     // maximising the rubber-band bounce amplitude at close.
     _morphController.close();
@@ -673,7 +675,9 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
                               return const SizedBox.shrink();
                             }
                             return AnimatedPositioned(
-                              duration: const Duration(milliseconds: 150),
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 150),
                               curve: Curves.easeOutCubic,
                               left: 12,
                               right: 12,
@@ -684,6 +688,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
                               height: _getScaledItemHeight(
                                   widget.items[hoveredIndex], context),
                               child: Container(
+                                key: const ValueKey('glass-menu-highlight'),
                                 decoration: BoxDecoration(
                                   color: widget.selectionColor,
                                   borderRadius: BorderRadius.circular(
@@ -702,7 +707,8 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
                         ),
                         Listener(
                           onPointerDown: (event) {
-                            _isDragging = true;
+                            if (_dragPointer != null) return;
+                            _dragPointer = event.pointer;
                             _isDraggingNotifier.value = true;
                             _hasStretched = false;
                             _initialLocalPosition = event.localPosition;
@@ -712,12 +718,12 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
                             _updateHoveredIndex(event.localPosition);
                           },
                           onPointerMove: (event) {
-                            if (_isDragging) {
+                            if (_dragPointer == event.pointer) {
                               _updateHoveredIndex(event.localPosition);
                             }
                           },
                           onPointerUp: (event) {
-                            if (_isDragging) {
+                            if (_dragPointer == event.pointer) {
                               final currentOffset = _scrollController.hasClients
                                   ? _scrollController.offset
                                   : 0.0;
@@ -727,33 +733,26 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
                                   (event.localPosition - _initialLocalPosition)
                                       .distance;
 
-                              // Slide-to-select tap logic (only for non-scrollable menus)
-                              if (scrollDisplacement < 10 &&
-                                  dragDisplacement < 10 &&
-                                  !_isScrollable) {
-                                final indexToTap = _hoveredIndex ??
-                                    _calculateIndexFromPosition(
-                                        event.localPosition, context);
+                              if (!_isScrollable &&
+                                  scrollDisplacement < 10 &&
+                                  (widget.continuousSelection ||
+                                      dragDisplacement < 10)) {
+                                final indexToTap = _calculateIndexFromPosition(
+                                    event.localPosition, context);
                                 if (indexToTap != null) {
                                   final item = widget.items[indexToTap];
                                   if (item is GlassMenuItem && item.enabled) {
                                     item.onTap();
                                     _closeMenu();
+                                    return;
                                   }
                                 }
                               }
-                              _isDragging = false;
-                              _isDraggingNotifier.value = false;
-                              _hoveredIndex = null;
-                              _hoveredIndexNotifier.value = null;
-                              _hasStretched = false;
+                              _resetDrag();
                             }
                           },
-                          onPointerCancel: (_) {
-                            _isDragging = false;
-                            _isDraggingNotifier.value = false;
-                            _hoveredIndex = null;
-                            _hoveredIndexNotifier.value = null;
+                          onPointerCancel: (event) {
+                            if (_dragPointer == event.pointer) _resetDrag();
                           },
                           child: SizedBox(
                             width: currentWidth,
@@ -926,6 +925,10 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     final y =
         dy + (_scrollController.hasClients ? _scrollController.offset : 0.0);
 
+    if (widget.continuousSelection && (x < 12 || x >= widget.menuWidth - 12)) {
+      return null;
+    }
+
     final isWithinActiveZone = x > -20 &&
         x < widget.menuWidth + 20 &&
         dy > -20 &&
@@ -938,7 +941,9 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
       final item = widget.items[i];
       final itemHeight = _getScaledItemHeight(item, context);
 
-      if (y >= currentOffset && y <= currentOffset + itemHeight) {
+      // Split the gap between rows so the animated pill stays mounted.
+      final inset = widget.continuousSelection ? 1.0 : 0.0;
+      if (y >= currentOffset - inset && y <= currentOffset + itemHeight + inset) {
         if (item is GlassMenuItem && item.enabled) {
           return i;
         }
@@ -974,7 +979,6 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
       detectedIndex = _calculateIndexFromPosition(localPosition, context);
     }
 
-    _hoveredIndex = detectedIndex;
     _hoveredIndexNotifier.value = detectedIndex;
   }
 }

@@ -736,7 +736,7 @@ class _GlassButtonState extends State<GlassButton>
           settings: baseSettings, // Preserve user's saturation setting!
           quality: effectiveQuality,
           useOwnLayer: widget.useOwnLayer,
-          glowIntensity: _saturationAnimation.value, // 0.0-1.0 animation
+          glowIntensity: widget.glowOpacity == 0 ? 0 : _saturationAnimation.value,
           isInteractive: true, // Buttons manage their own RepaintBoundary
           platformViewBackdrop: widget.platformViewBackdrop,
           child: child!,
