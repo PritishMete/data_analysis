@@ -21,6 +21,13 @@ two decimals. Tap an entry to edit or delete it. Use the month arrows and
 the unlock protection. This feature records amounts only. Never enter payment
 credentials, bank account numbers or card details.
 
+The optional [private Telegram bot](telegram.md) can preview and save Slice
+entries after a separate email check. The all-months balance includes only
+the reserved categories `Slice / Opening`, `Slice / Transfer`, `Slice / Income`
+and `Slice / Spending`. Editing a category moves the entry into or out of
+that balance. Opening balances and transfers are excluded from the monthly
+income, spending and budget calculations. This is a manually recorded balance.
+
 ## Access and data
 
 The API verifies the Supabase sign-in, looks up the active session and verified
@@ -37,7 +44,8 @@ navigation destination across a sign-in redirect for up to ten minutes.
 
 Private tables in PostgreSQL deny direct Data API access. The trusted backend
 and database operators have privileged access. No workspace, model, or
-Telegram identity can retrieve these rows through this feature. Account
+unpaired Telegram identity can retrieve these rows. The paired private bot
+can calculate the Slice balance and insert confirmed entries only. Account
 deletion cascades to the records. The database stores integer paise.
 There is a limit of 5,000 entries per calendar month per user.
 

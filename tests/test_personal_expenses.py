@@ -26,7 +26,7 @@ def local_db():
 
     @event.listens_for(engine, "before_cursor_execute", retval=True)
     def sqlite_locks(conn, cursor, statement, parameters, context, executemany):
-        return statement.replace(" FOR UPDATE", ""), parameters
+        return statement.replace(" FOR UPDATE OF a", "").replace(" FOR UPDATE", ""), parameters
 
     return engine
 

@@ -14,6 +14,9 @@ challenge and a separate renewable five-minute grant. Only a visible, online
 sheet renews access. See [expense setup](docs/personal-expenses.md)
 for the isolated migration and verification steps. The Telegram shortcut
 contains only the public login URL. No workspace role receives finance access.
+The optional Telegram expense pairing uses a separate email challenge.
+The bot can read the paired user's aggregate Slice balance and write
+confirmed entries. See [the private bot guide](docs/telegram.md).
 
 ### Private Telegram documents
 

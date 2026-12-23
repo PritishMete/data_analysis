@@ -10,8 +10,57 @@ returns a summary. For example, ask “What are the total sales by region?”
 
 Send `/expenses` or `/start` in the owner chat to get the **Open my expenses**
 button. It opens [the website](https://insightflow-3e8.pages.dev/?personal=expenses).
-Sign in and request a code in the browser. Keep codes and records out of chat.
-The bot never receives the sheet or its access key.
+Sign in and request a code in the browser. Never send a website code, payment
+PIN, card details or account credentials in chat. The two unlocks are separate.
+
+## Private Slice ledger
+
+Only the configured Telegram owner and the paired, verified InsightFlow
+account can use this feature. Send /unlock, then /verify followed by the
+Telegram expense code from your email. The code expires in five minutes and
+can be used once. Verification opens a separate five-minute session. /lock
+ends it early. Telegram can retain messages, including codes and balances.
+The bot does not connect to a bank or transfer money.
+
+Use /balance for your recorded Slice balance. Send /expense 80 lunch,
+/income 500 refund or a multiline message like this one.
+
+    December 2-10
+    Opening balance 500
+    +25.75 interest
+    -80 lunch
+    From personal fund 10+10
+    Total 465.75
+
+Check the dates, signs and calculated balance, then send the exact /save
+command from the preview. /cancel discards it. A new preview replaces the
+previous one. Entries appear on the website after refreshing the relevant
+month. A total is a check only. The bot flags differences without rounding.
+Opening balances only work for an empty Slice ledger. A date range uses
+its first day and retains the range in the description. For exact dates
+put YYYY-MM-DD on its own line. Undated notes use India time. Use explicit
+signs to avoid ambiguity. Unsigned interest, salary, refunds, amounts from
+someone and descriptions ending in “payment” default to credits. Other
+unsigned items default to spending. Send up to 15 entries per note.
+
+Notes use a deterministic parser. They never go to the analysis model.
+Send them as standalone text, separate from document questions. Pending
+drafts are encrypted. They become unusable at expiry and are cleared on
+save, cancellation, lock or the next unlock. The existing daily limit
+includes expense commands. /lock remains available at the limit.
+
+### Pairing and rollback
+
+Run the repository migration tool with --inspect first. After approval,
+use --telegram-expenses-only --confirm-production with the existing
+production database, the private bot owner and webhook secret, and the
+verified account email supplied as TELEGRAM_EXPENSE_EMAIL to the migration
+process only. The runner pairs a single existing user. It refuses to
+re-pair automatically. Changing the email, bot owner or webhook secret
+invalidates access. Deploy the matching Lambda and web builds. To roll
+back, restore the prior builds and retain user records.
+
+## Document limits
 
 * The Lambda entry point authenticates Telegram's secret header before
   parsing the event and requires the exact owner ID in both sender and

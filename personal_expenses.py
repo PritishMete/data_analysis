@@ -1,4 +1,4 @@
-"""Private INR records. No workspace, Telegram or model access to the ledger."""
+"""Authenticated website access to personal INR records."""
 
 import hashlib
 import hmac
@@ -16,6 +16,7 @@ from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
 from core.db import engine
+from slice_notes import slice_state
 from firebase_authz.oracle_email import send_email
 from firebase_authz.supabase_auth import (
     AuthenticationRequired,
@@ -241,7 +242,9 @@ def _sheet(db, owner, data):
     ]
     if len(entries) > 5000:
         raise OverflowError
-    return _response(200, budget=budget or 0, entries=entries)
+    balance, _ = slice_state(db, owner)
+    return _response(200, budget=budget or 0, entries=entries,
+                     **({"slice_paise": balance} if balance is not None else {}))
 
 
 def _dispatch(token, data):

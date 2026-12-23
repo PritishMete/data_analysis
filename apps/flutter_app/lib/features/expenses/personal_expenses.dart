@@ -268,7 +268,11 @@ class _SheetState extends State<PersonalExpensesScreen>
           await _run({'action': 'list'});
         default:
           final rows = (response['entries'] as List).cast<Fields>();
-          _ledger = Ledger(rows, response['budget'] as int);
+          _ledger = Ledger(
+            rows,
+            response['budget'] as int,
+            slicePaise: response['slice_paise'] as int?,
+          );
           _editing = null;
           _month = month;
       }
@@ -428,6 +432,15 @@ class _SheetState extends State<PersonalExpensesScreen>
                 Expanded(child: _amount('Expenses', spent, _peach)),
               ],
             ),
+            if (sheet.slicePaise != null) ...[
+              const Divider(height: 32),
+              _amount('Slice balance · all months', sheet.slicePaise!, _blue),
+              const SizedBox(height: 6),
+              const Text(
+                'From saved entries. Opening balances and transfers are excluded from monthly income and spending.',
+                style: TextStyle(color: _muted, fontSize: 13, height: 1.4),
+              ),
+            ],
             const Divider(height: 32),
             Row(
               children: [
