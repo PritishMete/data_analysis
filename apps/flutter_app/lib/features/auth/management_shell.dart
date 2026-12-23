@@ -1680,44 +1680,32 @@ class _ManagementShellState extends State<ManagementShell> {
           _overviewDetailLine('Pending Invitations', pendingCount.toString()),
         ],
         const SizedBox(height: 8),
-        SizedBox(width: double.infinity, child: OutlinedButton.icon(
-          onPressed: _sectionAllowed(ManagementSection.organization)
-              ? () => setState(() => section = ManagementSection.organization)
-              : null,
-          icon: const Icon(Icons.settings_outlined, size: 16),
-          label: Text(_isOrganizationOwner
-              ? 'Manage Organization Structure'
-              : 'Manage Branch Structure'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFFF3F5FA),
-            side: const BorderSide(color: Color(0xFF2B3344)),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          ),
-        ).withManagementGlass()),
+        _overviewAction(
+          _isOrganizationOwner ? 'Manage Organization Structure' : 'Manage Branch Structure',
+          Icons.settings_outlined,
+          _figmaSectionTap(ManagementSection.organization),
+        ),
       ]),
     );
 
     final quickActions = panel(
       'Quick Actions',
       Icons.bolt_rounded,
-      Column(children: [
+      Column(spacing: 8, children: [
         if (_canUi('invitation.create') || _canUi('people.invite') || _canUi('invitation.manage'))
-          _dashboardAction('Invite Team Member', Icons.person_add_alt_1_rounded, _inviteEmployee, primary: true),
-        const SizedBox(height: 8),
+          _overviewAction('Invite Team Member', Icons.person_add_alt_1_rounded, _inviteEmployee),
         if (_sectionAllowed(ManagementSection.people))
-          _dashboardAction('Manage People', Icons.groups_outlined,
+          _overviewAction('Manage People', Icons.groups_outlined,
             () => setState(() => section = ManagementSection.people)),
-        const SizedBox(height: 8),
         if (_sectionAllowed(ManagementSection.dataAccess))
-          _dashboardAction('Manage Permissions', Icons.shield_outlined,
+          _overviewAction('Manage Permissions', Icons.shield_outlined,
             () {
               if (!_sectionAllowed(ManagementSection.dataAccess)) return;
               RefreshNavigation.write('dataset_panel', 'access');
               setState(() => section = ManagementSection.dataAccess);
             }),
-        const SizedBox(height: 8),
         if (_sectionAllowed(ManagementSection.audit))
-          _dashboardAction('Review Audit Activity', Icons.query_stats_rounded,
+          _overviewAction('Review Audit Activity', Icons.query_stats_rounded,
             () => setState(() => section = ManagementSection.audit)),
       ]),
     );
@@ -1925,6 +1913,28 @@ class _ManagementShellState extends State<ManagementShell> {
         style: const TextStyle(color: _figmaText, fontSize: 11, fontWeight: FontWeight.w700))),
     ]),
   );
+
+  Widget _overviewAction(String label, IconData icon, VoidCallback? onPressed) =>
+      _glassRow(
+        padding: EdgeInsets.zero,
+        child: TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            foregroundColor: _figmaText,
+            minimumSize: const Size.fromHeight(48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          child: Row(children: [
+            Icon(icon, size: 16, color: onPressed == null ? _figmaMuted : _figmaViolet),
+            const SizedBox(width: 9),
+            Expanded(child: Text(label)),
+            const SizedBox(width: 8),
+            const Icon(Icons.chevron_right_rounded, size: 16, color: _figmaMuted),
+          ]),
+        ),
+      );
 
   Widget _overviewStructureStep(String label, String detail, IconData icon) => _glassRow(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -4914,10 +4924,13 @@ class _ManagementShellState extends State<ManagementShell> {
           Positioned(
             left: 23,
             top: 127,
+            right: 23,
             child: Text(
               dataset['status']?.toString().toLowerCase() == 'ready'
                   ? '● Ready to analyze'
                   : (dataset['status']?.toString() ?? 'View access details'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: _figmaPrimary,
                 fontSize: 12,
@@ -5651,19 +5664,13 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
           ),
           const SizedBox(height: 16),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                if (datasets.isEmpty)
-                  const Text('No datasets to show in this catalog', style: TextStyle(color: _figmaMuted)),
-                for (var index = 0; index < datasets.length; index++) ...[
-                  _figmaDatasetCard(datasets[index]),
-                  if (index != datasets.length - 1) const SizedBox(width: 24),
-                ],
-              ],
+          if (datasets.isEmpty)
+            const Text('No datasets to show in this catalog', style: TextStyle(color: _figmaMuted))
+          else
+            OverviewDatasetGrid(
+              count: datasets.length,
+              buildCard: (width, index) => _figmaDatasetCard(datasets[index], width: width),
             ),
-          ),
           const SizedBox(height: 32),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
