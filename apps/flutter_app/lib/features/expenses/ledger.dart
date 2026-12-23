@@ -55,17 +55,21 @@ String monthOf(DateTime date) => DateFormat('yyyy-MM', 'en_US').format(date);
 String dateOf(DateTime date) => DateFormat('yyyy-MM-dd', 'en_US').format(date);
 
 class Ledger {
-  Ledger(this.rows, this.budget);
+  Ledger(this.rows, this.budget, {this.slicePaise});
   final List<Fields> rows;
   final int budget;
+  final int? slicePaise;
+  static bool _cashFlow(Fields row) =>
+      row['category'] != 'Slice / Opening' &&
+      row['category'] != 'Slice / Transfer';
   int get spent => _total('expense');
   int get income => _total('income');
   int _total(String kind) => rows
-      .where((r) => r['kind'] == kind)
+      .where((r) => r['kind'] == kind && _cashFlow(r))
       .fold<int>(0, (sum, r) => sum + (r['paise'] as int));
   List<MapEntry<String, int>> get categories {
     final totals = <String, int>{};
-    for (final r in rows.where((r) => r['kind'] == 'expense')) {
+    for (final r in rows.where((r) => r['kind'] == 'expense' && _cashFlow(r))) {
       final key = r['category'] as String;
       totals[key] = (totals[key] ?? 0) + (r['paise'] as int);
     }

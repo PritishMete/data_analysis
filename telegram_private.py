@@ -1,4 +1,4 @@
-"""Private Telegram webhook. Only owner-supplied documents, no workspace privileges."""
+"""Private owner webhook. No workspace privileges."""
 
 import base64
 import hashlib
@@ -167,9 +167,10 @@ def handle(event, engine):
         n = _claim(engine, uid, secret)
     except SQLAlchemyError:
         return _reply(503)
-    if n == 0 or n > 11:
+    command = str(msg.get("text") or "").strip().casefold()
+    if n == 0 or (n > 11 and command != "/lock"):
         return _reply()
-    if n == 11:
+    if n == 11 and command != "/lock":
         return _reply(200, owner, "Daily test limit reached. Try again after midnight UTC.")
     try:
         if not msg.get("document") and str(msg.get("text") or "").strip().casefold() in (
@@ -183,9 +184,22 @@ def handle(event, engine):
                 owner,
                 "Hi, I'm InsightFlow, your private data analyst.\n\n"
                 + _HELP
-                + "\n\nOpen your personal expense sheet below. Sign in and verify your email to unlock it.",
+                + "\n\nFor Slice, send /unlock for a Telegram-only email code. "
+                "Then use /balance or send a note like -80 lunch. Review before saving. "
+                "Use /lock to finish. The website unlocks separately.",
                 expenses=True,
             )
+        if msg.get("document") and re.match(
+            r"^(?:/(?:verify|unlock|slice|save|income|expense|balance)\b|\d{6,10}$)",
+            str(msg.get("caption") or "").strip(), re.I
+        ):
+            return _reply(200, owner, "Send expense commands separately from files.")
+        if not msg.get("document") and isinstance(msg.get("text"), str):
+            from telegram_expenses import expense_command
+
+            result = expense_command(engine, msg)
+            if result is not None:
+                return _reply(200, owner, result)
         answer = _answer(msg, owner)
     except _FileUnavailable:
         answer = (

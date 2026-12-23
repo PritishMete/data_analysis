@@ -6,6 +6,24 @@ import 'package:liquid_glass_widgets/features/expenses/ledger.dart';
 import 'package:liquid_glass_widgets/features/expenses/personal_expenses.dart';
 
 void main() {
+  test('Slice opening and transfers do not inflate income or spending', () {
+    final sheet = Ledger(
+      [
+        {'kind': 'income', 'category': 'Slice / Opening', 'paise': 65000},
+        {'kind': 'income', 'category': 'Slice / Transfer', 'paise': 15000},
+        {'kind': 'expense', 'category': 'Slice / Transfer', 'paise': 500},
+        {'kind': 'expense', 'category': 'Slice / Spending', 'paise': 3300},
+        {'kind': 'income', 'category': 'Slice / Income', 'paise': 2407},
+      ],
+      0,
+      slicePaise: 78607,
+    );
+    expect(sheet.income, 2407);
+    expect(sheet.spent, 3300);
+    expect(sheet.categories.single.value, 3300);
+    expect(rupees(sheet.slicePaise!), '₹786.07');
+  });
+
   test('INR arithmetic, categories and safe CSV', () {
     expect(parsePaise('10.9'), 1090);
     expect(parsePaise('90.05'), 9005);

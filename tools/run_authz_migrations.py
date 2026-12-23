@@ -101,6 +101,38 @@ def apply_personal_finance(engine) -> bool:
         return True
 
 
+def apply_telegram_expenses(engine) -> bool:
+    """Bind an existing, verified account once. No automatic re-pairing."""
+    from telegram_expenses import binding
+
+    path = MIGRATIONS / "optional" / "telegram_expenses_v1.sql"
+    email = os.environ["TELEGRAM_EXPENSE_EMAIL"].strip().lower()
+    with engine.begin() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(hashtext('insightflow-authz-migrations'))"))
+        params = {"version": path.stem}
+        user = conn.execute(text("""
+            SELECT id, email FROM auth.users WHERE lower(email)=:email
+              AND email_confirmed_at IS NOT NULL AND deleted_at IS NULL AND NOT is_anonymous
+              AND (banned_until IS NULL OR banned_until<=now())
+        """), {"email": email}).one()
+        pair = {"owner": user.id, "binding": binding(user.id, user.email)}
+        if conn.scalar(text(f"SELECT 1 FROM {HISTORY_TABLE} WHERE version=:version"), params):
+            if not conn.scalar(text("""
+                SELECT 1 FROM personal_finance.telegram_access
+                WHERE singleton AND owner_id=:owner AND binding=:binding
+            """), pair):
+                raise RuntimeError("Telegram binding differs. Refusing to re-pair.")
+            return False
+        conn.execute(text("SELECT 1 FROM personal_finance.entries LIMIT 0"))
+        conn.exec_driver_sql(path.read_text(encoding="utf-8"))
+        conn.execute(text("""
+            INSERT INTO personal_finance.telegram_access(singleton, owner_id, binding)
+            VALUES(TRUE,:owner,:binding)
+        """), pair)
+        conn.execute(text(f"INSERT INTO {HISTORY_TABLE}(version) VALUES (:version)"), params)
+        return True
+
+
 def apply_pending(engine) -> tuple[list[str], list[str]]:
     ensure_history(engine)
     newly_applied: list[str] = []
@@ -558,7 +590,9 @@ def verify_employee_id_allocator(engine) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--personal-finance-only", action="store_true", help="apply only the isolated Supabase expense tables")
+    feature = parser.add_mutually_exclusive_group()
+    feature.add_argument("--personal-finance-only", action="store_true", help="apply only the isolated Supabase expense tables")
+    feature.add_argument("--telegram-expenses-only", action="store_true", help="pair the private Telegram expense chat")
     parser.add_argument("--inspect", action="store_true", help="read schema only")
     parser.add_argument("--confirm-production", action="store_true", help="authorize applying migrations when INSIGHTFLOW_ENV=production")
     args = parser.parse_args()
@@ -576,6 +610,12 @@ def main() -> int:
     print("AUTHORIZATION_TABLES_PRESENT=" + str(len(tables & EXPECTED_TABLES)))
     print("AUTHORIZATION_TABLES_EXPECTED=" + str(len(EXPECTED_TABLES)))
     if args.inspect:
+        return 0
+    if args.telegram_expenses_only:
+        if HISTORY_TABLE not in tables or "personal_finance_v1" not in applied:
+            raise RuntimeError("The private expense migration must be present first.")
+        changed = apply_telegram_expenses(engine)
+        print("TELEGRAM_EXPENSES=" + ("APPLIED" if changed else "ALREADY_APPLIED"))
         return 0
     if args.personal_finance_only:
         if HISTORY_TABLE not in tables:
