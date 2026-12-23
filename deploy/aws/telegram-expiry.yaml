@@ -1,0 +1,64 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: On-demand private Telegram expense expiry for the existing backend
+Resources:
+  TimerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:insightflow-telegram-expiry
+      Policies:
+        - PolicyName: InvokeExistingBackend
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insightflow-backend
+  ExpenseTimer:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: insightflow-telegram-expiry
+      StateMachineType: STANDARD
+      RoleArn: !GetAtt TimerRole.Arn
+      Definition:
+        StartAt: WaitForInactivity
+        TimeoutSeconds: 450
+        States:
+          WaitForInactivity:
+            Type: Wait
+            Seconds: 300
+            Next: CheckDeadline
+          CheckDeadline:
+            Type: Task
+            Resource: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:insightflow-backend
+            Parameters:
+              source: insightflow.telegram.expire
+              deadline.$: $.deadline
+            TimeoutSeconds: 35
+            Retry:
+              - ErrorEquals: [States.ALL]
+                IntervalSeconds: 3
+                BackoffRate: 2
+                MaxAttempts: 2
+            End: true
+  StartTimer:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: InsightFlowTelegramExpiry
+      Roles: [InsightFlowBackendLambdaExecution]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: states:StartExecution
+            Resource: !Ref ExpenseTimer

@@ -14,6 +14,7 @@ import personal_expenses
 import telegram_expenses as bot
 import telegram_private
 import telegram_panel
+import telegram_timer
 from slice_notes import NoteError, parse_note, preview
 from tests.test_personal_expenses import local_db
 from tests.test_telegram_private import OWNER, update
@@ -133,10 +134,13 @@ def chat(monkeypatch):
             (owner, bot.binding(owner, email)),
         )
     counter = iter(range(100))
+    deadlines = []
 
     def send(message, **fields):
         response = telegram_private.handle(
-            update(settings, next(counter), text=message, **fields), db
+            update(settings, next(counter), text=message, **fields),
+            db,
+            schedule=send.schedule,
         )
         if not response["body"]:
             return ""
@@ -144,6 +148,8 @@ def chat(monkeypatch):
         assert result["protect_content"] and result["chat_id"] == OWNER
         return result["text"]
 
+    send.schedule = deadlines.append
+    send.deadlines = deadlines
     token = secrets.token_urlsafe(32)
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
     yield Client(db, token, send), mail, db, owner
@@ -308,17 +314,16 @@ def test_month_limit(chat):
     assert "No Slice" in send("/balance")
 
 
-def test_chat_cannot_read_write_or_verify_even_when_panel_is_unlocked(chat):
+def test_chat_cannot_use_a_panel_grant(chat):
     app, mail, db, _ = chat
     code = unlock(app, mail)
     for message in (
-        "/unlock",
         "/verify " + code,
         "/balance",
         "-42 demo",
         "/save AAAAAAAA",
     ):
-        assert "only inside" in app.chat(message)
+        assert "locked" in app.chat(message)
     assert len(mail) == 1
     assert "No Slice" in app("/balance")
     assert "locked" in app.chat("/lock")
@@ -441,3 +446,156 @@ def test_resend_respects_last_minute_across_hour_boundary():
         "hourly_limit": False,
         "retry_after": 50,
     }
+
+
+def test_chat_end_to_end_without_panel(chat, monkeypatch):
+    app, mail, db, owner = chat
+    send = app.chat
+    monkeypatch.setattr(telegram_private, "_answer", lambda *_: pytest.fail("planner"))
+    code = unlock(send, mail)
+    assert "private" in mail[0] and "panel" not in mail[0]
+    assert "Already unlocked" in send(code)
+    draft = send(NOTE)
+    assert "₹1,315.27" in draft and "Nothing saved yet" in draft
+    assert "No Slice" in send("/balance")
+    assert "Saved 8" in send(save_cmd(draft))
+    assert "Nothing added" in send(save_cmd(draft))
+    assert "₹1,315.27" in send("/balance")
+    assert "locked" in send("/lock")
+    assert "locked" in send("/balance")
+    with db.begin() as conn:
+        assert conn.execute(
+            text("SELECT DISTINCT owner_id FROM personal_finance.entries")
+        ).scalars().all() == [owner]
+
+
+def test_chat_wrong_code_attempts_and_cooldown(chat):
+    app, mail, _, _ = chat
+    send = app.chat
+    assert "email" in send("/expenses")
+    assert "Wait" in send("/expenses")
+    code = re.search(r"\b[0-9]{6,10}\b", mail[0])[0]
+    assert len(mail) == 1
+    for _ in range(4):
+        assert "Invalid code" in send("111111")
+    assert "attempts exhausted" in send("111111")
+    assert "locked" in send(code)
+    assert not send.deadlines
+
+
+def test_chat_otp_cannot_reach_planner_or_panel(chat, monkeypatch):
+    app, mail, db, _ = chat
+    send = app.chat
+    monkeypatch.setattr(telegram_private, "_answer", lambda *_: pytest.fail("planner"))
+    assert "email" in send("/expenses")
+    code = re.search(r"\b[0-9]{6,10}\b", mail[-1])[0]
+    assert panel(
+        db, action="verify", challenge=bot._capability("challenge"), code=code
+    ) == {"error": "locked"}
+    assert not send(code, forward_origin={})
+    assert not send(code, chat={"type": "group", "id": OWNER})
+    assert "unlocked" in send(code)
+    assert panel(db, action="request", initData=launch(app.token)) == {
+        "error": "locked"
+    }
+    assert "No Slice" in send("/balance")
+    assert "locked" in send("/lock")
+    assert "locked" in send(code)
+
+
+def test_chat_timeout_renews_supersedes_clears_and_notifies_once(chat, monkeypatch):
+    app, mail, db, _ = chat
+    send = app.chat
+    start = int(time.time())
+    now = start
+    monkeypatch.setattr(time, "time", lambda: now)
+    notices = []
+    monkeypatch.setattr(telegram_timer, "_notify", lambda: notices.append(True))
+    unlock(send, mail)
+    now += 270
+    assert "Nothing saved" in send("/expense 51 tea")
+    assert send.deadlines == [start + 300, start + 570]
+    now += 30
+    assert telegram_timer.expire(db, send.deadlines[0])["status"] == "superseded"
+    assert not notices
+    now += 25
+    assert "No Slice" in send("/balance")
+    assert send.deadlines[-1] == now + 300
+    with pytest.raises(RuntimeError):
+        telegram_timer.expire(db, send.deadlines[-1])
+    now += 300
+    assert telegram_timer.expire(db, send.deadlines[-1])["status"] == "locked_notified"
+    assert telegram_timer.expire(db, send.deadlines[-1])["status"] == "superseded"
+    assert notices == [True]
+    assert "locked" in send("/balance")
+    with db.begin() as conn:
+        assert tuple(
+            conn.execute(
+                text(
+                    "SELECT grant_expires,code_hash,draft FROM personal_finance.telegram_access"
+                )
+            ).one()
+        ) == (0, None, None)
+
+
+def test_chat_manual_lock_cancels_notice_even_at_limit(chat, monkeypatch):
+    app, mail, db, _ = chat
+    send = app.chat
+    monkeypatch.setattr(telegram_timer, "_notify", lambda: pytest.fail("extra notice"))
+    unlock(send, mail)
+    for _ in range(8):
+        assert "No Slice" in send("/balance")
+    assert "limit reached" in send("/start")
+    assert "locked" in send("/lock")
+    assert telegram_timer.expire(db, send.deadlines[-1])["status"] == "superseded"
+
+
+def test_chat_late_timer_never_allows_expired_save(chat, monkeypatch):
+    app, mail, db, _ = chat
+    send = app.chat
+    unlock(send, mail)
+    draft = send("-90 taxi")
+    now = send.deadlines[-1]
+    monkeypatch.setattr(time, "time", lambda: now)
+    assert "locked" in send(save_cmd(draft))
+    with db.begin() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM personal_finance.entries")) == 0
+
+
+def test_timer_error_rolls_back_grant_or_save(chat, monkeypatch):
+    app, mail, db, _ = chat
+    send = app.chat
+
+    def unavailable(_):
+        raise RuntimeError("synthetic")
+
+    send.schedule = unavailable
+    assert "email" in send("/expenses")
+    code = re.search(r"\b[0-9]{6,10}\b", mail[-1])[0]
+    assert "unavailable" in send(code)
+    assert "locked" in send("/balance")
+    send.schedule = send.deadlines.append
+    assert "unlocked" in send(code)
+    draft = send("-90 taxi")
+    now = int(time.time()) + 10
+    monkeypatch.setattr(time, "time", lambda: now)
+    send.schedule = unavailable
+    assert "unavailable" in send(save_cmd(draft))
+    with db.begin() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM personal_finance.entries")) == 0
+
+
+def test_chat_transport_error_still_locks_no_private_data(chat, monkeypatch, caplog):
+    app, mail, db, _ = chat
+    send = app.chat
+    unlock(send, mail)
+    now = send.deadlines[-1]
+    monkeypatch.setattr(time, "time", lambda: now)
+
+    def fail():
+        raise TimeoutError("private-value")
+
+    monkeypatch.setattr(telegram_timer, "_notify", fail)
+    assert telegram_timer.expire(db, now)["status"] == "locked_delivery_unconfirmed"
+    assert "private-value" not in caplog.text
+    assert "locked" in send("/balance")

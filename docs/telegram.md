@@ -8,16 +8,18 @@ returns a summary. For example, ask “What are the total sales by region?”
 
 ## Privacy and limits
 
-Send /expenses or /start in your private bot chat. Choose **Open private
-expenses** for the Telegram Mini App, or **Open website** for the separate
-browser sign-in. Use a current Telegram client with Mini App 8.0 support.
-Do not post codes, balances, PINs, card details or notes in chat.
+In the paired private chat, send /expenses and reply with the code sent
+to the verified account email. You can also use /verify followed by the
+code. Only use a code requested for this bot. Telegram can retain codes,
+financial messages and bot replies in chat history. Locking blocks new
+access. It does not erase messages, hide previous balances or silence
+notification previews. Avoid sharing card details, bank codes or PINs.
 
 ## Private Slice ledger
 
-Tap **Email me a code**. Switch to your inbox before unlocking, then enter
-the code in the same panel within five minutes. Use **Balance** or enter a
-note and tap **Review**. Choose **Save entries** or **Discard**. For example,
+Use /balance or send a note with amounts. Review the preview, then send
+the complete /save command with its reference or send /cancel to discard.
+For a single item use /expense 80 lunch or /income 500 refund. Example note
 
     December 2-10
     Opening balance 500
@@ -36,30 +38,40 @@ signs to avoid ambiguity. Unsigned interest, salary, refunds, amounts from
 someone and descriptions ending in “payment” default to credits. Other
 unsigned items default to spending. Send up to 15 entries per note.
 
-The server verifies Telegram-signed launch data and the configured owner
-before sending email. A fresh launch is required after five minutes to
-request another code. The code is bound to that panel's challenge. The
-verified panel holds a separate random grant in memory. The database stores
-only a digest in the existing code_hash field. A positive grant_expires
-distinguishes this state from a pending code. Old chat sessions cannot
-access the panel. Neither the bot nor the panel can transfer money.
+The owner-only webhook validates Telegram's secret, chat, sender and
+paired account. Email codes expire in five minutes with a maximum of five
+attempts. Wait at least 60 seconds between sends. Five sends are allowed
+per hour. The bot never uses the website session. Existing Mini App links
+are a separate path and cannot use a chat code or grant. Only one Telegram
+grant is active at a time. Notes are parsed without a model. No payments
+are made.
 
-Visible, online panels renew the five-minute grant. Telegram deactivation,
-a hidden or frozen page, closing or going offline clear unlocked data
-and request revocation. Moving keyboard focus while Telegram still reports
-an active, visible panel leaves the session open. If a disconnect or app exit prevents
-delivery, the last grant expires server-side after five minutes. The next
-operation clears an expired draft. Use **Lock now** or send /lock in chat
-to revoke access immediately. The chat can no longer verify codes or read
-or write the ledger. Existing chat messages remain in Telegram.
+Send /lock before leaving the chat for immediate revocation and confirmation.
+A normal bot receives no event when someone reads a message, switches chats
+or minimizes Telegram. After five minutes without an expense command, the
+server rejects the grant even if the notification is delayed. The expiry
+task clears any draft and sends one silent, protected message to the paired
+owner. Delivery is best effort. A timer that finds a renewed or manually
+locked session does nothing. A failed timer start rolls back the operation.
+The daily test limit applies to regular chat messages. /lock remains available.
 
-Panel commands use the existing daily limit. Email has separate hourly
-and resend limits. The button shows a countdown based on the server's
-60-second resend interval and five sends per hour. Verification stays
-available during a resend wait. Renewals and panel locking do not consume the daily
-limit. The deterministic parser never sends panel notes to the AI model.
-Test with node --test apps/flutter_app/test/telegram_expenses_test.cjs and
-python -m pytest tests/test_telegram_expenses.py tests/test_telegram_private.py.
+### Inactivity timer
+
+After approval deploy deploy/aws/telegram-expiry.yaml with CloudFormation
+in the backend region, using stack name insightflow-telegram-expiry and
+CAPABILITY_IAM. Deploy the Lambda image after the stack is ready. The
+existing execution role can start just that Standard workflow. The workflow
+can invoke only the existing backend. Each changed deadline starts a
+300-second wait and one deadline check. Execution input contains only a
+timestamp. No polling or provisioned concurrency is needed. Test with
+
+    python -m pytest tests/test_telegram_expenses.py tests/test_telegram_private.py
+    node --test apps/flutter_app/test/telegram_expenses_test.cjs
+
+Verify a synthetic superseded deadline skips delivery before testing the
+owner chat. For rollback restore the previous backend image, let pending
+checks drain and retire only the timer stack after approval. No schema,
+credential or webhook changes are needed for this upgrade.
 
 ### Pairing and rollback
 

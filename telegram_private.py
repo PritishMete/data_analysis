@@ -38,20 +38,9 @@ def _reply(status=200, owner=None, message=None, *, expenses=False):
                 **(
                     {
                         "reply_markup": {
-                            "inline_keyboard": [
-                                [
-                                    {
-                                        "text": "Open private expenses",
-                                        "web_app": {"url": "https://insightflow-3e8.pages.dev/telegram-expenses"},
-                                    }
-                                ],
-                                [
-                                    {
-                                        "text": "Open website",
-                                        "url": "https://insightflow-3e8.pages.dev/?personal=expenses",
-                                    }
-                                ]
-                            ]
+                            "keyboard": [["/expenses", "/balance"], ["/cancel", "/lock"]],
+                            "resize_keyboard": True,
+                            "is_persistent": True,
                         }
                     }
                     if expenses
@@ -132,7 +121,7 @@ def count_action(db, now):
     ).scalar_one()
 
 
-def handle(event, engine):
+def handle(event, engine, *, schedule=None):
     owner = os.environ.get("TELEGRAM_OWNER_ID", "")
     secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
     if (
@@ -178,37 +167,34 @@ def handle(event, engine):
     except SQLAlchemyError:
         return _reply(503)
     command = str(msg.get("text") or "").strip().casefold()
-    if n == 0 or (n > 11 and command != "/lock"):
+    lock = command == "/lock" and not msg.get("document")
+    if n == 0 or (n > 11 and not lock):
         return _reply()
-    if n == 11 and command != "/lock":
+    if n == 11 and not lock:
         return _reply(200, owner, "Daily test limit reached. Try again after midnight UTC.")
     try:
-        if not msg.get("document") and str(msg.get("text") or "").strip().casefold() in (
-            "/start",
-            "/expenses",
-            "open my expenses",
-            "my expenses",
-        ):
+        if not msg.get("document") and command == "/start":
             return _reply(
                 200,
                 owner,
                 "Hi, I'm InsightFlow, your private data analyst.\n\n"
                 + _HELP
-                + "\n\nFor Slice, open private expenses below. Enter the code and notes "
-                "inside the panel only. Leaving the panel locks it. Send /lock to end access.",
+                + "\n\nSend /expenses to unlock expenses by email here in chat. "
+                "Telegram keeps message history. Use /lock before switching chats "
+                "or I lock after 5 minutes without an expense command.",
                 expenses=True,
             )
         if msg.get("document") and re.match(
-            r"^(?:/(?:verify|unlock|slice|save|income|expense|balance)\b|\d{6,10}$)",
+            r"^(?:/(?:verify|unlock|slice|save|income|expenses?|balance|lock|cancel)\b|\d{6,10}$)",
             str(msg.get("caption") or "").strip(), re.I
         ):
             return _reply(200, owner, "Send expense commands separately from files.")
         if not msg.get("document") and isinstance(msg.get("text"), str):
             from telegram_expenses import expense_command
 
-            result = expense_command(engine, msg)
+            result = expense_command(engine, msg, schedule)
             if result is not None:
-                return _reply(200, owner, result, expenses=command != "/lock")
+                return _reply(200, owner, result, expenses=True)
         answer = _answer(msg, owner)
     except _FileUnavailable:
         answer = (

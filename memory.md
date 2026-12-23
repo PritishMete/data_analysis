@@ -12,13 +12,14 @@ digits. The form and API still handle outstanding nine-digit challenges.
 The website includes an account-only INR ledger behind a five-minute email
 challenge and a separate renewable five-minute grant. Only a visible, online
 sheet renews access. See [expense setup](docs/personal-expenses.md)
-for the isolated migration and verification steps. The Telegram panel and website use separate sessions.
-The owner-only Mini App requires signed launch data and a separate email
-challenge. It clears the sheet on deactivation and renews only in the
-foreground. Chat supports /lock but cannot use panel access. The panel uses
-the existing private pairing table. See [the private bot guide](docs/telegram.md).
-The prior verified website build was fc551f8 with separate transfer totals.
-The previous Lambda release was b8bad8e. Roll back both together if needed.
+for the isolated migration and verification steps. The Telegram bot uses
+a separate, owner-only email challenge in chat. The old Mini App cannot
+reuse that grant. /lock revokes immediately. Chat has no visibility events,
+so a five-minute inactivity deadline controls access. An on-demand AWS
+Step Functions timer calls the existing Lambda to clear expired drafts
+and notify the owner. See [the private bot guide](docs/telegram.md).
+The pre-change Lambda image was fcab59c. The private pairing table,
+website and its separate session are unchanged.
 
 ### Private Telegram documents
 
