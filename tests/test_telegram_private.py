@@ -60,19 +60,15 @@ def file(name="example.csv", size=None):
     return {"file_id": "abcabcabc123", "file_name": name, "file_size": size}
 
 
-def test_expenses_buttons_have_no_user_data(config):
+def test_expenses_keyboard_stays_in_chat(config):
     engine, settings = config
-    for index, command in enumerate(("/start", "/expenses"), 50):
-        response = tg.handle(update(settings, index, text=command), engine)
-        buttons = json.loads(response["body"])["reply_markup"]["inline_keyboard"]
-        assert buttons[0][0] == {
-            "text": "Open private expenses",
-            "web_app": {"url": "https://insightflow-3e8.pages.dev/telegram-expenses"},
-        }
-        assert buttons[1][0] == {
-            "text": "Open website",
-            "url": "https://insightflow-3e8.pages.dev/?personal=expenses",
-        }
+    response = tg.handle(update(settings, text="/start"), engine)
+    reply = json.loads(response["body"])
+    assert reply["reply_markup"]["keyboard"] == [
+        ["/expenses", "/balance"], ["/cancel", "/lock"]
+    ]
+    assert "https://" not in response["body"] and "web_app" not in response["body"]
+    assert "5 minutes" in reply["text"] and "Telegram keeps" in reply["text"]
 
 
 def test_secret_required_and_no_side_effects(config, monkeypatch):
@@ -395,3 +391,46 @@ def test_slow_metadata_leaves_only_remaining_budget_for_content(config, monkeypa
         tg._download(file())
     assert tg.http.client.HTTPSConnection.call_args.kwargs["timeout"] == 1
     tg.time.sleep.assert_not_called()
+
+
+def test_timer_is_privileged_and_contains_no_chat_data(config, monkeypatch):
+    import boto3
+    import lambda_handler
+    import telegram_timer
+
+    engine, settings = config
+    monkeypatch.setattr(lambda_handler, "engine", engine)
+    mock = Mock(return_value={"status":"superseded"})
+    monkeypatch.setattr(telegram_timer, "expire", mock)
+    app = Mock(return_value={"statusCode": 204})
+    monkeypatch.setattr(lambda_handler, "_asgi", app)
+    event = {"source":"insightflow.telegram.expire","deadline":1234}
+    lambda_handler.handler({"rawPath": "/health", **event}, None)
+    lambda_handler.handler({**event, "deadline":True}, None)
+    lambda_handler.handler({"rawPath":tg.PATH, "body":json.dumps(event)}, None)
+    mock.assert_not_called()
+    assert lambda_handler.handler(event, None) == {"status":"superseded"}
+    mock.assert_called_once_with(engine, 1234)
+
+    client = Mock()
+    monkeypatch.setattr(boto3, "client", Mock(return_value=client))
+    ctx = Mock(invoked_function_arn="arn:aws:lambda:us-west-2:000000000000:function:insightflow-backend")
+    telegram_timer.start(ctx, 1234)
+    params = client.start_execution.call_args.kwargs
+    assert params["stateMachineArn"] == "arn:aws:states:us-west-2:000000000000:stateMachine:insightflow-telegram-expiry"
+    assert json.loads(params["input"]) == {"deadline":1234}
+
+
+def test_expiry_notice_is_private_silent_and_generic(config, monkeypatch):
+    import telegram_timer
+
+    _, settings = config
+    response = _http(200, b'{"ok":true}')
+    connection = _connections(monkeypatch, response)[0]
+    telegram_timer._notify()
+    payload = json.loads(connection.request.call_args.kwargs["body"])
+    assert payload["chat_id"] == OWNER
+    assert payload["disable_notification"] and payload["protect_content"]
+    assert "5 minutes" in payload["text"] and "/expenses" in payload["text"]
+    assert "₹" not in payload["text"]
+    assert settings["TELEGRAM_BOT_TOKEN"] not in str(payload)
