@@ -777,8 +777,8 @@ def test_locked_exports_do_not_call_services(chat, monkeypatch):
 
 
 def test_owner_exports_private_attachments(chat, monkeypatch):
-    from io import BytesIO
-    from PIL import Image
+    import struct
+    import zlib
     import telegram_statement as statement
 
     app, mail, db, _ = chat
@@ -813,9 +813,10 @@ def test_owner_exports_private_attachments(chat, monkeypatch):
         assert b'name="disable_notification"\r\n\r\ntrue' in body
         assert f'name="chat_id"\r\n\r\n{OWNER}'.encode() in body
     assert b"%PDF-" in calls[0][1]
-    with Image.open(BytesIO(calls[1][1].split(b"image/png\r\n\r\n")[1])) as image:
-        assert image.width == 1240
-        image.verify()
+    png = calls[1][1].split(b"image/png\r\n\r\n")[1]
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    w, h = struct.unpack(">II", png[16:24])
+    assert w == 1240 and len(zlib.decompress(png[41:])) == h * (1 + 3 * w)
     monkeypatch.setattr(
         statement, "render", lambda *_: (_ for _ in ()).throw(RuntimeError("secret"))
     )
@@ -835,7 +836,10 @@ def test_saved_export_owner_only_carry_and_page_limit(chat):
         view = slice_ledger.saved(conn, owner)
     assert view.carry == 2500 and len(view.entries) == 30
     assert "other" not in view.table() and view.data()["rows"][-1][-1] == "₹175.00"
-    assert render(Attachment(view, "pdf")).count(b"/Type /Page\n") == 2
+    import pypdfium2 as pdfium
+
+    with pdfium.PdfDocument(render(Attachment(view, "pdf"))) as report:
+        assert len(report) == 2
 
 
 def test_more_spoken_variants_and_exports():

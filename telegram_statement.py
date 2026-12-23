@@ -5,7 +5,8 @@ import http.client
 from io import BytesIO
 import json
 import os
-from pathlib import Path
+import struct
+import zlib
 import secrets
 
 
@@ -15,78 +16,90 @@ class Attachment:
     kind: str
 
 
-def render(attachment):
-    import reportlab
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
+def _png(document):
+    """Rasterize only our own single-page statement, never an uploaded PDF."""
+    import pypdfium2 as pdfium
 
-    directory = Path(reportlab.__file__).parent / "fonts"
-    faces = {"Regular": "Vera.ttf", "Bold": "VeraBd.ttf"}
-    for face, filename in faces.items():
-        if face not in pdfmetrics.getRegisteredFontNames():
-            pdfmetrics.registerFont(TTFont(face, str(directory / filename)))
+    def chunk(kind, data):
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data))
+        )
+
+    with pdfium.PdfDocument(document) as pdf:
+        page = pdf[0]
+        bitmap = page.render(
+            scale=2, rev_byteorder=True, force_bitmap_format=pdfium.raw.FPDFBitmap_BGR
+        )
+        try:
+            header = struct.pack(">IIBBBBB", bitmap.width, bitmap.height, 8, 2, 0, 0, 0)
+            pixels = memoryview(bitmap.buffer).cast("B")
+            compressor = zlib.compressobj(4)
+            body = BytesIO()
+            for y in range(bitmap.height):
+                start = y * bitmap.stride
+                body.write(compressor.compress(b"\x00"))
+                body.write(
+                    compressor.compress(pixels[start : start + bitmap.width * 3])
+                )
+            body.write(compressor.flush())
+            return (
+                b"\x89PNG\r\n\x1a\n"
+                + chunk(b"IHDR", header)
+                + chunk(b"IDAT", body.getvalue())
+                + chunk(b"IEND", b"")
+            )
+        finally:
+            bitmap.close()
+            page.close()
+
+
+def render(attachment):
+    from pdfme import PDF
+
     stream = BytesIO()
     image = attachment.kind == "image"
     data = attachment.ledger.data()
     rows, summary = data["rows"], data["summary"]
     cap = 30 if image else 15
-    width, scale = 620, 2
-    if image:
-        from PIL import Image, ImageDraw, ImageFont
+    width = 620
+    pdf = PDF(margin=0)
+    fonts = [pdf.fonts.get_font("Helvetica", mode) for mode in ("n", "b")]
+    refs = [font.add_font(pdf.base).id for font in fonts]
 
-        fonts = {}
-    else:
-        from reportlab.pdfgen.canvas import Canvas
-
-        pdf = Canvas(stream, pageCompression=1)
-        pdf.setTitle("Slice ledger")
-        pdf.setAuthor("InsightFlow")
+    def rgb(color):
+        return " ".join(f"{v / 255:.4f}" for v in bytes.fromhex(color[1:])) + " rg"
 
     def rect(x, y, w, h, color):
-        if image:
-            draw.rectangle(
-                (x * scale, y * scale, (x + w) * scale, (y + h) * scale), fill=color
-            )
-        else:
-            pdf.setFillColor(color)
-            pdf.rect(x, height - y - h, w, h, fill=1, stroke=0)
+        pdf.page.add(f"{rgb(color)} {x} {height - y - h} {w} {h} re f\n")
 
     def label(x, y, value, size=10, bold=False, color="#142c3c", right=False, limit=0):
-        face = "Bold" if bold else "Regular"
+        font = fonts[int(bold)]
         value = str(value).replace("₹", "")
-        # No markup or dynamic font names. Never silently substitute monetary digits.
-        chars = pdfmetrics.getFont(face).face.charWidths
-        value = "".join(c if ord(c) in chars else "?" for c in value)
-        if limit and pdfmetrics.stringWidth(value, face, size) > limit:
-            while value and pdfmetrics.stringWidth(value + "...", face, size) > limit:
+        value = "".join(
+            c if c in font.widths and c.isprintable() else "?" for c in value
+        )
+        if limit and font.get_text_width(value) * size > limit:
+            while value and font.get_text_width(value + "...") * size > limit:
                 value = value[:-1]
             value += "..."
-        if image:
-            if (face, size) not in fonts:
-                fonts[face, size] = ImageFont.truetype(
-                    str(directory / faces[face]), size * scale
-                )
-            draw.text(
-                (x * scale, y * scale),
-                value,
-                font=fonts[face, size],
-                fill=color,
-                anchor="rs" if right else "ls",
-            )
-        else:
-            pdf.setFont(face, size)
-            pdf.setFillColor(color)
-            (pdf.drawRightString if right else pdf.drawString)(x, height - y, value)
+        if right:
+            x -= font.get_text_width(value) * size
+        # Hex strings keep all user text opaque to the PDF content stream.
+        encoded = value.encode("cp1252", errors="replace").hex()
+        pdf.page.add(
+            f"BT {rgb(color)} /{font.ref} {size} Tf {x:.2f} {height - y} Td <{encoded}> Tj ET\n"
+        )
 
     for start in range(0, len(rows), cap):
         page = rows[start : start + cap]
         bottom = 174 + 27 * len(page)
         height = bottom + 44 + (len(summary) - 4) * 23 if image else 850
-        if image:
-            canvas = Image.new("RGB", (width * scale, height * scale), "white")
-            draw = ImageDraw.Draw(canvas)
-        else:
-            pdf.setPageSize((width, height))
+        pdf.add_page(page_size=(width, height))
+        for font, ref in zip(fonts, refs):
+            pdf.page.add_font(font.ref, ref)
         teal = "#086960"
         muted = "#465e6c"
         navy = "#102d40"
@@ -169,13 +182,9 @@ def render(attachment):
             teal,
             True,
         )
-        if image:
-            canvas.save(stream, format="PNG")
-        else:
-            pdf.showPage()
-    if not image:
-        pdf.save()
-    return stream.getvalue()
+    pdf.output(stream)
+    document = stream.getvalue()
+    return _png(document) if image else document
 
 
 def deliver(owner, attachment):
