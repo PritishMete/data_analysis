@@ -42,9 +42,21 @@ _flutter.buildConfig = {"engineRevision":"9cd60c2018612c4602571f959abc20236181c9
 
 
 const hostElement = document.getElementById('insightflow-app');
+// Flutter generates buildConfig above, replacing any earlier config in HTML.
+// Use the same release for the preloaded app and the executed entry point.
+if (document.currentScript?.src) {
+  const build = new URL(document.currentScript.src).searchParams.get('build');
+  if (build) {
+    for (const entry of _flutter.buildConfig.builds) {
+      if (entry.mainJsPath === 'main.dart.js') {
+        entry.mainJsPath += '?build=' + encodeURIComponent(build);
+      }
+    }
+  }
+}
 _flutter.loader.load({
   config: hostElement ? {hostElement} : {},
   serviceWorkerSettings: {
-    serviceWorkerVersion: "3881862856" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
+    serviceWorkerVersion: "1029638470" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
   },
 });
