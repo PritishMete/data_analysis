@@ -20,6 +20,8 @@ void main() {
     );
     expect(sheet.income, 2407);
     expect(sheet.spent, 3300);
+    expect(sheet.transfersIn, 15000);
+    expect(sheet.transfersOut, 500);
     expect(sheet.categories.single.value, 3300);
     expect(rupees(sheet.slicePaise!), '₹786.07');
   });
@@ -210,7 +212,24 @@ void main() {
       await tap(find.text('Save entry'));
       expect(find.text('Lunch'), findsOneWidget);
       expect(entries.single['paise'], 1250);
+      expect(find.text('Transfers in'), findsNothing);
+      for (var i = 0; i < 3; i++) {
+        entries.add({
+          'id': 'transfer-$i',
+          'date': entries.first['date'],
+          'description': 'Fund transfer',
+          'category': 'Slice / Transfer',
+          'kind': 'income',
+          'paise': 7505,
+        });
+      }
       await tap(find.byTooltip('Refresh month'));
+      expect(find.text('Transfers in'), findsOneWidget);
+      expect(find.text('₹225.15'), findsOneWidget);
+      expect(find.text('Transfers out'), findsNothing);
+      entries.removeWhere((row) => row['category'] == 'Slice / Transfer');
+      await tap(find.byTooltip('Refresh month'));
+      expect(find.text('Transfers in'), findsNothing);
       if (!legacy && width == 360.0) {
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         now = now.add(const Duration(minutes: 4));

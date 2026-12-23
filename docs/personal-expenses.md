@@ -26,7 +26,9 @@ entries after a separate email check. The all-months balance includes only
 the reserved categories `Slice / Opening`, `Slice / Transfer`, `Slice / Income`
 and `Slice / Spending`. Editing a category moves the entry into or out of
 that balance. Opening balances and transfers are excluded from the monthly
-income, spending and budget calculations. This is a manually recorded balance.
+income, spending and budget calculations. **Transfers in** and **Transfers out**
+show separate totals for the selected month when present. The Slice balance
+covers all months and is based on your saved entries.
 
 ## Access and data
 
