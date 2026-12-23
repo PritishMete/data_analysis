@@ -13,6 +13,10 @@ def handler(event, context):
     try:
         if event.get("rawPath") == telegram_private.PATH:
             return telegram_private.handle(event, engine)
+        if event.get("rawPath") == "/v1/telegram/expenses":
+            from telegram_panel import handle
+
+            return handle(event, engine)
         return _asgi(event, context)
     except BaseException:
         # Failed invocations discard idle sockets. Successful requests retain

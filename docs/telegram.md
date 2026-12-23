@@ -8,22 +8,16 @@ returns a summary. For example, ask “What are the total sales by region?”
 
 ## Privacy and limits
 
-Send `/expenses` or `/start` in the owner chat to get the **Open my expenses**
-button. It opens [the website](https://insightflow-3e8.pages.dev/?personal=expenses).
-Sign in and request a code in the browser. Never send a website code, payment
-PIN, card details or account credentials in chat. The two unlocks are separate.
+Send /expenses or /start in your private bot chat. Choose **Open private
+expenses** for the Telegram Mini App, or **Open website** for the separate
+browser sign-in. Use a current Telegram client with Mini App 8.0 support.
+Do not post codes, balances, PINs, card details or notes in chat.
 
 ## Private Slice ledger
 
-Only the configured Telegram owner and the paired, verified InsightFlow
-account can use this feature. Send /unlock, then /verify followed by the
-Telegram expense code from your email. The code expires in five minutes and
-can be used once. Verification opens a separate five-minute session. /lock
-ends it early. Telegram can retain messages, including codes and balances.
-The bot does not connect to a bank or transfer money.
-
-Use /balance for your recorded Slice balance. Send /expense 80 lunch,
-/income 500 refund or a multiline message like this one.
+Tap **Email me a code**. Switch to your inbox before unlocking, then enter
+the code in the same panel within five minutes. Use **Balance** or enter a
+note and tap **Review**. Choose **Save entries** or **Discard**. For example,
 
     December 2-10
     Opening balance 500
@@ -32,8 +26,7 @@ Use /balance for your recorded Slice balance. Send /expense 80 lunch,
     From personal fund 10+10
     Total 465.75
 
-Check the dates, signs and calculated balance, then send the exact /save
-command from the preview. /cancel discards it. A new preview replaces the
+Check the dates, signs and calculated balance before saving. A new preview replaces the
 previous one. Entries appear on the website after refreshing the relevant
 month. A total is a check only. The bot flags differences without rounding.
 Opening balances only work for an empty Slice ledger. A date range uses
@@ -43,11 +36,27 @@ signs to avoid ambiguity. Unsigned interest, salary, refunds, amounts from
 someone and descriptions ending in “payment” default to credits. Other
 unsigned items default to spending. Send up to 15 entries per note.
 
-Notes use a deterministic parser. They never go to the analysis model.
-Send them as standalone text, separate from document questions. Pending
-drafts are encrypted. They become unusable at expiry and are cleared on
-save, cancellation, lock or the next unlock. The existing daily limit
-includes expense commands. /lock remains available at the limit.
+The server verifies Telegram-signed launch data and the configured owner
+before sending email. A fresh launch is required after five minutes to
+request another code. The code is bound to that panel's challenge. The
+verified panel holds a separate random grant in memory. The database stores
+only a digest in the existing code_hash field. A positive grant_expires
+distinguishes this state from a pending code. Old chat sessions cannot
+access the panel. Neither the bot nor the panel can transfer money.
+
+Visible, online panels renew the five-minute grant. Telegram deactivation,
+a hidden page, losing focus, closing or going offline clear unlocked data
+and request revocation. If the OS kills the app or a disconnect prevents
+delivery, the last grant expires server-side after five minutes. The next
+operation clears an expired draft. Use **Lock now** or send /lock in chat
+to revoke access immediately. The chat can no longer verify codes or read
+or write the ledger. Existing chat messages remain in Telegram.
+
+Panel commands use the existing daily limit. Email has separate hourly
+and resend limits. Renewals and panel locking do not consume the daily
+limit. The deterministic parser never sends panel notes to the AI model.
+Test with node --test apps/flutter_app/test/telegram_expenses_test.cjs and
+python -m pytest tests/test_telegram_expenses.py tests/test_telegram_private.py.
 
 ### Pairing and rollback
 
