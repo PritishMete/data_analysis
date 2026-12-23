@@ -1,13 +1,6 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
-
-// Dense web tabs replace dozens of glass surfaces in one frame. Use the
-// browser-safe frosted glass renderer with its own single specular rim.
-const managementSurfaceQuality = kIsWeb
-    ? GlassQuality.minimal
-    : GlassQuality.standard;
 
 const double managementSearchRadius = 22;
 
@@ -28,7 +21,7 @@ extension ManagementControlGlass on Widget {
               settings: tint == null
                   ? flatGlassSettings
                   : flatGlassSettings.copyWith(glassColor: tint),
-              quality: managementSurfaceQuality,
+              quality: GlassQuality.standard,
               allowElevation: false,
               child: const SizedBox.expand(),
             ),

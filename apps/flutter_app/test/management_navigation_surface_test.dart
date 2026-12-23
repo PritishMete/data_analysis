@@ -4,6 +4,32 @@ import 'package:liquid_glass_widgets/features/auth/management_navigation_surface
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 void main() {
+  for (final width in [390.0, 1280.0]) {
+    testWidgets(
+      'background dataset preload preserves the visible workspace at $width',
+      (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 720));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        const visible = ValueKey('visible-workspace');
+        for (final preload in [false, true, false]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: ManagementDrawerScaffold(
+                body: Stack(
+                  children: [
+                    const Positioned.fill(child: SizedBox(key: visible)),
+                    if (preload) const Offstage(child: SizedBox.shrink()),
+                  ],
+                ),
+              ),
+            ),
+          );
+          expect(tester.getSize(find.byKey(visible)), Size(width, 720));
+        }
+      },
+    );
+  }
+
   testWidgets('drawer gently scales, dims and blurs only the page behind it', (
     tester,
   ) async {
