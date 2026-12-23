@@ -9,7 +9,7 @@
     reopen: 'Close this panel and use /expenses in your private bot chat to reopen it.',
     unpaired: 'This account is no longer paired. Check the linked account.',
     expired: 'The code expired. Request a new one.',
-    wait: 'Wait a minute before resending. You can request up to five codes per hour.',
+    wait: 'Please wait before requesting another code.',
     invalid_code: 'Incorrect code. Check the latest email.',
     invalid: 'Enter a note, for example -80 lunch.',
     limit: 'Daily test limit reached. Try again after midnight UTC.',
@@ -22,12 +22,33 @@
 
   let grant, challenge, confirmation, deadline = 0, generation = 0;
   let busy = false, renewing = false;
+  let retryAt = 0, hourlyLimit = false;
+  function refreshRequest() {
+    if (grant) return;
+    const button = el('request');
+    const left = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+    button.disabled = busy || left > 0;
+    if (!left) {
+      button.textContent = challenge ? 'Send a new code' : 'Email me a code';
+      return;
+    }
+    const label = hourlyLimit ? 'Hourly limit · retry in ' : 'New code in ';
+    button.textContent = label + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  }
+
+  function setWait(reply) {
+    if (!Number.isInteger(reply.retry_after) || reply.retry_after < 0) return;
+    retryAt = Date.now() + reply.retry_after * 1000;
+    hourlyLimit = reply.hourly_limit === true;
+    refreshRequest();
+  }
   const visible = () => app.isActive === true && !document.hidden && navigator.onLine;
   const valid = () => visible() && Date.now() < deadline;
   const disable = off => {
     for (const button of document.querySelectorAll('button')) {
       if (button.id !== 'lock') button.disabled = off;
     }
+    refreshRequest();
   };
 
   async function api(data) {
@@ -59,7 +80,6 @@
     for (const id of ['verify','lock','sheet','review','confirm']) el(id).hidden = true;
     el('access').hidden = false;
     el('request').className = '';
-    el('request').textContent = 'Email me a code';
     disable(false);
     status(reason);
     if (old) void api({action: 'lock', grant: old});
@@ -85,7 +105,7 @@
   }
 
   async function run(action, extra = {}) {
-    if (busy || !visible()) return;
+    if (busy || !visible() || (action === 'request' && Date.now() < retryAt)) return;
     if (action === 'command' && (!grant || !valid())) return leave();
     const epoch = generation, start = Date.now();
     busy = true;
@@ -99,6 +119,16 @@
     }
     busy = false;
     disable(false);
+    if (action === 'request') {
+      setWait(reply);
+      if (reply.error === 'wait' && reply.retry_after > 0) {
+        return status(challenge ? 'You can still enter the code already sent.' :
+          (hourlyLimit ? 'Five codes have been sent this hour.' : 'A code was requested recently.'));
+      }
+      if (challenge && reply.error === 'reopen') {
+        return status('Enter the current code. To request a new one, reopen the panel from Telegram.');
+      }
+    }
     if (reply.error === 'locked') return reset('Locked. Request a new code.');
     if (grant && !valid()) return leave();
     if (['expired','unpaired','reopen'].includes(reply.error)) return reset(errors[reply.error]);
@@ -111,7 +141,7 @@
       el('length').textContent = reply.digits + '-digit code · valid for five minutes';
       el('code').minLength = el('code').maxLength = reply.digits;
       el('verify').hidden = false;
-      el('request').textContent = 'Send a new code';
+      refreshRequest();
       el('request').className = 'secondary';
       el('code').focus();
     } else if (action === 'verify') {
@@ -154,7 +184,12 @@
   app.onEvent('deactivated', leave);
   app.onEvent('activated', maintain);
   document.addEventListener('visibilitychange', () => document.hidden ? leave() : maintain());
-  for (const name of ['blur','offline','pagehide','freeze']) window.addEventListener(name, leave);
+  // Keyboard focus can move to Telegram controls or the surrounding browser
+  // while the Mini App stays active and visible. Blur alone is not an exit.
+  window.addEventListener('blur', () => { if (!visible()) leave(); });
+  document.addEventListener('freeze', leave);
+  for (const name of ['offline','pagehide']) window.addEventListener(name, leave);
+  setInterval(() => { if (el('request').disabled && !busy && !grant) refreshRequest(); }, 1000);
   setInterval(maintain, 15000);
   reset('');
   app.ready();
