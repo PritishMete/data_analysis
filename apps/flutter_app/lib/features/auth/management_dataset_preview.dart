@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'management_control_glass.dart';
 
 /// Present wide records as labelled values, building only visible fields.
 class ManagementDatasetPreview extends StatelessWidget {
@@ -63,4 +64,106 @@ class ManagementDatasetPreview extends StatelessWidget {
       },
     );
   }
+}
+
+/// Keep the preview in a table on phones. Only visible columns are built.
+class UploadPreviewTable extends StatefulWidget {
+  const UploadPreviewTable({super.key, required this.rows});
+  final List<List<String>> rows;
+
+  @override
+  State<UploadPreviewTable> createState() => _UploadPreviewTableState();
+}
+
+class _UploadPreviewTableState extends State<UploadPreviewTable> {
+  final horizontal = ScrollController();
+
+  @override
+  void dispose() {
+    horizontal.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows;
+    final columns = rows.fold<int>(
+      1,
+      (count, row) => row.length > count ? row.length : count,
+    );
+    final height = MediaQuery.textScalerOf(context).scale(12) * 1.5 + 14;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = (box.maxWidth / columns).clamp(112.0, double.infinity);
+        return Scrollbar(
+          controller: horizontal,
+          thumbVisibility: width * columns > box.maxWidth,
+          notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
+          child: SingleChildScrollView(
+            primary: false,
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SizedBox(
+              height: height * rows.length,
+              child: ListView.builder(
+                controller: horizontal,
+                scrollDirection: Axis.horizontal,
+                itemExtent: width,
+                itemCount: columns,
+                itemBuilder: (context, c) => Column(
+                  children: [
+                    for (var r = 0; r < rows.length; r++)
+                      Container(
+                        height: height,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        color: r == 0
+                            ? const Color(0x302E8798)
+                            : r.isEven
+                            ? const Color(0x08FFFFFF)
+                            : null,
+                        child: Tooltip(
+                          message: c < rows[r].length ? rows[r][c] : '',
+                          child: Text(
+                            c < rows[r].length ? rows[r][c] : '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: r == 0
+                                  ? const Color(0xFF66DFE8)
+                                  : Colors.white,
+                              fontSize: 12,
+                              fontWeight: r == 0
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class ContinueUploadButton extends StatelessWidget {
+  const ContinueUploadButton({super.key, required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      backgroundColor: Colors.transparent,
+      foregroundColor: const Color(0xFFC2FFE2),
+      side: BorderSide.none,
+      minimumSize: const Size(132, 44),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    ),
+    child: const Text('Continue upload'),
+  ).withManagementGlass(radius: 8, tint: const Color(0x7060D99F));
 }

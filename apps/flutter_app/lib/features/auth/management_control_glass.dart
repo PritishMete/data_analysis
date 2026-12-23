@@ -7,7 +7,7 @@ const double managementSearchRadius = 22;
 /// Keep the original control in charge of layout, focus, semantics and menus.
 /// Use the same boundary for the glass, foreground and touch feedback.
 extension ManagementControlGlass on Widget {
-  Widget withManagementGlass({double radius = 14}) => Material(
+  Widget withManagementGlass({double radius = 14, Color? tint}) => Material(
     type: MaterialType.transparency,
     borderRadius: BorderRadius.circular(radius),
     clipBehavior: Clip.antiAlias,
@@ -18,7 +18,9 @@ extension ManagementControlGlass on Widget {
           child: IgnorePointer(
             child: AdaptiveGlass(
               shape: LiquidRoundedRectangle(borderRadius: radius),
-              settings: flatGlassSettings,
+              settings: tint == null
+                  ? flatGlassSettings
+                  : flatGlassSettings.copyWith(glassColor: tint),
               quality: GlassQuality.standard,
               allowElevation: false,
               child: DecoratedBox(

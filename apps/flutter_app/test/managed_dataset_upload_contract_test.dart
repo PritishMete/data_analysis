@@ -122,7 +122,9 @@ void main() {
     expect(upload, contains('datasetName = await _promptDatasetName(suggestedName, _previewCsvRows(file.bytes!))'));
     final digestStart = upload.indexOf('datasetFingerprint(file.bytes!)');
     expect(digestStart, greaterThan(upload.indexOf('file.size >')));
-    expect(digestStart, lessThan(upload.indexOf('await _promptDatasetName')));
+    expect(digestStart, lessThan(upload.indexOf('await _promptDatasetName(suggestedName, _previewCsvRows')));
+    expect(upload.indexOf('await _promptDatasetName(suggested, rows)'), inInclusiveRange(0, digestStart));
+    expect(upload, contains('if (datasetId == null && datasetName == null)'));
     expect(upload.indexOf('await fingerprint'), greaterThan(digestStart));
     expect(upload.indexOf('await fingerprint'), lessThan(upload.indexOf("'/v1/managed-datasets/duplicate-check'")));
     expect(upload, isNot(contains('sentBytes / totalBytes')));
