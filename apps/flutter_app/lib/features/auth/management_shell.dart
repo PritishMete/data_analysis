@@ -59,14 +59,41 @@ class ManagementTabPlan {
 
   bool ready(ManagementSection tab) => completed.containsAll(needs(tab));
 
+  final failed = <ManagementRead>{};
+
+  bool blocked(ManagementSection tab) => needs(tab).any(failed.contains);
+
+  // Finish the selected tab first. Among background tabs, prefer the one
+  // closest to ready, retaining policy order for ties.
   List<ManagementRead> next(ManagementSection active) {
+    var pending = <ManagementRead>{};
     for (final tab in {active, ...allowed}) {
-      if (!allowed.contains(tab) || ready(tab)) continue;
+      if (!allowed.contains(tab) || ready(tab) || blocked(tab)) continue;
       final missing = needs(tab).difference(completed);
-      return missing.take(3).toList();
+      if (tab == active) return missing.take(3).toList();
+      if (pending.isEmpty || missing.length < pending.length) pending = missing;
     }
-    return const [];
+    return pending.take(3).toList();
   }
+
+  // Keep up to three reads in flight, publishing each result independently.
+  // A slow read must not hold up a different tab that has all its data.
+  final _running = <ManagementRead, Future<ManagementRead>>{};
+
+  Future<void> advance(ManagementSection active,
+      Future<void> Function(ManagementRead) fetch) async {
+    for (final resource in next(active)) {
+      if (_running.length >= 3) break;
+      _running.putIfAbsent(resource, () => fetch(resource).then((_) => resource));
+    }
+    if (_running.isEmpty) return;
+    final done = await Future.any(_running.values);
+    _running.remove(done);
+    if (!failed.contains(done)) completed.add(done);
+  }
+
+  bool hasWork(ManagementSection active) =>
+      _running.isNotEmpty || next(active).isNotEmpty;
 }
 
 class _ManagementGlassDialog extends StatelessWidget {
@@ -210,7 +237,10 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   bool get _detailsPending => _needsDetails && !_readyTabs.contains(section) && _detailsError == null;
-  String? _detailsError;
+  final _failedTabs = <ManagementSection>{};
+  String? _loadError;
+  String? get _detailsError => _loadError ?? (_failedTabs.contains(section)
+      ? 'Could not load this section. Please retry.' : null);
   bool get _needsDetails => section != ManagementSection.dataAccess;
   bool get _waitingForContent => loading || (_needsDetails && _detailsPending);
   String? get _contentError => error ?? (_needsDetails && !_readyTabs.contains(section) ? _detailsError : null);
@@ -383,6 +413,8 @@ class _ManagementShellState extends State<ManagementShell> {
   Future<Map<String, dynamic>> _loadWorkspaceDatasetPreview() async {
     try {
       return await request('/data-access/catalog');
+    } on _AccessDenied {
+      rethrow;
     } catch (error) {
       debugPrint('[management] workspace dataset preview unavailable: $error');
       return const <String, dynamic>{'datasets': <Map<String, dynamic>>[]};
@@ -392,6 +424,8 @@ class _ManagementShellState extends State<ManagementShell> {
   Future<Map<String, dynamic>> _loadAuditSnapshot() async {
     try {
       return await request('');
+    } on _AccessDenied {
+      rethrow;
     } catch (error) {
       // Audit and invitation history are secondary to the management shell.
       // A slow legacy snapshot must not block the authorized workspace from
@@ -437,7 +471,8 @@ class _ManagementShellState extends State<ManagementShell> {
       setState(() {
         loading = true;
         _refreshing = false;
-        _detailsError = null;
+        _loadError = null;
+        _failedTabs.clear();
         _showLoadingSkeleton = false;
         error = null;
         // Cold starts and scope changes cannot reuse a previous snapshot.
@@ -496,7 +531,8 @@ class _ManagementShellState extends State<ManagementShell> {
           (candidate) => candidate.name == target,
           orElse: () => ManagementSection.overview,
         );
-        _detailsError = null;
+        _loadError = null;
+        _failedTabs.clear();
         if (section == ManagementSection.dataAccess) _keepDatasetPanel = true;
       });
       if (navigationScope != null && navigationScope == RefreshNavigation.scope) {
@@ -525,56 +561,62 @@ class _ManagementShellState extends State<ManagementShell> {
         ManagementRead.catalog => _loadWorkspaceDatasetPreview(),
       };
 
-      Future<void> fetch(List<ManagementRead> batch) async {
-        final results = await Future.wait(batch.map(read));
-        if (!current()) return;
-        setState(() {
-          for (var i = 0; i < batch.length; i++) {
-            final value = results[i];
-            switch (batch[i]) {
-              case ManagementRead.locations: locations = maps(value['locations']);
-              case ManagementRead.sections: sections = maps(value['sections']);
-              case ManagementRead.people: people = maps(value['people']);
-              case ManagementRead.assignments: assignments = maps(value['assignments']);
-              case ManagementRead.activity:
-                audit = maps(value['audit']);
-                invitations = maps(value['invitations']);
-              case ManagementRead.catalog: workspaceDatasets = maps(value['datasets']);
-            }
+      _AccessDenied? denied;
+      Future<void> fetch(ManagementRead resource) async {
+        try {
+          final value = await read(resource);
+          if (!current() || denied != null) return;
+          switch (resource) {
+            case ManagementRead.locations: locations = maps(value['locations']);
+            case ManagementRead.sections: sections = maps(value['sections']);
+            case ManagementRead.people: people = maps(value['people']);
+            case ManagementRead.assignments: assignments = maps(value['assignments']);
+            case ManagementRead.activity:
+              audit = maps(value['audit']);
+              invitations = maps(value['invitations']);
+            case ManagementRead.catalog: workspaceDatasets = maps(value['datasets']);
           }
-          plan.completed.addAll(batch);
-          _readyTabs.addAll(policySections.where(plan.ready));
-        });
+        } on _AccessDenied catch (e) {
+          denied = e;
+        } catch (_) {
+          plan.failed.add(resource);
+        }
       }
 
-      while (current() && !plan.ready(section)) {
-        await fetch(plan.next(section));
+      Future<bool> advance() async {
+        await plan.advance(section, fetch);
+        if (!current()) return false;
+        if (denied != null) {
+          setState(() {
+            _refreshing = false;
+            overview = const {};
+            _clearDetails();
+            error = denied!.message;
+          });
+          return false;
+        }
+        setState(() {
+          _readyTabs.addAll(policySections.where(plan.ready));
+          _failedTabs.addAll(policySections.where(plan.blocked));
+        });
+        return true;
+      }
+
+      while (current() && !plan.ready(section) && !plan.blocked(section)) {
+        if (!await advance()) return;
       }
       if (!current()) return;
+      if (_refreshing && plan.blocked(section)) {
+        feedback('Refresh interrupted. Showing the last available data.', GlassToastType.warning);
+      }
       setState(() => _refreshing = false);
       _restoreOnce(navigationScope);
 
       Future<void> warmRemaining() async {
         await WidgetsBinding.instance.endOfFrame;
-        while (current()) {
-          final batch = plan.next(section);
-          if (batch.isEmpty) break;
-          try {
-            await fetch(batch);
-          } catch (e) {
-            if (!current()) return;
-            if (e is _AccessDenied) {
-              setState(() {
-                overview = const {};
-                _clearDetails();
-                error = e.message;
-              });
-              return;
-            }
-            setState(() => _detailsError = 'Could not load this section. Please retry.');
-            break;
-          }
-          await WidgetsBinding.instance.endOfFrame;
+        while (current() && plan.hasWork(section)) {
+          if (!await advance()) return;
+          if (plan.ready(section)) await WidgetsBinding.instance.endOfFrame;
         }
         if (current() && !_keepDatasetPanel && _sectionAllowed(ManagementSection.dataAccess)) {
           setState(() => _keepDatasetPanel = true);
@@ -597,7 +639,7 @@ class _ManagementShellState extends State<ManagementShell> {
           _clearDetails();
           error = message;
         } else {
-          _detailsError = message;
+          _loadError = message;
         }
         loading = false;
         _showLoadingSkeleton = false;
