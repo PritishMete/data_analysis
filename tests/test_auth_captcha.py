@@ -118,3 +118,23 @@ def test_long_hcaptcha_requires_successful_provider_verification(client, monkeyp
     assert rejected.status_code == 403
     assert proof not in rejected.text
     assert calls == [size, size]
+
+
+@pytest.mark.parametrize(("result", "reason"), [
+    ({"success": False, "error-codes": ["private-value", "sitekey-secret-mismatch"]}, "sitekey-secret-mismatch"),
+    ({"success": False, "error-codes": ["private-value"]}, "provider-rejected"),
+    ({"success": False, "error-codes": [{}]}, "provider-rejected"),
+    ({"success": True}, "hostname-missing"),
+    ({"success": True, "hostname": "not-provided"}, "hostname-not-provided"),
+    ({"success": True, "hostname": "private-value"}, "hostname-mismatch"),
+])
+def test_google_rejection_logs_only_safe_reason(client, monkeypatch, caplog, result, reason):
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SECRET_KEY", "private-value")
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SITE_KEY", "dedicated-google-sitekey")
+    monkeypatch.setattr(captcha, "_siteverify", lambda *args, **kwargs: result)
+    response = client.post("/v1/authz/captcha/google", json={"token": "hcaptcha:private-proof"})
+    assert response.status_code == 403
+    assert response.json() == {"detail": "CAPTCHA verification failed."}
+    assert f"google_captcha_rejected provider=hcaptcha reason={reason}" in caplog.messages
+    assert "private-value" not in caplog.text
+    assert "private-proof" not in caplog.text
