@@ -138,3 +138,48 @@ def test_google_rejection_logs_only_safe_reason(client, monkeypatch, caplog, res
     assert f"google_captcha_rejected provider=hcaptcha reason={reason}" in caplog.messages
     assert "private-value" not in caplog.text
     assert "private-proof" not in caplog.text
+
+
+def test_google_browser_hcaptcha_checks_sitekey_and_exact_origin(client, monkeypatch):
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SECRET_KEY", "private-test-placeholder")
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SITE_KEY", "dedicated-google-sitekey")
+    result = {"success": True, "hostname": "different.example"}
+
+    def verify(secret, token, *, hcaptcha_sitekey):
+        assert hcaptcha_sitekey == "dedicated-google-sitekey"
+        assert token == "fresh"
+        return result
+
+    monkeypatch.setattr(captcha, "_siteverify", verify)
+    body = {"token": "hcaptcha:fresh"}
+    headers = {"Origin": "https://insightflow-3e8.pages.dev"}
+    response = client.post("/v1/authz/captcha/google", json=body, headers=headers)
+    assert response.status_code == 204
+    assert response.headers["cache-control"] == "no-store"
+    for error in ("already-seen-response", "invalid-input-response", "sitekey-secret-mismatch"):
+        result.update(success=False, **{"error-codes": [error]})
+        assert client.post("/v1/authz/captcha/google", json=body, headers=headers).status_code == 403
+
+
+@pytest.mark.parametrize("origin", [
+    "null", "http://insightflow-3e8.pages.dev", "https://insightflow-3e8.pages.dev.other.example",
+    "https://other.example", "https://insightflow-3e8.pages.dev:8443", "",
+])
+def test_google_rejects_wrong_browser_origin_even_with_matching_hostname(client, monkeypatch, origin):
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SECRET_KEY", "private-test-placeholder")
+    monkeypatch.setenv("INSIGHTFLOW_HCAPTCHA_SITE_KEY", "dedicated-google-sitekey")
+    monkeypatch.setattr(captcha, "_siteverify", lambda *args, **kwargs: {
+        "success": True, "hostname": "insightflow-3e8.pages.dev",
+    })
+    response = client.post("/v1/authz/captcha/google", json={"token": "hcaptcha:fresh"},
+                           headers={"Origin": origin})
+    assert response.status_code == 403
+
+
+def test_google_origin_does_not_override_turnstile_action_or_host(client, monkeypatch):
+    monkeypatch.setattr(captcha, "_siteverify", lambda *args: {
+        "success": True, "action": "google_sign_in", "hostname": "different.example",
+    })
+    response = client.post("/v1/authz/captcha/google", json={"token": "proof"},
+                           headers={"Origin": "https://insightflow-3e8.pages.dev"})
+    assert response.status_code == 403
