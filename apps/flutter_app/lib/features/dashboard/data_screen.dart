@@ -31,6 +31,7 @@ import '../../core/services/local_categorization_service.dart';
 import '../../core/interop/excel_interop.dart';
 import '../../core/interop/office_host.dart';
 import '../../core/navigation/refresh_navigation.dart';
+import '../auth/workspace_refresh.dart';
 import '../../core/services/file_upload_handler.dart';
 import '../../core/services/local_pipeline_service.dart';
 import '../../core/services/secure_excel_local_service.dart';
@@ -6306,8 +6307,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
 
   Future<void> analyzeData() => _analyzeData();
 
-  Future<void> _analyzeData({bool developerAudit = false}) async {
-    if (isLoading) return;
+  Future<void> _analyzeData({bool developerAudit = false, bool refreshProfile = false}) async {
+    if (isLoading || (refreshProfile && !isManagedDatasetSession)) return;
     if (developerAudit &&
         (!requiresExcelScanPrivacy ||
             isSearchingChat ||
@@ -6325,6 +6326,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     }
     setState(() {
       isLoading = true;
+      _managedLoadError = null;
+      if (refreshProfile) return;
       lastScanDuration = null;
       _scanElapsed = Duration.zero;
       activeKeyMessage = null;
@@ -6334,13 +6337,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       fillPreview='';
       fillStatus = '';
       selectedKey = null;
-      _managedLoadError = null;
     });
     final scanStartedAt = Stopwatch()..start();
     _scanTimer?.cancel();
-    _scanTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      if (mounted && isLoading) setState(() => _scanElapsed = scanStartedAt.elapsed);
-    });
+    if (!refreshProfile) {
+      _scanTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+        if (mounted && isLoading) setState(() => _scanElapsed = scanStartedAt.elapsed);
+      });
+    }
     try {
       if (developerAudit) {
         final fixture = await fetchSheetData(ExcelSyntheticAuditFixture.sheet);
@@ -6393,13 +6397,15 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           lastScanDuration = scanStartedAt.elapsed;
           _scanElapsed = lastScanDuration!;
           detectedHeaders = cleanHeaders;
-          selectedFilterColumn ??= cleanHeaders.first;
-          pivotRowFields = [cleanHeaders.first];
-          pivotValueFields = [
-            {"field": cleanHeaders.last, "op": "sum"},
-          ];
-          lookupSourceColumn = cleanHeaders.first;
-          colorCodeColumn = cleanHeaders.first;
+          if (!refreshProfile) {
+            selectedFilterColumn ??= cleanHeaders.first;
+            pivotRowFields = [cleanHeaders.first];
+            pivotValueFields = [
+              {"field": cleanHeaders.last, "op": "sum"},
+            ];
+            lookupSourceColumn = cleanHeaders.first;
+            colorCodeColumn = cleanHeaders.first;
+          }
           analysisData = {
             "summary": {
               "rows": decoded['row_count'] ?? 0,
@@ -6423,6 +6429,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                 'Managed dataset profile loaded from Supabase PostgreSQL.',
             "duplicates": {"count": 0, "status": "not_profiled"},
           };
+          if (refreshProfile) return;
           aiReport = null;
           reportText = null;
           reportError = null;
@@ -6569,6 +6576,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       throw StateError(ExcelScanPrivacy.blockedMessage);
     } catch (e) {
       if (!mounted) return;
+      if (refreshProfile && _managedLoadError != null) {
+        setState(() {
+          analysisData = null;
+          detectedHeaders = [];
+          reportText = null;
+          aiReport = null;
+        });
+      }
       if (isManagedDatasetSession && analysisData == null) {
         _managedLoadError ??= e is TimeoutException
             ? 'The dataset took too long to load. Check your connection and retry.'
@@ -7118,7 +7133,15 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                       ),
 
                     // ── Body ──────────────────────────────────────────────
-                    Expanded(child: _buildBody()),
+                    Expanded(
+                      child: WorkspaceRefresh(
+                        onRefresh: isManagedDatasetSession && analysisData != null &&
+                            const {'ALL_SYSTEMS', 'OVERVIEW', 'PREVIEW', 'STATS', 'QUALITY', 'AI_ANALYTICS'}.contains(selectedView)
+                            ? () => _analyzeData(refreshProfile: true)
+                            : null,
+                        child: _buildBody(),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -7247,9 +7270,11 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       return AnalysisScreen(state: this);
     }
     if (isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: TechColors.borderActive),
-      );
+      if (!isManagedDatasetSession || analysisData == null) {
+        return const Center(
+          child: CircularProgressIndicator(color: TechColors.borderActive),
+        );
+      }
     }
     // Keep the pipeline editor isolated to its own tab. Previously the
     // no-dataset guard above this route sent every tab to the same pipeline

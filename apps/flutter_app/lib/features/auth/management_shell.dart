@@ -20,6 +20,7 @@ import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import 'management_navigation.dart';
+import 'workspace_refresh.dart';
 import 'management_overview_skeleton.dart';
 import 'management_recent_analyses.dart';
 import 'management_shimmer.dart';
@@ -109,6 +110,14 @@ class _ManagementGlassDialog extends StatelessWidget {
 }
 
 
+class _TemporaryReadFailure extends StateError {
+  _TemporaryReadFailure(super.message);
+}
+
+class _AccessDenied extends StateError {
+  _AccessDenied(super.message);
+}
+
 class ManagementShell extends StatefulWidget {
   const ManagementShell({super.key});
   @override
@@ -117,7 +126,19 @@ class ManagementShell extends StatefulWidget {
 
 class _ManagementShellState extends State<ManagementShell> {
   // Keep in-flight transfers attached across responsive layout changes.
-  final _datasetPanelKey = GlobalKey();
+  var _datasetPanelKey = GlobalKey<ManagedDatasetAccessWorkspaceState>();
+  bool _refreshing = false;
+  String? _snapshotScope;
+  String? _snapshotWorkspace;
+
+  Future<void> _pullRefresh() async {
+    if (section == ManagementSection.dataAccess) {
+      await _datasetPanelKey.currentState?.refreshData();
+    } else {
+      await loadAll();
+    }
+  }
+
   ManagementSection _section = ManagementSection.overview;
   ManagementSection get section => _section;
   set section(ManagementSection value) {
@@ -248,7 +269,7 @@ class _ManagementShellState extends State<ManagementShell> {
       } on TimeoutException {
         debugPrint('[management] timeout GET ${uri.path} attempt ${attempt + 1}');
         if (attempt == 1) {
-          throw StateError(
+          throw _TemporaryReadFailure(
             'Management service timed out while loading ${uri.path}. '
             'Please retry. If this continues, contact support.',
           );
@@ -295,7 +316,13 @@ class _ManagementShellState extends State<ManagementShell> {
     try { data = jsonDecode(response.body); } catch (_) {}
     if (response.statusCode == 401) {
       await InsightFlowSupabaseAuthService.signOut();
-      throw StateError('Your session is no longer authorized.');
+      throw _AccessDenied('Your session is no longer authorized.');
+    }
+    if (method == 'GET' && response.statusCode == 403) {
+      throw _AccessDenied('Your access has changed. Refresh to verify your workspace.');
+    }
+    if (method == 'GET' && const {429, 502, 503, 504}.contains(response.statusCode)) {
+      throw _TemporaryReadFailure('Management service temporarily unavailable.');
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError(
@@ -355,18 +382,23 @@ class _ManagementShellState extends State<ManagementShell> {
     final navigationScope = RefreshNavigation.scope;
     bool current() => mounted && generation == _loadGeneration &&
         navigationScope == RefreshNavigation.scope && workspace == insightFlowWorkspaceId;
-    if (mounted) {
+    final inPlace = !loading && !_detailsPending && _contentError == null &&
+        overview.isNotEmpty && _snapshotWorkspace == workspace &&
+        navigationScope == _snapshotScope && _sectionAllowed(section);
+    if (inPlace) {
+      setState(() => _refreshing = true);
+    } else if (mounted) {
       final previousPolicy = _uiPolicy();
       final previousCapabilities = _uiCapabilities();
       setState(() {
         loading = true;
+        _refreshing = false;
         _detailsDeferred = false;
         _detailsPending = false;
         _detailsError = null;
         _showLoadingSkeleton = false;
         error = null;
-        // A refresh may resolve to a different role. Never render the previous
-        // role's selected section while the new backend policy is unknown.
+        // Cold starts and scope changes cannot reuse a previous snapshot.
         _section = ManagementSection.overview;
         // Retain only presentation metadata for the loading placeholder.
         // It never authorizes navigation or actions; the actual policy is
@@ -375,13 +407,7 @@ class _ManagementShellState extends State<ManagementShell> {
         _loadingReadOnlyWorkspace = previousPolicy['read_only'] == true;
         _loadingCapabilities = previousCapabilities;
         overview = const {};
-        locations = [];
-        sections = [];
-        people = [];
-        assignments = [];
-        audit = [];
-        invitations = [];
-        workspaceDatasets = [];
+        _clearDetails();
       });
       // Delay the full skeleton briefly so fast authorization responses do not
       // flash a placeholder. The generation guard prevents an old timer from
@@ -409,20 +435,27 @@ class _ManagementShellState extends State<ManagementShell> {
           'Management permissions could not be verified. Please refresh or contact your administrator.',
         );
       }
-      if (!mounted) return;
+      final keepContent = inPlace && sameManagementAccess(overview, r[0]);
+      final target = inPlace ? section.name : requestedSection;
       setState(() {
+        if (!keepContent) {
+          _clearDetails();
+          _refreshing = false;
+        }
         overview = r[0];
+        _snapshotScope = navigationScope;
+        _snapshotWorkspace = workspace;
         _loadingManagementTier = _uiPolicy()['management_tier']?.toString() ?? '';
         _loadingReadOnlyWorkspace = _uiPolicy()['read_only'] == true;
         _loadingCapabilities = _uiCapabilities();
         loading = false;
         _showLoadingSkeleton = false;
         _section = policySections.firstWhere(
-          (candidate) => candidate.name == requestedSection,
+          (candidate) => candidate.name == target,
           orElse: () => ManagementSection.overview,
         );
-        _detailsDeferred = section == ManagementSection.dataAccess;
-        _detailsPending = true;
+        _detailsDeferred = section == ManagementSection.dataAccess && !keepContent;
+        _detailsPending = !keepContent;
       });
       if (navigationScope != null && navigationScope == RefreshNavigation.scope) {
         RefreshNavigation.write('management_section', section.name);
@@ -431,20 +464,21 @@ class _ManagementShellState extends State<ManagementShell> {
         _restoreOnce(navigationScope);
         return;
       }
-      // Keep authorized navigation available while dependent views load.
-      final structure = await Future.wait([
-        request('/locations'), request('/sections'),
-      ]);
-      if (!current()) return;
+      // The overview already includes the same scoped location summaries.
+      // Fetch independent organization reads together after verifying access.
       final organization = await Future.wait([
-        request('/people'), request('/assignments'),
+        if (r[0]['locations'] is List)
+          Future.value(r[0])
+        else
+          request('/locations'),
+        request('/sections'), request('/people'), request('/assignments'),
       ]);
       if (!current()) return;
       final secondary = await Future.wait([
         _loadAuditSnapshot(), _loadWorkspaceDatasetPreview(),
       ]);
       if (!current()) return;
-      r.addAll([...structure, ...organization, ...secondary]);
+      r.addAll([...organization, ...secondary]);
       setState(() {
         locations = maps(r[1]['locations']);
         sections = maps(r[2]['sections']);
@@ -453,14 +487,24 @@ class _ManagementShellState extends State<ManagementShell> {
         audit = maps(r[5]['audit']);
         invitations = maps(r[5]['invitations']);
         workspaceDatasets = maps(r[6]['datasets']);
+        _refreshing = false;
         _detailsPending = false;
       });
       _restoreOnce(navigationScope);
     } catch (e) {
       if (!current()) return;
+      if (_refreshing && (e is http.ClientException || e is TimeoutException ||
+          e is _TemporaryReadFailure)) {
+        setState(() => _refreshing = false);
+        feedback('Refresh interrupted. Showing the last available data.', GlassToastType.warning);
+        return;
+      }
       setState(() {
         final message = e.toString().replaceFirst('Bad state: ', '');
-        if (loading) {
+        if (loading || _refreshing || e is _AccessDenied) {
+          _refreshing = false;
+          overview = const {};
+          _clearDetails();
           error = message;
         } else {
           _detailsError = message;
@@ -470,6 +514,27 @@ class _ManagementShellState extends State<ManagementShell> {
         _showLoadingSkeleton = false;
       });
     }
+  }
+
+  void _clearDetails() {
+    if (_datasetPanelKey.currentState != null) {
+      _datasetPanelKey = GlobalKey<ManagedDatasetAccessWorkspaceState>();
+    }
+    locations = [];
+    sections = [];
+    people = [];
+    assignments = [];
+    audit = [];
+    invitations = [];
+    workspaceDatasets = [];
+    _selectedAssignmentProfile = null;
+    _assignmentProfileFuture = null;
+    _showIdProof = false;
+    _isCurrentUserProfile = false;
+    selectedLocation = null;
+    selectedSection = null;
+    selectedRole = null;
+    auditCategory = null;
   }
 
   void _restoreOnce(String? navigationScope) {
@@ -5368,7 +5433,10 @@ class _ManagementShellState extends State<ManagementShell> {
       top: 112,
       right: 32,
       bottom: 0,
-      child: SingleChildScrollView(child: ManagementPageContent(child: content)),
+      child: WorkspaceRefresh(onRefresh: _pullRefresh, child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ManagementPageContent(child: content),
+      )),
     );
   }
 
@@ -5389,7 +5457,8 @@ class _ManagementShellState extends State<ManagementShell> {
                         viewportWidth: viewport.maxWidth,
                         viewportHeight: viewport.maxHeight,
                       )
-                    : SingleChildScrollView(
+                    : WorkspaceRefresh(onRefresh: _pullRefresh, child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   child: ManagementPageContent(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -5406,7 +5475,7 @@ class _ManagementShellState extends State<ManagementShell> {
                       ),
                     ],
                   )),
-                ),
+                )),
               )
             else
               _buildFigmaDesktopSection(),
@@ -5792,10 +5861,11 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
         ),
         Expanded(
-          child: SingleChildScrollView(
+          child: WorkspaceRefresh(onRefresh: _pullRefresh, child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(32, 32, 32, 40),
             child: ManagementPageContent(child: _figmaSectionContent()),
-          ),
+          )),
         ),
       ],
     );
@@ -5843,10 +5913,11 @@ class _ManagementShellState extends State<ManagementShell> {
           ),
         ),
         Expanded(
-          child: SingleChildScrollView(
+          child: WorkspaceRefresh(onRefresh: _pullRefresh, child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
             child: ManagementPageContent(child: _figmaSectionContent()),
-          ),
+          )),
         ),
       ],
     );
@@ -5899,6 +5970,10 @@ class _ManagementShellState extends State<ManagementShell> {
                   ),
                 ),
               ),
+              if (_refreshing)
+                const Positioned(top: 0, left: 0, right: 0, child: IgnorePointer(
+                  child: LinearProgressIndicator(minHeight: 2, color: Color(0xFF78DEAF)),
+                )),
               if (_selectedAssignmentProfile != null)
                 _buildAssignmentProfileOverlay(),
             ],

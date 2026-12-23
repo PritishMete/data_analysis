@@ -46,6 +46,7 @@ class AiAnalyticsWorkspace extends StatelessWidget {
                     // On short screens, let the two work areas scroll rather
                     // than squeezing report controls into an unusable sliver.
                     return SingleChildScrollView(
+                      physics: state.isManagedDatasetSession ? const AlwaysScrollableScrollPhysics() : null,
                       child: Column(
                         children: [
                           SizedBox(
@@ -125,7 +126,7 @@ class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
     ]),
   );
 
-  Widget _snapshot() => _panel(child: SingleChildScrollView(child: Column(
+  Widget _snapshot() => _panel(child: SingleChildScrollView(physics: const AlwaysScrollableScrollPhysics(), child: Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       for (var i = 0; i < 3; i++) ...[

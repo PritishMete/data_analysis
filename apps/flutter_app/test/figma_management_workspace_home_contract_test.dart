@@ -44,7 +44,7 @@ void main() {
 
     expect(source, contains('width: width,\n      height: 168'));
     expect(source, contains('width: width,\n      height: 296'));
-    expect(source, contains('right: 32,\n      bottom: 0,\n      child: SingleChildScrollView'));
+    expect(source, contains('right: 32,\n      bottom: 0,\n      child: WorkspaceRefresh(onRefresh: _pullRefresh, child: SingleChildScrollView'));
   });
 
   test('Management Cell workspace home uses exact Figma design tokens', () {

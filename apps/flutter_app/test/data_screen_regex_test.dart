@@ -58,7 +58,7 @@ void main() {
     final source = File('lib/features/dashboard/data_screen.dart').readAsStringSync();
 
     expect(source, contains('if (useActiveSelection)'));
-    expect(source, contains('selectedSourceSheet?.trim()'));
+    expect(source, contains("final selected = (selectedSourceSheet ?? '').trim();"));
     expect(source, contains('persistSelectedSourceWorksheet(selected)'));
     expect(source, contains('generated_worksheet_active'));
   });
