@@ -25,10 +25,11 @@ class ManagementAccountActions extends StatelessWidget {
     const label = TextStyle(color: foreground, fontSize: 13, height: 1.45);
     if (compact) {
       return GlassMenu(
-        menuAlignment: GlassMenuAlignment.bottomRight,
+        menuAlignment: GlassMenuAlignment.topRight,
         autoAdjustToScreen: true,
         menuPadding: const EdgeInsets.all(12),
-        menuWidth: 180,
+        menuWidth: 156,
+        menuBorderRadius: 24,
         quality: GlassQuality.premium,
         settings: const LiquidGlassSettings(
           glassColor: Color(0x1FFFFFFF),
@@ -41,12 +42,13 @@ class ManagementAccountActions extends StatelessWidget {
           saturation: 1.2,
         ),
         items: [
-          GlassMenuItem(title: 'Profile', onTap: onProfile),
+          GlassMenuItem(height: 56, title: 'Profile', onTap: onProfile),
           GlassMenuItem(
+            height: 56,
             title: 'Expenses',
             onTap: () => ExpensesButton.open(context),
           ),
-          GlassMenuItem(title: 'Logout', onTap: onExit),
+          GlassMenuItem(height: 56, title: 'Logout', onTap: onExit),
         ],
         triggerBuilder: (context, toggle) => Tooltip(
           message: 'Account menu',

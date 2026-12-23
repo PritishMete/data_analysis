@@ -36,11 +36,34 @@ void main() {
       expect(find.byIcon(Icons.account_balance_wallet_outlined), findsNothing);
       expect(
         tester.widget<GlassMenu>(find.byType(GlassMenu)).menuAlignment,
-        GlassMenuAlignment.bottomRight,
+        GlassMenuAlignment.topRight,
       );
       for (final choice in ['Profile', 'Logout']) {
-        await tester.tap(find.byIcon(Icons.account_circle_outlined));
+        final trigger = find.byIcon(Icons.account_circle_outlined);
+        final center = tester.getCenter(trigger);
+        await tester.tap(trigger);
+        await tester.pump();
+        final panel = find.byWidgetPredicate(
+          (widget) =>
+              widget is GlassContainer &&
+              (widget.width ?? 0) > 48 &&
+              (widget.height ?? 0) > 48,
+        );
+        var sampled = 0;
+        for (var frame = 0; frame < 16; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (panel.evaluate().isEmpty) continue;
+          final rect = tester.getRect(panel);
+          expect(rect.center.dy, greaterThan(center.dy));
+          expect(rect.top, greaterThanOrEqualTo(center.dy - 24.5));
+          sampled++;
+        }
+        expect(sampled, greaterThan(0));
         await tester.pumpAndSettle();
+        final bounds = tester.getRect(panel);
+        expect(bounds.width, closeTo(156, 1));
+        expect(bounds.height, greaterThan(bounds.width * 1.2));
+        expect(bounds.right, closeTo(center.dx + 24, 1));
         for (final title in ['Profile', 'Expenses', 'Logout']) {
           final item = find.text(title);
           expect(item, findsOneWidget);
