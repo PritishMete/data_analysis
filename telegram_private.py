@@ -41,7 +41,13 @@ def _reply(status=200, owner=None, message=None, *, expenses=False):
                             "inline_keyboard": [
                                 [
                                     {
-                                        "text": "Open my expenses",
+                                        "text": "Open private expenses",
+                                        "web_app": {"url": "https://insightflow-3e8.pages.dev/telegram-expenses"},
+                                    }
+                                ],
+                                [
+                                    {
+                                        "text": "Open website",
                                         "url": "https://insightflow-3e8.pages.dev/?personal=expenses",
                                     }
                                 ]
@@ -108,18 +114,22 @@ def _claim(engine, update_id, secret):
         ).scalar_one_or_none()
         if claimed is None:
             return 0
-        return db.execute(
-            text("""
-            INSERT INTO api_rate_limit_buckets(bucket_key,window_start,request_count)
-            VALUES ('tg:owner:day',:day,1)
-            ON CONFLICT (bucket_key) DO UPDATE SET
-                window_start=EXCLUDED.window_start,
-                request_count=CASE WHEN api_rate_limit_buckets.window_start=EXCLUDED.window_start
-                    THEN api_rate_limit_buckets.request_count+1 ELSE 1 END
-            RETURNING request_count
-        """),
-            {"day": now - now % 86400},
-        ).scalar_one()
+        return count_action(db, now)
+
+
+def count_action(db, now):
+    return db.execute(
+        text("""
+        INSERT INTO api_rate_limit_buckets(bucket_key,window_start,request_count)
+        VALUES ('tg:owner:day',:day,1)
+        ON CONFLICT (bucket_key) DO UPDATE SET
+            window_start=EXCLUDED.window_start,
+            request_count=CASE WHEN api_rate_limit_buckets.window_start=EXCLUDED.window_start
+                THEN api_rate_limit_buckets.request_count+1 ELSE 1 END
+        RETURNING request_count
+    """),
+        {"day": now - now % 86400},
+    ).scalar_one()
 
 
 def handle(event, engine):
@@ -184,9 +194,8 @@ def handle(event, engine):
                 owner,
                 "Hi, I'm InsightFlow, your private data analyst.\n\n"
                 + _HELP
-                + "\n\nFor Slice, send /unlock for a Telegram-only email code. "
-                "Then use /balance or send a note like -80 lunch. Review before saving. "
-                "Use /lock to finish. The website unlocks separately.",
+                + "\n\nFor Slice, open private expenses below. Enter the code and notes "
+                "inside the panel only. Leaving the panel locks it. Send /lock to end access.",
                 expenses=True,
             )
         if msg.get("document") and re.match(
@@ -199,7 +208,7 @@ def handle(event, engine):
 
             result = expense_command(engine, msg)
             if result is not None:
-                return _reply(200, owner, result)
+                return _reply(200, owner, result, expenses=command != "/lock")
         answer = _answer(msg, owner)
     except _FileUnavailable:
         answer = (

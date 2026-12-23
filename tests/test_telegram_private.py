@@ -60,13 +60,17 @@ def file(name="example.csv", size=None):
     return {"file_id": "abcabcabc123", "file_name": name, "file_size": size}
 
 
-def test_expenses_button_is_a_plain_link_without_user_data(config):
+def test_expenses_buttons_have_no_user_data(config):
     engine, settings = config
     for index, command in enumerate(("/start", "/expenses"), 50):
         response = tg.handle(update(settings, index, text=command), engine)
-        button = json.loads(response["body"])["reply_markup"]["inline_keyboard"][0][0]
-        assert button == {
-            "text": "Open my expenses",
+        buttons = json.loads(response["body"])["reply_markup"]["inline_keyboard"]
+        assert buttons[0][0] == {
+            "text": "Open private expenses",
+            "web_app": {"url": "https://insightflow-3e8.pages.dev/telegram-expenses"},
+        }
+        assert buttons[1][0] == {
+            "text": "Open website",
             "url": "https://insightflow-3e8.pages.dev/?personal=expenses",
         }
 
