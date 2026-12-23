@@ -14,6 +14,7 @@ from uuid import uuid4
 from cryptography.fernet import Fernet
 from sqlalchemy import text
 
+from slice_ledger import Table, export_command, from_draft, saved
 from slice_notes import OPENING, NoteError, money, parse_note, preview, slice_state
 
 _WINDOW = 300
@@ -198,7 +199,17 @@ def _save(db, owner, entries):
     )
 
 
-def _ledger(db, row, command, note, sent):
+def _cipher(row):
+    return Fernet(base64.urlsafe_b64encode(_mac("draft", row.binding)))
+
+
+def current_view(db, row):
+    if row.draft:
+        return from_draft(json.loads(_cipher(row).decrypt(row.draft.encode())))
+    return saved(db, row.owner_id)
+
+
+def _ledger(db, row, command, note, sent, *, chat=False):
     owner = row.owner_id
     if command == "/cancel":
         db.execute(
@@ -222,11 +233,13 @@ def _ledger(db, row, command, note, sent):
             return "No Slice entries yet. Send an opening balance to get started."
         return f"Slice · {money(balance)} from your saved entries. This is not a bank feed."
 
-    cipher = Fernet(base64.urlsafe_b64encode(_mac("draft", row.binding)))
+    cipher = _cipher(row)
     if command == "/save":
         if not row.draft:
             return "No pending preview. Nothing added."
         draft = json.loads(cipher.decrypt(row.draft.encode()))
+        if draft.get("read_only"):
+            return "Read-only preview. Nothing added. Use /cancel to see saved entries."
         if not hmac.compare_digest(draft["id"].encode(), note.upper().encode()):
             return "Use the /save command from your latest preview."
         if draft["balance"] != balance or draft["opening"] != has_opening:
@@ -255,26 +268,43 @@ def _ledger(db, row, command, note, sent):
             if sign not in note:
                 raise NoteError("Use /expense 80 lunch or /income 500 refund.")
     entries, total = parse_note(note, datetime.fromtimestamp(sent, _IST).date())
-    if entries[0]["category"] == OPENING and balance is not None:
+    read_only = entries[0]["category"] == OPENING and balance is not None
+    if read_only and not chat:
         raise NoteError(
             "Slice already has entries. Remove the opening balance to avoid counting it twice."
         )
     ref = secrets.token_hex(4).upper()
-    draft = cipher.encrypt(
-        json.dumps(
-            {"id": ref, "entries": entries, "balance": balance, "opening": has_opening}
-        ).encode()
-    ).decode()
+    details = {
+        "id": ref,
+        "entries": entries,
+        "balance": balance,
+        "opening": has_opening,
+        "total": total,
+        "read_only": read_only,
+    }
+    draft = cipher.encrypt(json.dumps(details).encode()).decode()
     db.execute(
         text(
             "UPDATE personal_finance.telegram_access SET draft=:draft WHERE singleton"
         ),
         {"draft": draft},
     )
+    if chat and (len(entries) > 1 or read_only):
+        table = from_draft(details).table()
+        if read_only:
+            return Table(
+                f"{table}\n\nSlice already has entries. Read-only preview to avoid a second opening. /cancel returns to saved entries."
+            )
+        return {
+            "message": Table(
+                f"{table}\nCheck dates and signs. Ranges use the first day."
+            ),
+            "confirmation": ref,
+        }
     return {"message": preview(entries, total, balance), "confirmation": ref}
 
 
-def _command(db, row, raw, now):
+def _command(db, row, raw, now, *, chat=False):
     if not isinstance(raw, str) or not raw.strip() or len(raw) > 4096:
         return {"error": "invalid"}
     first, *rest = raw.strip().split(maxsplit=1)
@@ -286,7 +316,7 @@ def _command(db, row, raw, now):
     else:
         command, note = "/slice", raw.strip()
     try:
-        message = _ledger(db, row, command, note, now)
+        message = _ledger(db, row, command, note, now, chat=chat)
         if isinstance(message, dict):
             return message
         return {"message": message}
@@ -365,6 +395,7 @@ def panel_action(engine, data):
 _LOCKED = "Expenses locked. Send /expenses for a new email code."
 _CHAT_HELP = (
     "Use /balance or send a note like -80 lunch. Review before saving. "
+    "Use /ledger for a table, /sheet for a protected link or /pdf and /image for copies that stay in chat. "
     "Send /lock to end access now. I lock after 5 minutes without an expense command."
 )
 
@@ -454,14 +485,28 @@ def _chat_action(engine, msg, raw, command, schedule):
             # A delayed update from before this unlock cannot read or write.
             if msg["date"] < row.grant_expires - _WINDOW:
                 return "That message was delayed. Send it again."
-            result = _command(db, row, raw, msg["date"])
+            if command in ("/ledger", "/pdf", "/image", "/sheet"):
+                view = current_view(db, row)
+                if not view:
+                    return "No Slice entries yet. Send a note first."
+                _renew_chat(db, row, now, schedule)
+                if command == "/ledger":
+                    return view.table()
+                if command == "/sheet":
+                    from telegram_sheet import issue
+
+                    return issue(db, row, now, view)
+                from telegram_statement import Attachment
+
+                return Attachment(view, command[1:])
+            result = _command(db, row, raw, msg["date"], chat=True)
             if "message" not in result:
                 return _CHAT_HELP
             _renew_chat(db, row, now, schedule)
             reply = result["message"]
             if "confirmation" in result:
                 reply += f"\n\nSend /save {result['confirmation']} or /cancel. Nothing saved yet."
-            return reply
+            return Table(reply) if isinstance(result["message"], Table) else reply
 
     from firebase_authz.oracle_email import send_email
 
@@ -486,14 +531,22 @@ def expense_command(engine, msg, schedule):
     if raw.casefold() in ("open my expenses", "my expenses"):
         raw = "/expenses"
     command = raw.split(maxsplit=1)[0].lower()
-    if command not in _COMMANDS and not raw.isdigit():
+    export = export_command(raw)
+    if export:
+        command = "/" + export
+    elif command in ("/ledger", "/pdf", "/image", "/sheet"):
+        return "Send /ledger, /sheet, /pdf or /image on its own."
+    elif command not in _COMMANDS and not raw.isdigit():
         if not re.search(r"\d", raw) or (
             isinstance(msg.get("reply_to_message"), dict)
             and msg["reply_to_message"].get("document")
         ):
             return None
     try:
-        return _chat_action(engine, msg, raw, command, schedule)
+        result = _chat_action(engine, msg, raw, command, schedule)
+        if command == "/sheet" and not isinstance(result, str):
+            return result.send()
+        return result
     except Exception:
         # Do not expose codes, database errors, mail provider details or notes.
         if command == "/lock":

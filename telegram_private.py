@@ -14,6 +14,8 @@ import time
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from slice_ledger import Table, export_command
+
 PATH = "/webhooks/telegram"
 MAX_BYTES = 5 * 1024 * 1024
 _LOG = logging.getLogger(__name__)
@@ -28,11 +30,17 @@ _HELP = (
 def _reply(status=200, owner=None, message=None, *, expenses=False):
     body = ""
     if message:
+        formatting = {}
+        if isinstance(message, Table):
+            table_text = message[:3500].split("\n\n/")[0]
+            length = len(table_text.encode("utf-16-le")) // 2
+            formatting = {"entities": [{"type": "pre", "offset": 0, "length": length}]}
         body = json.dumps(
             {
                 "method": "sendMessage",
                 "chat_id": owner,
                 "text": message[:3500],
+                **formatting,
                 "protect_content": True,
                 "link_preview_options": {"is_disabled": True},
                 **(
@@ -180,13 +188,17 @@ def handle(event, engine, *, schedule=None):
                 "Hi, I'm InsightFlow, your private data analyst.\n\n"
                 + _HELP
                 + "\n\nSend /expenses to unlock expenses by email here in chat. "
-                "Telegram keeps message history. Use /lock before switching chats "
+                "Use /ledger, /sheet, /pdf or /image while unlocked. Telegram keeps message history. Use /lock before switching chats "
                 "or I lock after 5 minutes without an expense command.",
                 expenses=True,
             )
-        if msg.get("document") and re.match(
-            r"^(?:/(?:verify|unlock|slice|save|income|expenses?|balance|lock|cancel)\b|\d{6,10}$)",
-            str(msg.get("caption") or "").strip(), re.I
+        caption = str(msg.get("caption") or "").strip()
+        if msg.get("document") and (
+            export_command(caption)
+            or re.match(
+                r"^(?:/(?:verify|unlock|slice|save|income|expenses?|balance|lock|cancel|sheet|pdf|image|ledger)\b|\d{6,10}$)",
+                caption, re.I
+            )
         ):
             return _reply(200, owner, "Send expense commands separately from files.")
         if not msg.get("document") and isinstance(msg.get("text"), str):
@@ -194,6 +206,11 @@ def handle(event, engine, *, schedule=None):
 
             result = expense_command(engine, msg, schedule)
             if result is not None:
+                if not isinstance(result, str):
+                    from telegram_statement import deliver
+                    if deliver(owner, result):
+                        return _reply()
+                    result = "Could not confirm attachment delivery. Check the chat before retrying."
                 return _reply(200, owner, result, expenses=True)
         answer = _answer(msg, owner)
     except _FileUnavailable:

@@ -2,6 +2,15 @@
 
 ## Current verified state
 
+### Telegram ledger review
+
+The owner-only chat supports deterministic spoken expense summaries, a
+pre-save table and read-only /ledger, /sheet, /pdf and /image exports.
+The five-minute single-use sheet requires a separate email code and an
+unchanged active chat view. The shared email budget and existing rate-limit
+table bound requests. The website ledger, payment behavior and schema
+are unchanged. See docs/telegram.md for scope and limitations.
+
 ### Personal expenses
 
 The expense form advertises variable-length support on every request.
