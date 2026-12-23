@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' show GlassGlow;
 import 'package:liquid_glass_widgets/features/auth/management_drawer_menu.dart';
 
 void main() {
@@ -42,6 +43,7 @@ void main() {
         await tester.pump();
         await gesture.moveTo(const Offset(65, 80));
         await tester.pumpAndSettle();
+        expect(find.byType(GlassGlow), findsNothing);
         expect(tester.getCenter(highlight).dy, 80);
         expect(
           (tester.widget<DecoratedBox>(highlight).decoration as BoxDecoration)

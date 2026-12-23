@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 typedef ManagementDrawerDestination = ({
   String label,
@@ -8,7 +7,7 @@ typedef ManagementDrawerDestination = ({
   VoidCallback? onTap,
 });
 
-/// A single touch light follows the pointer across all permitted destinations.
+/// A single selection highlight follows the pointer across all permitted destinations.
 class ManagementDrawerMenu extends StatefulWidget {
   const ManagementDrawerMenu({super.key, required this.items});
 
@@ -167,51 +166,45 @@ class _ManagementDrawerMenuState extends State<ManagementDrawerMenu> {
       onEnter: _hover,
       onHover: _hover,
       onExit: (_) => _clear(),
-      child: GlassGlow(
-        glowOnTapOnly: false,
-        glowRadius: .6,
-        glowBlurRadius: 40,
-        glowColor: const Color(0xFFA995FF).withValues(alpha: .15),
-        child: Listener(
-          onPointerDown: (event) => _pointer ??= event.pointer,
-          onPointerUp: _finish,
-          onPointerCancel: _finish,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onVerticalDragDown: (d) => _track(d.localPosition, haptic: false),
-            onVerticalDragStart: (d) => _drag(d.globalPosition),
-            onVerticalDragUpdate: (d) => _drag(d.globalPosition),
-            onVerticalDragCancel: _clear,
-            child: Stack(
-              children: [
-                if (target >= 0)
-                  AnimatedPositioned(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 150),
-                    curve: Curves.easeOutCubic,
-                    left: _inset,
-                    right: _inset,
-                    top: target * _stride,
-                    height: _height,
-                    child: DecoratedBox(
-                      key: const ValueKey('drawer-highlight'),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1C2230),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: const Color(0xFF2B3344)),
-                      ),
+      child: Listener(
+        onPointerDown: (event) => _pointer ??= event.pointer,
+        onPointerUp: _finish,
+        onPointerCancel: _finish,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onVerticalDragDown: (d) => _track(d.localPosition, haptic: false),
+          onVerticalDragStart: (d) => _drag(d.globalPosition),
+          onVerticalDragUpdate: (d) => _drag(d.globalPosition),
+          onVerticalDragCancel: _clear,
+          child: Stack(
+            children: [
+              if (target >= 0)
+                AnimatedPositioned(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 150),
+                  curve: Curves.easeOutCubic,
+                  left: _inset,
+                  right: _inset,
+                  top: target * _stride,
+                  height: _height,
+                  child: DecoratedBox(
+                    key: const ValueKey('drawer-highlight'),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1C2230),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: const Color(0xFF2B3344)),
                     ),
                   ),
-                Column(
-                  children: [
-                    for (var i = 0; i < widget.items.length; i++)
-                      _row(widget.items[i], i == target),
-                  ],
                 ),
-              ],
-            ),
+              Column(
+                children: [
+                  for (var i = 0; i < widget.items.length; i++)
+                    _row(widget.items[i], i == target),
+                ],
+              ),
+            ],
           ),
         ),
       ),

@@ -4,6 +4,33 @@ import 'package:liquid_glass_widgets/features/auth/management_control_glass.dart
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 void main() {
+  testWidgets('glass controls suppress the inner Material outlines', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              OutlinedButton(
+                onPressed: () {},
+                child: const Text('Refresh'),
+              ).withManagementGlass(),
+              const TextField().withManagementGlass(),
+            ],
+          ),
+        ),
+      ),
+    );
+    final button = tester.element(find.byType(OutlinedButton));
+    expect(
+      OutlinedButtonTheme.of(button).style!.side!.resolve({}),
+      BorderSide.none,
+    );
+    final field = tester.element(find.byType(TextField));
+    expect(InputDecorationTheme.of(field).border, InputBorder.none);
+  });
+
   testWidgets('management glass leaves typing, selecting and tapping intact', (
     tester,
   ) async {

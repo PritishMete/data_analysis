@@ -790,6 +790,13 @@ class _ManagementShellState extends State<ManagementShell> {
     ),
   );
 
+  InputDecoration _glassInput(String label, {double radius = 14}) =>
+      input(label, radius: radius).copyWith(
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+      );
+
   Widget surface(Widget child) => _managementPanel(
     padding: const EdgeInsets.all(16),
     child: child,
@@ -871,7 +878,7 @@ class _ManagementShellState extends State<ManagementShell> {
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: locationId,
-                decoration: input('Branch / Location'),
+                decoration: _glassInput('Branch / Location'),
                 items: locations.map((value) => DropdownMenuItem<String>(value: value['location_id'].toString(), child: Text(value['name'].toString()))).toList(),
                 onChanged: (value) { if (value != null) setDialogState(() => locationId = value); },
               ).withManagementGlass(),
@@ -880,7 +887,7 @@ class _ManagementShellState extends State<ManagementShell> {
             DropdownButtonFormField<String>(
                 isExpanded: true,
               initialValue: role,
-              decoration: input('Role'),
+              decoration: _glassInput('Role'),
               items: roleOptions
                   .map(
                     (value) => DropdownMenuItem<String>(
@@ -897,7 +904,7 @@ class _ManagementShellState extends State<ManagementShell> {
             DropdownButtonFormField<int>(
                 isExpanded: true,
               initialValue: expiryDays,
-              decoration: input('Invitation expiry'),
+              decoration: _glassInput('Invitation expiry'),
               items: const [3, 7, 14, 30]
                   .map(
                     (days) => DropdownMenuItem<int>(
@@ -1289,7 +1296,7 @@ class _ManagementShellState extends State<ManagementShell> {
         style: OutlinedButton.styleFrom(
           foregroundColor: accent ? _figmaBackground : _figmaText,
           backgroundColor: accent ? _figmaPrimary.withValues(alpha: .86) : Colors.transparent,
-          side: BorderSide(color: accent ? _figmaPrimary : _figmaLine),
+          side: BorderSide.none,
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1946,11 +1953,7 @@ class _ManagementShellState extends State<ManagementShell> {
                       prefixIcon: const Icon(Icons.hub_outlined, color: Color(0xFFA995FF), size: 18),
                       filled: true, fillColor: Colors.transparent,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(9),
-                        borderSide: const BorderSide(color: Color(0xFF2B3344)),
-                      ),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(9)),
+                      border: InputBorder.none,
                     ),
                     dropdownColor: const Color(0xFF151922),
                     style: const TextStyle(color: Color(0xFFF3F5FA), fontSize: 11),
@@ -1967,7 +1970,7 @@ class _ManagementShellState extends State<ManagementShell> {
                 label: const Text('Refresh'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFFF3F5FA),
-                  side: const BorderSide(color: Color(0xFF2B3344)),
+                  side: BorderSide.none,
                 ),
               ).withManagementGlass(),
             ],
@@ -2060,7 +2063,7 @@ class _ManagementShellState extends State<ManagementShell> {
             alignment: Alignment.centerLeft,
             foregroundColor: primary ? const Color(0xFF0B0D12) : const Color(0xFFF3F5FA),
             backgroundColor: primary ? const Color(0xDB78DEAF) : Colors.transparent,
-            side: BorderSide(color: primary ? const Color(0xFF78DEAF) : const Color(0xFF2B3344)),
+            side: BorderSide.none,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
@@ -2540,7 +2543,7 @@ class _ManagementShellState extends State<ManagementShell> {
           const SizedBox(height:5),const Text('A clear view of your team, roles, and branch assignments.',style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12,height:1.45)),
         ]);
         final actions=Wrap(spacing:8,runSpacing:8,children:[
-          OutlinedButton.icon(onPressed:loadAll,icon:const Icon(Icons.refresh_rounded,size:16),label:const Text('Refresh'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side:const BorderSide(color:Color(0xFF2B3344)))).withManagementGlass(),
+          OutlinedButton.icon(onPressed:loadAll,icon:const Icon(Icons.refresh_rounded,size:16),label:const Text('Refresh'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side: BorderSide.none)).withManagementGlass(),
           if(_canUi('invitation.manage')||_canUi('invitation.create')||_canUi('people.invite'))
             FilledButton.icon(onPressed:_inviteEmployee,icon:const Icon(Icons.person_add_alt_1_rounded,size:17),label:const Text('Invite member'),style:FilledButton.styleFrom(backgroundColor:const Color(0xDB66DFE8),foregroundColor:const Color(0xFF0B0D12))).withManagementGlass(radius: 24),
         ]);
@@ -2559,15 +2562,15 @@ class _ManagementShellState extends State<ManagementShell> {
       }),
       const SizedBox(height:15),
       Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.9))),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        TextField(controller: _peopleQuery, onChanged: (value) => setState(() => _navbarQuery.text = value),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search name, email, employee ID, or role',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:search.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(() { _peopleQuery.clear(); _navbarQuery.clear(); }),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(managementSearchRadius)))).withManagementGlass(radius: managementSearchRadius),
+        TextField(controller: _peopleQuery, onChanged: (value) => setState(() => _navbarQuery.text = value),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search name, email, employee ID, or role',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:search.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(() { _peopleQuery.clear(); _navbarQuery.clear(); }),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:InputBorder.none)).withManagementGlass(radius: managementSearchRadius),
         const SizedBox(height:11),
         LayoutBuilder(builder:(context,c){
           final narrow=c.maxWidth<680;
           final filters=<Widget>[
             if (_isOrganizationOwner)
-              DropdownButtonFormField<String?>(key:ValueKey('people-location-$selectedLocation'),initialValue:selectedLocation,isExpanded:true,decoration:input('Branch / location').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[const DropdownMenuItem<String?>(value:null,child:Text('All locations')),...locationOptions.map((v)=>DropdownMenuItem<String?>(value:v['location_id']?.toString(),child:Text(v['name']?.toString()??'Unnamed location',overflow:TextOverflow.ellipsis)))],onChanged:(v) => setState(() { selectedLocation = v; if (selectedSection != null && !sections.any((item) => item['section_id']?.toString() == selectedSection && (v == null || item['location_id']?.toString() == v))) { selectedSection = null; } })).withManagementGlass(),
-            DropdownButtonFormField<String?>(key:ValueKey('people-section-$selectedSection'),initialValue:selectedSection,isExpanded:true,decoration:input('Section').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[const DropdownMenuItem<String?>(value:null,child:Text('All sections')),...sectionOptions.map((v)=>DropdownMenuItem<String?>(value:v['section_id']?.toString(),child:Text(v['name']?.toString()??'Unnamed section',overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>selectedSection=v)).withManagementGlass(),
-            DropdownButtonFormField<String?>(key:ValueKey('people-role-$selectedRole'),initialValue:selectedRole,isExpanded:true,decoration:input('Role').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[const DropdownMenuItem<String?>(value:null,child:Text('All roles')),...roleOptions.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(_roleLabel(v),overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>selectedRole=v)).withManagementGlass(),
+              DropdownButtonFormField<String?>(key:ValueKey('people-location-$selectedLocation'),initialValue:selectedLocation,isExpanded:true,decoration: _glassInput('Branch / location').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[const DropdownMenuItem<String?>(value:null,child:Text('All locations')),...locationOptions.map((v)=>DropdownMenuItem<String?>(value:v['location_id']?.toString(),child:Text(v['name']?.toString()??'Unnamed location',overflow:TextOverflow.ellipsis)))],onChanged:(v) => setState(() { selectedLocation = v; if (selectedSection != null && !sections.any((item) => item['section_id']?.toString() == selectedSection && (v == null || item['location_id']?.toString() == v))) { selectedSection = null; } })).withManagementGlass(),
+            DropdownButtonFormField<String?>(key:ValueKey('people-section-$selectedSection'),initialValue:selectedSection,isExpanded:true,decoration: _glassInput('Section').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[const DropdownMenuItem<String?>(value:null,child:Text('All sections')),...sectionOptions.map((v)=>DropdownMenuItem<String?>(value:v['section_id']?.toString(),child:Text(v['name']?.toString()??'Unnamed section',overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>selectedSection=v)).withManagementGlass(),
+            DropdownButtonFormField<String?>(key:ValueKey('people-role-$selectedRole'),initialValue:selectedRole,isExpanded:true,decoration: _glassInput('Role').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[const DropdownMenuItem<String?>(value:null,child:Text('All roles')),...roleOptions.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(_roleLabel(v),overflow:TextOverflow.ellipsis)))],onChanged:(v)=>setState(()=>selectedRole=v)).withManagementGlass(),
           ];
           if(narrow)return Column(children:[for(var i=0;i<filters.length;i++)... [filters[i],if(i+1<filters.length)const SizedBox(height:9)]]);
           return Row(children:[for(var i=0;i<filters.length;i++)...[Expanded(child:filters[i]),if(i+1<filters.length)const SizedBox(width:10)]]);
@@ -2656,7 +2659,7 @@ class _ManagementShellState extends State<ManagementShell> {
         ]);
       }),
       const SizedBox(height: 14),
-      LayoutBuilder(builder:(context,c){final search=TextField(key:const ValueKey('audit-search'),onChanged:(v)=>setState(()=>auditSearch=v),decoration:input('Search activity', radius: managementSearchRadius).copyWith(prefixIcon:const Icon(Icons.search_rounded,color:_figmaMuted),suffixIcon:auditSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>auditSearch=''),icon:const Icon(Icons.close_rounded)))).withManagementGlass(radius: managementSearchRadius);final filter=DropdownButtonFormField<String?>(key:ValueKey('audit-category-$auditCategory'),initialValue:auditCategory,isExpanded:true,decoration:input('Activity area'),items:[const DropdownMenuItem<String?>(value:null,child:Text('All activity')),...categories.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(v)))],onChanged:(v)=>setState(()=>auditCategory=v)).withManagementGlass();return c.maxWidth<560?Column(children:[search,const SizedBox(height:10),filter]):Row(children:[Expanded(flex:3,child:search),const SizedBox(width:10),Expanded(flex:2,child:filter)]);}),
+      LayoutBuilder(builder:(context,c){final search=TextField(key:const ValueKey('audit-search'),onChanged:(v)=>setState(()=>auditSearch=v),decoration: _glassInput('Search activity', radius: managementSearchRadius).copyWith(prefixIcon:const Icon(Icons.search_rounded,color:_figmaMuted),suffixIcon:auditSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>auditSearch=''),icon:const Icon(Icons.close_rounded)))).withManagementGlass(radius: managementSearchRadius);final filter=DropdownButtonFormField<String?>(key:ValueKey('audit-category-$auditCategory'),initialValue:auditCategory,isExpanded:true,decoration: _glassInput('Activity area'),items:[const DropdownMenuItem<String?>(value:null,child:Text('All activity')),...categories.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(v)))],onChanged:(v)=>setState(()=>auditCategory=v)).withManagementGlass();return c.maxWidth<560?Column(children:[search,const SizedBox(height:10),filter]):Row(children:[Expanded(flex:3,child:search),const SizedBox(width:10),Expanded(flex:2,child:filter)]);}),
       if(auditSearch.isNotEmpty||auditCategory!=null)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(() { auditSearch = ''; auditCategory = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters')).withManagementGlass(radius: 24)),
       const SizedBox(height:8),
       if(audit.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:22,horizontal:12),child:Column(children:[Icon(Icons.history_toggle_off_rounded,color:_figmaMuted,size:30),SizedBox(height:10),Text('No activity to show yet',style:TextStyle(color:_figmaText,fontWeight:FontWeight.w700)),SizedBox(height:5),Text('Important organization activity will appear here when available.',textAlign:TextAlign.center,style:TextStyle(color:_figmaMuted,fontSize:12))])))
@@ -3279,7 +3282,7 @@ class _ManagementShellState extends State<ManagementShell> {
         final compact=c.maxWidth<640;
         final heading=Container(padding:const EdgeInsets.all(17),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xFF2B1F4A),Color(0xFF151922)]),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344))),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Container(width:40,height:40,alignment:Alignment.center,decoration:BoxDecoration(color:const Color(0xFF1C2230),borderRadius:BorderRadius.circular(11)),child:const Icon(Icons.mark_email_unread_outlined,color:Color(0xFF66DFE8),size:21)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[_eyebrow('TEAM ONBOARDING'),const SizedBox(height:7),const Text('Invitations',style:TextStyle(color:Color(0xFFF3F5FA),fontSize:25,fontWeight:FontWeight.w800,letterSpacing:-.4)),const SizedBox(height:5),const Text('Track every invitation from send to acceptance, with clear status and expiry details.',style:TextStyle(color:Color(0xFFA6B0C3),fontSize:12,height:1.45))]))]));
         final actions=Wrap(spacing:8,runSpacing:8,children:[
-          OutlinedButton.icon(onPressed:loadAll,icon:const Icon(Icons.refresh_rounded,size:16),label:const Text('Refresh'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side:const BorderSide(color:Color(0xFF2B3344)))).withManagementGlass(),
+          OutlinedButton.icon(onPressed:loadAll,icon:const Icon(Icons.refresh_rounded,size:16),label:const Text('Refresh'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side: BorderSide.none)).withManagementGlass(),
           if(_canUi('invitation.manage')||_canUi('invitation.create')||_canUi('people.invite'))FilledButton.icon(onPressed:_inviteEmployee,icon:const Icon(Icons.send_rounded,size:16),label:const Text('Send invitation'),style:FilledButton.styleFrom(backgroundColor:const Color(0xDB66DFE8),foregroundColor:const Color(0xFF0B0D12))).withManagementGlass(radius: 24),
         ]);
         if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[heading,const SizedBox(height:14),Align(alignment:Alignment.centerLeft,child:actions)]);
@@ -3290,8 +3293,8 @@ class _ManagementShellState extends State<ManagementShell> {
       const SizedBox(height:15),
       Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.9))),child:LayoutBuilder(builder:(context,c){
         final compact=c.maxWidth<620;
-        final searchField=TextField(onChanged:(v)=>setState(()=>invitationSearch=v),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search email, person, role, or branch',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:invitationSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>invitationSearch=''),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(managementSearchRadius)))).withManagementGlass(radius: managementSearchRadius);
-        final statusFilter=DropdownButtonFormField<String?>(key:ValueKey('invitation-status-$invitationStatus'),initialValue:invitationStatus,isExpanded:true,decoration:input('Invitation status').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[
+        final searchField=TextField(onChanged:(v)=>setState(()=>invitationSearch=v),style:const TextStyle(color:Color(0xFFF3F5FA),fontSize:13),decoration:InputDecoration(hintText:'Search email, person, role, or branch',hintStyle:const TextStyle(color:Color(0xFFA6B0C3),fontSize:12),prefixIcon:const Icon(Icons.search_rounded,size:19,color:Color(0xFF66DFE8)),suffixIcon:invitationSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>invitationSearch=''),icon:const Icon(Icons.close_rounded,size:18)),filled:true,fillColor: Colors.transparent,isDense:true,border:InputBorder.none)).withManagementGlass(radius: managementSearchRadius);
+        final statusFilter=DropdownButtonFormField<String?>(key:ValueKey('invitation-status-$invitationStatus'),initialValue:invitationStatus,isExpanded:true,decoration: _glassInput('Invitation status').copyWith(isDense:true),dropdownColor:const Color(0xFF151922),items:[
           const DropdownMenuItem<String?>(value:null,child:Text('All statuses')),const DropdownMenuItem<String?>(value:'invited',child:Text('Pending')),const DropdownMenuItem<String?>(value:'accepted',child:Text('Accepted')),
           if(observedStatuses.contains('expired')||expired>0)const DropdownMenuItem<String?>(value:'expired',child:Text('Expired')),
           if(observedStatuses.contains('revoked'))const DropdownMenuItem<String?>(value:'revoked',child:Text('Revoked')),
@@ -3326,7 +3329,7 @@ class _ManagementShellState extends State<ManagementShell> {
             if(sender.isNotEmpty)...[const SizedBox(height:7),_invitationMeta(Icons.person_outline_rounded,'SENT BY','$sender${senderRole.isEmpty ? '' : ' · ${_roleLabel(senderRole)}'}')],
             const SizedBox(height:7),_invitationMeta(Icons.schedule_rounded,'EXPIRES',_formatInvitationExpiry(expiry)),
           ]);
-          final details=OutlinedButton.icon(onPressed:()=>_showInvitationDetails(item),icon:const Icon(Icons.info_outline_rounded,size:15),label:const Text('View invitation details'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side:const BorderSide(color:Color(0xFF2B3344)))).withManagementGlass();
+          final details=OutlinedButton.icon(onPressed:()=>_showInvitationDetails(item),icon:const Icon(Icons.info_outline_rounded,size:15),label:const Text('View invitation details'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side: BorderSide.none)).withManagementGlass();
           if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[identity,const SizedBox(height:13),metadata,const SizedBox(height:10),Align(alignment:Alignment.centerLeft,child:details)]);
           return Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(flex:5,child:identity),const SizedBox(width:14),Expanded(flex:4,child:metadata),const SizedBox(width:10),Flexible(flex:4,child:details)]);
         })));
@@ -4899,9 +4902,8 @@ class _ManagementShellState extends State<ManagementShell> {
           borderRadius: BorderRadius.circular(16),
           child: Ink(
             decoration: BoxDecoration(
-              color: _figmaPrimary.withValues(alpha: .86),
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _figmaLine),
             ),
             child: Center(
               child: Text(
@@ -4918,7 +4920,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ),
           ),
         ),
-      ).withManagementGlass(radius: 16),
+      ).withManagementGlass(radius: 16, tint: _figmaPrimary.withValues(alpha: .86)),
     );
   }
 
