@@ -37,7 +37,7 @@ function panel() {
   const tick = () => new Promise(resolve => setImmediate(resolve));
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../web/telegram-expenses.js'),'utf8'), {
     document, window, navigator:{onLine:true}, setTimeout, clearTimeout, fetch, AbortController,
-    setInterval:fn => {events.tick = fn;}, Date:{now: () => now},
+    setInterval:(fn, ms) => {events[ms === 1000 ? 'countdown' : 'tick'] = fn;}, Date:{now: () => now},
   });
   async function unlock() {
     await el('request').onclick();
@@ -51,7 +51,7 @@ function panel() {
   return {app, document, events, sent, el, unlock, replies, tick, advance(ms) {now+=ms;}};
 }
 
-for (const event of ['deactivated','blur','pagehide','visibilitychange','offline']) {
+for (const event of ['deactivated','freeze','pagehide','visibilitychange','offline']) {
   test(event + ' immediately clears secrets and stops renewals', async () => {
     const p = panel();
     await p.unlock();
@@ -117,4 +117,56 @@ test('review requires explicit save', async () => {
   assert.equal(p.sent.at(-1).text,'/save ABCDEF12');
   assert.equal(p.el('confirm').hidden,true);
   assert.equal(p.el('note').value,'');
+});
+
+test('visible focus changes during and after unlock do not revoke access', async () => {
+  const p = panel();
+  await p.el('request').onclick();
+  p.el('code').value = '12345678';
+  p.el('verify').onsubmit({preventDefault() {}});
+  p.events.blur();
+  await p.tick();
+  p.el('note').value = '-20 tea';
+  p.events.blur();
+  assert.equal(p.el('sheet').hidden, false);
+  assert.equal(p.el('note').value, '-20 tea');
+  assert.equal(p.sent.filter(r => r.action === 'lock').length, 0);
+  p.app.isActive = false;
+  p.events.blur();
+  assert.equal(p.el('sheet').hidden, true);
+  assert.equal(p.sent.at(-1).action, 'lock');
+});
+
+test('countdown keeps verification available and survives a manual lock', async () => {
+  const p = panel();
+  p.replies.request.retry_after = 58;
+  await p.el('request').onclick();
+  assert.equal(p.el('request').textContent, 'New code in 0:58');
+  assert.equal(p.el('request').disabled, true);
+  await p.el('request').onclick();
+  assert.equal(p.sent.length, 1);
+  p.el('code').value = '12345678';
+  p.el('verify').onsubmit({preventDefault() {}});
+  await p.tick();
+  assert.equal(p.el('sheet').hidden, false);
+  p.advance(57000);
+  p.el('lock').onclick();
+  assert.equal(p.el('request').textContent, 'New code in 0:01');
+  p.advance(1000);
+  p.events.countdown();
+  assert.equal(p.el('request').disabled, false);
+  assert.equal(p.el('request').textContent, 'Email me a code');
+});
+
+test('hourly wait and short resend wait use the server duration', async () => {
+  const p = panel();
+  p.replies.request = {error:'wait', retry_after: 607, hourly_limit: true};
+  await p.el('request').onclick();
+  assert.equal(p.el('request').textContent, 'Hourly limit · retry in 10:07');
+  p.advance(607000);
+  p.events.countdown();
+  assert.equal(p.el('request').disabled, false);
+  p.replies.request = {error:'wait',retry_after: 31,hourly_limit:false};
+  await p.el('request').onclick();
+  assert.equal(p.el('request').textContent, 'New code in 0:31');
 });
