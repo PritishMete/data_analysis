@@ -18,6 +18,22 @@ _LIMIT = 30
 
 def export_command(raw):
     query = " ".join(raw.casefold().strip(" .!?").split())
+    if (
+        re.fullmatch(
+            r"(?:please )?(?:(?:give|send|show|share|create|generate)(?: me)? )?(?:(?:a|my|the) )?"
+            r"(?:temporary |secure )?(?:(?:ledger|expense|sheet|statement) )?link"
+            r"(?: (?:to (?:check |see |view )?|for )(?:my |the )?(?:expenses|ledger|sheet|statement))?(?: please)?",
+            query,
+        )
+        and query != "link"
+    ):
+        return "sheet"
+    if re.fullmatch(
+        r"(?:/|(?:(?:show|send|give)(?: me)? )?(?:(?:the|my) )?)"
+        r"(?:statement|bank statement|day[ -]end (?:balance|statement)|daily balances?|closing balances?)",
+        query,
+    ):
+        return "ledger"
     match = re.fullmatch(
         r"(?:/|(?:please )?(?:(?:i want|i need|can i get|could i get|would you|can you|could you) )?"
         r"(?:(?:show|send|give|create|make|get|generate|export|open|download|share)(?: me)? )?"
@@ -50,7 +66,11 @@ class Ledger:
         net = self.carry
         totals = dict.fromkeys(_TYPES, 0)
         rows = []
-        for entry in self.entries:
+        day_ends = []
+        entries = sorted(
+            self.entries, key=lambda e: (e["occurred"], e["category"] != OPENING)
+        )
+        for index, entry in enumerate(entries):
             amount = int(entry["paise"])
             net += amount
             key = entry["category"]
@@ -60,17 +80,23 @@ class Ledger:
                     entry["occurred"],
                     " ".join(entry["description"].split()),
                     _TYPES[key],
-                    money(amount),
+                    money(-amount) if amount < 0 and key != OPENING else "",
+                    money(amount) if amount > 0 and key != OPENING else "",
                     money(net),
                 ]
             )
+            if (
+                index + 1 == len(entries)
+                or entries[index + 1]["occurred"] != entry["occurred"]
+            ):
+                day_ends.append(index)
         spending = -totals[SPENDING]
         summary = [
             ("Opening / prior", self.carry + totals[OPENING]),
             ("Income", totals[INCOME]),
             ("Net transfers", totals[TRANSFER]),
             ("Personal spending", spending),
-            ("Net after spending", net),
+            ("Closing balance", net),
         ]
         if self.stated is not None:
             # A reconciliation figure, never the balance or a new ledger entry.
@@ -84,18 +110,37 @@ class Ledger:
             "source": self.source,
             "summary": [[key, money(n)] for key, n in summary],
             "rows": rows,
+            "day_ends": day_ends,
         }
 
     def table(self):
         data = self.data()
-        # Narrow enough for a phone. Use full amounts, even when labels must shorten.
-        out = [f"Slice  /  {self.source}", "", "Date   Description          INR"]
-        for day, label, kind, amount, _ in data["rows"]:
-            name = label if len(label) <= 14 else label[:13] + "…"
-            out.append(f"{day[5:]}  {name:<14} {amount:>11}")
-        out.extend([""] + [f"{k:<20} {v:>11}" for k, v in data["summary"]])
-        out.append("\n/sheet   /pdf   /image")
-        return Table("\n".join(out))
+        # Use a separate line for the description so the figures align on phones.
+        header = [f"Slice  /  {self.source}", "", "     Debit     Credit     Balance"]
+        out = []
+        closing = []
+        for i, (day, label, kind, debit, credit, balance) in enumerate(data["rows"]):
+            if i == 0 or day != data["rows"][i - 1][0]:
+                out.append(day)
+            name = label if len(label) <= 28 else label[:27] + "…"
+            out.extend([name, f"{debit or '–':>10} {credit or '–':>10} {balance:>11}"])
+            if i in data["day_ends"]:
+                out.append(f"Day close {balance:>23}\n")
+                closing.append(f"{day}  {balance:>19}")
+        footer = [""] + [f"{k:<20} {v:>12}" for k, v in data["summary"]]
+        footer.append("\n/sheet   /pdf   /image")
+        result = "\n".join(header + out + footer)
+        # Keep every closing figure and all command links when a long list would
+        # be cut off by the webhook. Full transaction columns remain in exports.
+        if len(result.encode("utf-16-le")) // 2 > 3100:
+            result = "\n".join(
+                header[:2]
+                + ["Date                 Day close"]
+                + closing
+                + ["Full debit and credit rows in /sheet."]
+                + footer
+            )
+        return Table(result)
 
 
 def saved(db, owner):

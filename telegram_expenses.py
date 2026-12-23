@@ -253,7 +253,10 @@ def _ledger(db, row, command, note, sent, *, chat=False):
                 "UPDATE personal_finance.telegram_access SET draft=NULL WHERE singleton"
             )
         )
-        return f"Saved {len(entries)} entries to My expenses. Slice balance {money(slice_state(db, owner)[0])}."
+        message = f"Saved {len(entries)} entries to My expenses. Slice balance {money(slice_state(db, owner)[0])}."
+        if chat:
+            message += "\n/ledger for daily balances · /sheet for a one-use link · /pdf or /image for a copy."
+        return message
 
     if command in ("/expense", "/income"):
         if len(note.splitlines()) != 1 or re.search(r"[+-]", note):
@@ -395,7 +398,7 @@ def panel_action(engine, data):
 _LOCKED = "Expenses locked. Send /expenses for a new email code."
 _CHAT_HELP = (
     "Use /balance or send a note like -80 lunch. Review before saving. "
-    "Use /ledger for a table, /sheet for a protected link or /pdf and /image for copies that stay in chat. "
+    "Use /ledger for daily balances, /sheet for a temporary link or /pdf and /image for copies that stay in chat. "
     "Send /lock to end access now. I lock after 5 minutes without an expense command."
 )
 

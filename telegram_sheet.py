@@ -149,7 +149,9 @@ button{background:#086960;color:white;border:none;cursor:pointer;font-weight:bol
 p{color:#475f6c}section{overflow:auto}table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
 td,th{padding:12px 9px;text-align:left;border-bottom:1px solid #e0eaed;white-space:nowrap}
 th{background:#102d40;color:white}td:nth-child(2){white-space:normal;min-width:130px;overflow-wrap:anywhere}
-td:nth-last-child(-n+2),th:nth-last-child(-n+2){text-align:right}tr:nth-child(even){background:#f4f8fa}
+td:nth-last-child(-n+3),th:nth-last-child(-n+3){text-align:right}tr:nth-child(even){background:#f4f8fa}
+tr.day-end{background:#dfece9;font-weight:bold;color:#08574e}
+tr.day-end td:first-child{text-align:left}td.debit{color:#a13724}td.credit{color:#086960}
 dl{display:grid;grid-template-columns:1fr auto;gap:7px 12px;margin:24px 0}dd{font-weight:bold;margin:0;text-align:right}
 #close{width:auto;padding-inline:24px}
 dl>dt:nth-of-type(5),dl>dd:nth-of-type(5){color:#086960;border-top:2px solid #dfece9;padding-top:8px;font-weight:bold}
@@ -160,18 +162,22 @@ dl>dt:nth-of-type(5),dl>dd:nth-of-type(5){color:#086960;border-top:2px solid #df
   tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:12px 10px;border-top:1px solid #dce7eb}
   td,td:nth-child(2){border:0;padding:0;min-width:0;white-space:normal;overflow-wrap:anywhere}
   td:nth-child(2){grid-row:1;grid-column:1;font-weight:bold}
-  td:nth-child(4){grid-row:1;grid-column:2;font-weight:bold}
-  td:nth-child(1),td:nth-child(3),td:nth-child(5){font-size:13px;color:#475f6c}
+  td:nth-child(4),td:nth-child(5){grid-row:1;grid-column:2;font-weight:bold}
+  td:nth-child(4):empty,td:nth-child(5):empty{display:none}
+  td:nth-child(4)::before{content:"Debit "}td:nth-child(5)::before{content:"Credit "}
+  td:nth-child(1),td:nth-child(3),td:nth-child(6){font-size:13px;color:#475f6c}
   td:nth-child(3){grid-row:2;grid-column:1}
   td:nth-child(1){grid-row:3;grid-column:1}
-  td:nth-child(5){grid-column:2;grid-row:2/4;align-self:end}
-  td:nth-child(5)::before{content:"Balance";display:block}
+  td:nth-child(6){grid-column:2;grid-row:2/4;align-self:end}
+  td:nth-child(6)::before{content:"Balance";display:block}
+  tr.day-end td:first-child,tr.day-end td:last-child{grid-row:1;color:#08574e;min-width:0;font-size:14px}
+  tr.day-end td:last-child{grid-column:2;text-align:right}
 }
 </style></head><body><main><small>INSIGHTFLOW &nbsp; / &nbsp; PRIVATE</small><h1>Slice ledger</h1>
 <p id="status" role="status">Enter the separate code sent to your email. This read-only link works once.</p>
 <form><label for="otp">Sheet code</label><input required id="otp" type="password" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10">
 <button>Open ledger</button></form><div hidden id="view"><dl></dl>
-<section aria-label="Ledger entries" tabindex="0"><table><thead><tr><th>Date</th><th>Description</th><th>Type</th><th>Amount</th><th>Balance</th></tr></thead><tbody></tbody></table></section>
+<section aria-label="Ledger entries" tabindex="0"><table><thead><tr><th>Date</th><th>Description</th><th>Type</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody></tbody></table></section>
 <p>Amounts in INR. Spending reduces the net balance. Based on your entries only.</p><button id="close">Close ledger</button></div></main>
 <script nonce="NONCE">
 (()=>{
@@ -201,7 +207,19 @@ form.onsubmit=async e=>{
     if(ended||document.hidden)return end();
     token="";form.hidden=true;
     for(const [k,v] of data.summary){cell(get("dl"),"dt",k);cell(get("dl"),"dd",v);}
-    for(const row of data.rows){const tr=cell(get("tbody"),"tr","");for(const v of row)cell(tr,"td",v);}
+    data.rows.forEach((row,i)=>{
+      const tr=cell(get("tbody"),"tr","");
+      row.forEach((value,j)=>{
+        const td=cell(tr,"td",value);
+        if(j===3 || j===4)td.className=j===3?"debit":"credit";
+      });
+      if(data.day_ends.includes(i)){
+        const close=cell(get("tbody"),"tr","");
+        close.className="day-end";
+        cell(close,"td",row[0]+" · Day-end balance").colSpan=5;
+        cell(close,"td",row[5]);
+      }
+    });
     view.hidden=false;
     const tick=()=>{
       const left=Math.floor((start+data.seconds*1000-Date.now())/1000);
