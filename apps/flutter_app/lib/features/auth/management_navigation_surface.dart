@@ -117,7 +117,9 @@ class _ManagementDrawerScaffoldState extends State<ManagementDrawerScaffold> {
           ? Duration.zero
           : const Duration(milliseconds: 220),
       curve: Curves.easeOut,
-      child: widget.body,
+      // The preloaded dataset panel is offstage and reports the minimum
+      // size. Keep it from shrinking the visible, positioned workspace.
+      child: SizedBox.expand(child: widget.body),
       builder: (context, progress, child) => _DrawerScale(
         scale: 1 - .02 * progress,
         child: ImageFiltered(

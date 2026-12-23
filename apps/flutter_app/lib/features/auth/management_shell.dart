@@ -2041,8 +2041,7 @@ class _ManagementShellState extends State<ManagementShell> {
           padding: EdgeInsets.symmetric(vertical: 9),
           child: Row(children: [
             Text('InsightFlow', style: TextStyle(color: Color(0xFFA995FF), fontSize: 10, fontWeight: FontWeight.w700)),
-            Text('  —  Empowering data-driven decisions', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 10)),
-            Spacer(),
+            Expanded(child: Text('  —  Empowering data-driven decisions', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 10))),
             Icon(Icons.circle, color: Color(0xFF78DEAF), size: 8),
             SizedBox(width: 6),
             Text('Management data loaded', style: TextStyle(color: Color(0xFFA6B0C3), fontSize: 9)),

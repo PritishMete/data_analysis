@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
 
-import 'management_control_glass.dart';
-
 class ManagementDashboardCard extends StatelessWidget {
   const ManagementDashboardCard({
     super.key,
@@ -33,7 +31,7 @@ class ManagementDashboardCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       child: AdaptiveGlass(
         settings: flatGlassSettings,
-        quality: managementSurfaceQuality,
+        quality: GlassQuality.standard,
         allowElevation: false,
         shape: LiquidRoundedRectangle(borderRadius: radius),
         child: Container(
