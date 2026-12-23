@@ -57,6 +57,6 @@ if (document.currentScript?.src) {
 _flutter.loader.load({
   config: hostElement ? {hostElement} : {},
   serviceWorkerSettings: {
-    serviceWorkerVersion: "3829344686" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
+    serviceWorkerVersion: "3176895748" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
   },
 });
