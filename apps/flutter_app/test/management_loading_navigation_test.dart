@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/features/auth/management_account_actions.dart';
@@ -77,6 +78,72 @@ void main() {
       expect(logout, 1);
     },
   );
+
+  testWidgets('compact menu tracks drags and commits only the release row', (
+    tester,
+  ) async {
+    final actions = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topRight,
+            child: ManagementAccountActions(
+              compact: true,
+              onProfile: () => actions.add('Profile'),
+              onExpenses: () => actions.add('Expenses'),
+              onExit: () => actions.add('Logout'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final menu = tester.widget<GlassMenu>(find.byType(GlassMenu));
+    expect(menu.enableInteractionGlow, isFalse);
+    expect(menu.settings!.glowIntensity, 0);
+    expect(menu.settings!.fresnelStrength, 0);
+    final highlight = find.byKey(const ValueKey('glass-menu-highlight'));
+    Offset row(String name) => tester.getCenter(find.text(name));
+    const choices = ['Logout', 'Profile', 'Expenses'];
+    for (final choice in choices) {
+      await tester.tap(find.byIcon(Icons.account_circle_outlined));
+      await tester.pumpAndSettle();
+      final start = row(choice == 'Profile' ? 'Logout' : 'Profile');
+      final end = row(choice);
+      final gesture = await tester.startGesture(
+        start,
+        kind: choice == 'Profile'
+            ? PointerDeviceKind.mouse
+            : PointerDeviceKind.touch,
+      );
+      await tester.pump();
+      expect(tester.getCenter(highlight).dy, closeTo(start.dy, 2));
+      await gesture.moveTo(end);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final y = tester.getCenter(highlight).dy;
+      expect((y - start.dy) / (end.dy - start.dy), inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.getCenter(highlight).dy, closeTo(end.dy, 2));
+      expect(actions, isNot(contains(choice)));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(actions.last, choice);
+      expect(find.text(choice), findsNothing);
+    }
+    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.pumpAndSettle();
+    final drag = await tester.startGesture(row('Profile'));
+    await drag.moveTo(row('Logout'));
+    await drag.cancel();
+    await tester.pumpAndSettle();
+    final outside = await tester.startGesture(row('Expenses'));
+    await outside.moveTo(row('Logout') - const Offset(180, 0));
+    await outside.up();
+    await tester.pumpAndSettle();
+    expect(actions, choices);
+    expect(highlight, findsNothing);
+  });
 
   for (final name in [
     null,

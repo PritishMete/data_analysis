@@ -10,12 +10,14 @@ class ManagementAccountActions extends StatelessWidget {
     super.key,
     this.organization,
     this.compact = false,
+    this.onExpenses,
     required this.onProfile,
     required this.onExit,
   });
 
   final String? organization;
   final bool compact;
+  final VoidCallback? onExpenses;
   final VoidCallback onProfile;
   final VoidCallback onExit;
 
@@ -29,13 +31,20 @@ class ManagementAccountActions extends StatelessWidget {
         autoAdjustToScreen: true,
         menuPadding: const EdgeInsets.all(12),
         menuWidth: 156,
+        continuousSelection: true,
+        stretch: 0,
+        interactionScale: 1,
+        enableInteractionGlow: false,
         menuBorderRadius: 24,
         quality: GlassQuality.premium,
         settings: const LiquidGlassSettings(
           glassColor: Color(0x1FFFFFFF),
           thickness: 18,
           blur: 6,
-          lightIntensity: 0.6,
+          lightIntensity: 0,
+          fresnelStrength: 0,
+          glowIntensity: 0,
+          shadowElevation: 0,
           ambientStrength: 0.15,
           chromaticAberration: 0,
           refractiveIndex: 0.7,
@@ -46,7 +55,7 @@ class ManagementAccountActions extends StatelessWidget {
           GlassMenuItem(
             height: 56,
             title: 'Expenses',
-            onTap: () => ExpensesButton.open(context),
+            onTap: onExpenses ?? () => ExpensesButton.open(context),
           ),
           GlassMenuItem(height: 56, title: 'Logout', onTap: onExit),
         ],
@@ -55,6 +64,8 @@ class ManagementAccountActions extends StatelessWidget {
           child: AdaptiveLiquidGlassLayer(
             child: GlassButton.custom(
               onTap: toggle,
+              glowOpacity: 0,
+              ambientBaseLight: 0,
               width: 48,
               height: 48,
               quality: GlassQuality.premium,
@@ -63,7 +74,10 @@ class ManagementAccountActions extends StatelessWidget {
                 glassColor: Color(0x1AFFFFFF),
                 thickness: 18,
                 blur: 3,
-                lightIntensity: 0.4,
+                lightIntensity: 0,
+                fresnelStrength: 0,
+                glowIntensity: 0,
+                shadowElevation: 0,
                 ambientStrength: 0.08,
                 chromaticAberration: 0.01,
                 refractiveIndex: 1.2,
