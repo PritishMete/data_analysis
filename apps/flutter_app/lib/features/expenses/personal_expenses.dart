@@ -20,7 +20,8 @@ const _green = Color(0xff73e2c4);
 const _peach = Color(0xffffb5a2);
 
 class ExpensesButton extends StatelessWidget {
-  const ExpensesButton({super.key, this.labelled = false});
+  const ExpensesButton({super.key, this.labelled = false, this.iconColor});
+  final Color? iconColor;
   final bool labelled;
   static void open(BuildContext context) {
     if (!kIsWeb || isRunningInsideOffice) return;
@@ -39,7 +40,7 @@ class ExpensesButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!kIsWeb || isRunningInsideOffice) return const SizedBox.shrink();
-    const icon = Icon(Icons.account_balance_wallet_outlined, color: _blue);
+    final icon = Icon(Icons.account_balance_wallet_outlined, color: iconColor ?? _blue);
     return labelled
         ? TextButton.icon(
             onPressed: () => open(context),

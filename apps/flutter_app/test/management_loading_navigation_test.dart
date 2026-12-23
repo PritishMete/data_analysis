@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/features/auth/management_exit_icon.dart';
 import 'package:liquid_glass_widgets/features/auth/management_overview_skeleton.dart';
 import 'package:liquid_glass_widgets/features/auth/management_dashboard_card.dart';
 import 'package:liquid_glass_widgets/features/auth/management_recent_analyses.dart';
+import 'package:liquid_glass_widgets/features/expenses/personal_expenses.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
 
@@ -176,6 +177,15 @@ void main() {
       );
       final profile = find.byTooltip('Profile');
       final exit = find.byTooltip('Sign out');
+      final blue = ManagementExitIcon.colorOf(tester.element(exit));
+      expect(
+        tester.widget<Icon>(find.byIcon(Icons.account_circle_outlined)).color,
+        blue,
+      );
+      expect(
+        tester.widget<ExpensesButton>(find.byType(ExpensesButton)).iconColor,
+        blue,
+      );
       expect(
         tester.getTopLeft(exit).dx - tester.getTopRight(profile).dx,
         greaterThanOrEqualTo(8),

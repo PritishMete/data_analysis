@@ -2469,14 +2469,17 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
         label: Text(label),
         style: OutlinedButton.styleFrom(
           foregroundColor: active ? const Color(0xFF0B0D12) : _figmaText,
-          backgroundColor: active ? _figmaPrimary.withValues(alpha: .86) : Colors.transparent,
-          side: BorderSide(color: active ? _figmaPrimary : _figmaLine),
+          backgroundColor: Colors.transparent,
+          side: BorderSide.none,
           minimumSize: const Size(0, 40),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
         ),
-      ).withManagementGlass(radius: 10);
+      ).withManagementGlass(
+        radius: 10,
+        tint: active ? _figmaPrimary.withValues(alpha: .86) : null,
+      );
 
 
   static const Color _figmaPanel = Color(0xFF151922);
@@ -3083,13 +3086,16 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
         label: Text(label),
         style: OutlinedButton.styleFrom(
           foregroundColor: active ? _figmaViolet : _figmaMuted,
-          backgroundColor: active ? const Color(0x28A995FF) : Colors.transparent,
-          side: BorderSide(color: active ? _figmaViolet : _figmaLine),
+          backgroundColor: Colors.transparent,
+          side: BorderSide.none,
           minimumSize: const Size(0, 48),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
-      ).withManagementGlass(radius: 10),
+      ).withManagementGlass(
+        radius: 10,
+        tint: active ? const Color(0x28A995FF) : null,
+      ),
     );
   }
 

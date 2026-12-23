@@ -89,6 +89,7 @@ class ManagementAccountActions extends StatelessWidget {
         ),
       );
     }
+    final iconColor = ManagementExitIcon.colorOf(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,
@@ -112,11 +113,11 @@ class ManagementAccountActions extends StatelessWidget {
           ),
           const SizedBox(width: 16),
         ],
-        const ExpensesButton(),
+        ExpensesButton(iconColor: iconColor),
         IconButton(
           tooltip: 'Profile',
           onPressed: onProfile,
-          icon: const Icon(Icons.account_circle_outlined, color: foreground),
+          icon: Icon(Icons.account_circle_outlined, color: iconColor),
         ).withManagementGlass(radius: 24),
         const SizedBox(width: 8),
         IconButton(
