@@ -1,4 +1,4 @@
-"""Private Telegram panel grants and confirmed Slice updates."""
+"""Separate private chat and legacy panel grants with confirmed Slice updates."""
 
 import base64
 import hashlib
@@ -17,8 +17,10 @@ from sqlalchemy import text
 from slice_notes import OPENING, NoteError, money, parse_note, preview, slice_state
 
 _WINDOW = 300
+_CHAT = "chat-v1"
 _IST = timezone(timedelta(hours=5, minutes=30))
 _COMMANDS = {
+    "/expenses",
     "/unlock",
     "/lock",
     "/verify",
@@ -112,13 +114,18 @@ def _issue(db, row, now, challenge):
             "now": now,
             "start": window_start,
             "sends": sends,
-            "digest": _mac("code", row.binding, now, challenge, code).hex(),
+            "digest": _code_digest(row.binding, now, challenge, code),
         },
     )
     return code, window_start, sends
 
 
-def _verify(db, row, now, data):
+def _code_digest(binding, sent, challenge, code):
+    prefix = "chat:" if challenge == _CHAT else ""
+    return prefix + _mac("code", binding, sent, challenge, code).hex()
+
+
+def _check_code(db, row, now, data):
     if (
         row.grant_expires
         or not row.code_hash
@@ -129,7 +136,7 @@ def _verify(db, row, now, data):
     code = data.get("code")
     if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6,10}", code):
         return {"error": "invalid_code"}
-    expected = _mac("code", row.binding, row.sent_at, data["challenge"], code).hex()
+    expected = _code_digest(row.binding, row.sent_at, data["challenge"], code)
     if not hmac.compare_digest(row.code_hash, expected):
         db.execute(
             text("""
@@ -137,6 +144,13 @@ def _verify(db, row, now, data):
         """)
         )
         return {"error": "invalid_code"}
+    return None
+
+
+def _verify(db, row, now, data):
+    error = _check_code(db, row, now, data)
+    if error:
+        return error
     grant = _capability("grant")
     # A positive grant_expires changes the digest slot from a one-use OTP
     # to the grant digest. Neither state can be used in place of the other.
@@ -292,6 +306,10 @@ def panel_action(engine, data):
         now = int(time.time())
         if not row:
             return {"error": "unpaired"}
+        if (row.code_hash or "").startswith("chat:") and (
+            action != "request" or (row.grant_expires or row.sent_at + _WINDOW) > now
+        ):
+            return {"error": "locked"}
         if action == "request":
             wait = _resend_window(row.sent_at, row.window_start, row.sends, now)
             if wait["retry_after"]:
@@ -344,29 +362,142 @@ def panel_action(engine, data):
     }
 
 
-def expense_command(engine, msg):
+_LOCKED = "Expenses locked. Send /expenses for a new email code."
+_CHAT_HELP = (
+    "Use /balance or send a note like -80 lunch. Review before saving. "
+    "Send /lock to end access now. I lock after 5 minutes without an expense command."
+)
+
+
+def _chat_digest(row, deadline):
+    return "chat:" + _mac("chat-grant", row.binding, row.sent_at, deadline).hex()
+
+
+def _renew_chat(db, row, now, schedule):
+    deadline = now + _WINDOW
+    if deadline == row.grant_expires:
+        return
+    # The timer carries just a deadline. If scheduling fails the transaction
+    # rolls back, including any ledger write. No unmonitored grant is issued.
+    schedule(deadline)
+    db.execute(
+        text("""
+        UPDATE personal_finance.telegram_access
+        SET grant_expires=:deadline, code_hash=:digest WHERE singleton
+        """),
+        {"deadline": deadline, "digest": _chat_digest(row, deadline)},
+    )
+
+
+def _chat_grant(row):
+    return bool(row.grant_expires) and hmac.compare_digest(
+        row.code_hash or "", _chat_digest(row, row.grant_expires)
+    )
+
+
+def expire_chat(engine, deadline):
+    """Claim an expired chat exactly once. An older timer cannot end a new grant."""
+    with engine.begin() as db:
+        row = _access(db)
+        if not row or row.grant_expires != deadline or not _chat_grant(row):
+            return False
+        if deadline > int(time.time()):
+            raise RuntimeError("Early expiry check")
+        _reset(db)
+        return True
+
+
+def _chat_action(engine, msg, raw, command, schedule):
+    with engine.begin() as db:
+        row = _access(db)
+        now = int(time.time())
+        if not row:
+            return "My expenses is not paired with this chat."
+        if command == "/lock":
+            _reset(db)
+            return "Expenses locked. Pending preview cleared. Send /expenses to unlock."
+        active = _chat_grant(row) and now < row.grant_expires
+        if command in ("/expenses", "/unlock"):
+            if active:
+                _renew_chat(db, row, now, schedule)
+                return "Expenses are unlocked. " + _CHAT_HELP
+            wait = _resend_window(row.sent_at, row.window_start, row.sends, now)
+            if wait["retry_after"]:
+                return (
+                    f"Wait {wait['retry_after']} seconds for another code. "
+                    "If you requested one in this chat, send the latest valid code here."
+                )
+            expired = _chat_grant(row)
+            code, _, _ = _issue(db, row, now, _CHAT)
+            email = row.email
+        elif command == "/verify" or raw.isdigit():
+            if active:
+                return "Already unlocked. Use /balance or /lock."
+            if not (row.code_hash or "").startswith("chat:") or row.grant_expires:
+                return _LOCKED
+            code = raw if raw.isdigit() else raw[len("/verify") :].strip()
+            error = _check_code(db, row, now, {"challenge": _CHAT, "code": code})
+            if error:
+                if error["error"] == "expired" or (
+                    row.attempts >= 4 and re.fullmatch(r"[0-9]{6,10}", code)
+                ):
+                    _reset(db)
+                    return "Code expired or attempts exhausted. " + _LOCKED
+                return "Invalid code. Check the latest email and try again."
+            _renew_chat(db, row, now, schedule)
+            return "Expenses unlocked. " + _CHAT_HELP
+        elif not active:
+            if _chat_grant(row):
+                _reset(db)
+            return _LOCKED
+        else:
+            # A delayed update from before this unlock cannot read or write.
+            if msg["date"] < row.grant_expires - _WINDOW:
+                return "That message was delayed. Send it again."
+            result = _command(db, row, raw, msg["date"])
+            if "message" not in result:
+                return _CHAT_HELP
+            _renew_chat(db, row, now, schedule)
+            reply = result["message"]
+            if "confirmation" in result:
+                reply += f"\n\nSend /save {result['confirmation']} or /cancel. Nothing saved yet."
+            return reply
+
+    from firebase_authz.oracle_email import send_email
+
+    send_email(
+        email,
+        "Your InsightFlow Telegram chat code",
+        f"Your Telegram expense code is {code}. It expires in five minutes. "
+        "Use it only in your paired private InsightFlow bot conversation. "
+        "If you did not request it, ignore this message.",
+    )
+    return (
+        ("Previous expense session locked. " if expired else "")
+        + f"Check your email and send the {len(code)}-digit code here within 5 minutes. "
+        "Telegram keeps chat history. Only use a code you requested for this bot."
+    )
+
+
+def expense_command(engine, msg, schedule):
     raw = msg["text"].strip()
     if not raw:
         return None
+    if raw.casefold() in ("open my expenses", "my expenses"):
+        raw = "/expenses"
     command = raw.split(maxsplit=1)[0].lower()
-    if command == "/lock":
-        try:
-            with engine.begin() as db:
-                if not _access(db):
-                    return "My expenses is not paired with this chat."
-                _reset(db)
-            return "Telegram expenses locked. Pending preview cleared."
-        except Exception:
-            return "Lock could not be confirmed. Close the panel and retry /lock."
-    if command in _COMMANDS or (
-        re.search(r"\d", raw)
-        and not (
+    if command not in _COMMANDS and not raw.isdigit():
+        if not re.search(r"\d", raw) or (
             isinstance(msg.get("reply_to_message"), dict)
             and msg["reply_to_message"].get("document")
-        )
-    ):
+        ):
+            return None
+    try:
+        return _chat_action(engine, msg, raw, command, schedule)
+    except Exception:
+        # Do not expose codes, database errors, mail provider details or notes.
+        if command == "/lock":
+            return "Lock could not be confirmed. Retry /lock."
         return (
-            "For privacy, enter codes and notes only inside private expenses. "
-            "Nothing was saved from this message."
+            "Expense service unavailable. Check /balance before resending any entries."
         )
-    return None
