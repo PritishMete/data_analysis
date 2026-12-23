@@ -312,15 +312,7 @@ class ManagementOverviewSkeleton extends StatelessWidget {
             const SizedBox(height: 32),
             _block(width: 155, height: 29),
             const SizedBox(height: 16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (var i = 0; i < 3; i++) ...[
-                  if (i > 0) const SizedBox(width: 24),
-                  _datasetCard(376, i),
-                ],
-              ]),
-            ),
+            OverviewDatasetGrid(count: 3, buildCard: _datasetCard),
             const SizedBox(height: 32),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,

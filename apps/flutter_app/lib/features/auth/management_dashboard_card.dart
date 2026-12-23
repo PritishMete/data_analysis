@@ -48,3 +48,32 @@ class ManagementDashboardCard extends StatelessWidget {
     ),
   );
 }
+
+/// Keep the same card widths while loading and after the catalog arrives.
+class OverviewDatasetGrid extends StatelessWidget {
+  const OverviewDatasetGrid({
+    super.key,
+    required this.count,
+    required this.buildCard,
+  });
+
+  final int count;
+  final Widget Function(double width, int index) buildCard;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const gap = 16.0;
+      const minCardWidth = 264.0;
+      final columns = ((constraints.maxWidth + gap) / (minCardWidth + gap))
+          .floor()
+          .clamp(1, 3);
+      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [for (var i = 0; i < count; i++) buildCard(width, i)],
+      );
+    },
+  );
+}
