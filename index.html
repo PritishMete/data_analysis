@@ -3,23 +3,26 @@
 <head>
   <base href="/">
   <meta charset="UTF-8">
-  <meta name="detail-analysis-build-id" content="fb030726f467a90f1199129f005dc9b2f081a55c">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
+  <meta name="detail-analysis-build-id" content="679213fe50df509cce95aa5d40c8a7bd323f0c9b">
   <meta name="google-signin-client_id" content="791927014116-q7fn5ki7os8qtf2i3orm5rqk54b8e46i.apps.googleusercontent.com">
   <title>InsightFlow</title>
   <!-- Download the app while host detection and local helpers load. -->
-  <link rel="preload" as="script" href="flutter_bootstrap.js?build=fb030726f467a90f1199129f005dc9b2f081a55c">
+  <link rel="preload" as="script" href="flutter_bootstrap.js?build=679213fe50df509cce95aa5d40c8a7bd323f0c9b">
   <link rel="preload" as="script" href="main.dart.js">
   <style>
     /* Keep single-finger gestures in Flutter, but let the browser zoom. */
-    html.insightflow-browser { overscroll-behavior-y: contain; }
-    html.insightflow-browser body[flt-embedding="full-page"] {
+    html.insightflow-browser { overscroll-behavior-y: contain; background: #0b0d12; }
+    html.insightflow-browser body { margin: 0; overflow: hidden; }
+    #insightflow-app { box-sizing: border-box; width: 100%; height: 100vh; height: 100dvh; }
+    #insightflow-app > flutter-view {
       touch-action: pinch-zoom !important;
     }
-    html.insightflow-browser.zoomed body[flt-embedding="full-page"] {
+    html.insightflow-browser.zoomed #insightflow-app > flutter-view {
       touch-action: pan-x pan-y pinch-zoom !important;
     }
   </style>
-  <script src="powerbi_browser.js?build=fb030726f467a90f1199129f005dc9b2f081a55c"></script>
+  <script src="powerbi_browser.js?build=679213fe50df509cce95aa5d40c8a7bd323f0c9b"></script>
   <!-- Negotiate the SDK connection alongside Office and Flutter startup.
        Only the enabled sign-in screen requests the actual provider script. -->
   <link rel="preconnect" href="https://js.hcaptcha.com">
@@ -100,8 +103,8 @@
   <script src="excel_secure_aggregation.js"></script>
   <script src="supply_model.js"></script>
   <script src="excel_delivery.js"></script>
-  <script src="excel_orders.js?build=fb030726f467a90f1199129f005dc9b2f081a55c"></script>
-  <script src="excel_supply.js?build=fb030726f467a90f1199129f005dc9b2f081a55c"></script>
+  <script src="excel_orders.js?build=679213fe50df509cce95aa5d40c8a7bd323f0c9b"></script>
+  <script src="excel_supply.js?build=679213fe50df509cce95aa5d40c8a7bd323f0c9b"></script>
   <script src="excel_qa_log.js"></script>
   <script src="excel_native_chart.js"></script>
   <script src="excel_synthetic_data.js"></script>
@@ -117,21 +120,34 @@
     if (window.__insightFlowTopLevel && !window.__isOfficeHost) {
       const root = document.documentElement;
       root.classList.add("insightflow-browser");
-      // Older Flutter engines install a restrictive viewport during startup.
-      const allowZoom = new MutationObserver(() => {
-        const meta = document.head.querySelector("meta[flt-viewport]");
-        if (!meta) return;
-        allowZoom.disconnect();
-        if (/user-scalable=no|maximum-scale=1(?:\.0)?(?:,|$)/i.test(meta.content)) {
-          meta.content = "width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes";
-        }
-      });
-      allowZoom.observe(document.head, {childList: true});
+      // The layout viewport stays full-size as the user magnifies and pans.
+      // Flutter measures the host instead of reflowing to visualViewport.width.
+      const host = document.createElement("div");
+      host.id = "insightflow-app";
+      document.body.appendChild(host);
       const viewport = window.visualViewport;
       if (viewport) {
-        const updateZoom = () => root.classList.toggle("zoomed", viewport.scale > 1.01);
-        viewport.addEventListener("resize", updateZoom);
-        updateZoom();
+        let lastScale = 1;
+        let pending = false;
+        const updateViewport = () => {
+          const zoomed = viewport.scale > 1.001;
+          root.classList.toggle("zoomed", zoomed);
+          // Pinch changes Flutter's pixel ratio without resizing the host.
+          // Invalidate its content-box observer once per frame while keeping
+          // the measured clientWidth and clientHeight exactly the same.
+          if (viewport.scale !== lastScale && !pending) {
+            pending = true;
+            requestAnimationFrame(() => {
+              pending = false;
+              lastScale = viewport.scale;
+              host.style.paddingRight = host.style.paddingRight ? "" : "0.125px";
+            });
+          }
+          // Let the on-screen keyboard resize the available area at normal scale.
+          host.style.maxHeight = zoomed ? "" : viewport.height + "px";
+        };
+        viewport.addEventListener("resize", updateViewport);
+        updateViewport();
       }
       // Trackpad pinch and Ctrl+wheel should reach browser zoom before Flutter.
       window.addEventListener("wheel", event => {
@@ -141,7 +157,7 @@
 
     // Flutter reads buildConfig while evaluating the bootstrap script, so it
     // must be installed before the script is appended to the document.
-    var buildCommit = "fb030726f467a90f1199129f005dc9b2f081a55c";
+    var buildCommit = "679213fe50df509cce95aa5d40c8a7bd323f0c9b";
     window._flutter = window._flutter || {};
     window._flutter.buildConfig = {
       builds: [{
