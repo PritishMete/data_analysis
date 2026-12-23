@@ -415,3 +415,29 @@ def test_panel_limit_still_allows_lock(chat):
     assert app("/balance") == "limit"
     assert "locked" in app.chat("/lock")
     assert panel(db, action="renew", grant=app.key)["error"] == "locked"
+
+
+def test_resend_wait_distinguishes_short_and_hourly_blocks(chat, monkeypatch):
+    app, mail, db, _ = chat
+    start = int(time.time())
+
+    def request(seconds):
+        monkeypatch.setattr(time, "time", lambda: start + seconds)
+        return panel(db, action="request", initData=launch(app.token))
+
+    assert request(0)["retry_after"] == 60
+    assert request(17) == {"error": "wait", "retry_after": 43, "hourly_limit": False}
+    for n in (60, 120, 180):
+        assert "challenge" in request(n)
+    fifth = request(240)
+    assert fifth["hourly_limit"] and fifth["retry_after"] == 3360
+    assert request(3500) == {"error": "wait", "retry_after": 100, "hourly_limit": True}
+    assert len(mail) == 5
+    assert "challenge" in request(3600)
+
+
+def test_resend_respects_last_minute_across_hour_boundary():
+    assert bot._resend_window(3590, 0, 5, 3600) == {
+        "hourly_limit": False,
+        "retry_after": 50,
+    }

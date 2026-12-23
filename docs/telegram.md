@@ -45,15 +45,18 @@ distinguishes this state from a pending code. Old chat sessions cannot
 access the panel. Neither the bot nor the panel can transfer money.
 
 Visible, online panels renew the five-minute grant. Telegram deactivation,
-a hidden page, losing focus, closing or going offline clear unlocked data
-and request revocation. If the OS kills the app or a disconnect prevents
+a hidden or frozen page, closing or going offline clear unlocked data
+and request revocation. Moving keyboard focus while Telegram still reports
+an active, visible panel leaves the session open. If a disconnect or app exit prevents
 delivery, the last grant expires server-side after five minutes. The next
 operation clears an expired draft. Use **Lock now** or send /lock in chat
 to revoke access immediately. The chat can no longer verify codes or read
 or write the ledger. Existing chat messages remain in Telegram.
 
 Panel commands use the existing daily limit. Email has separate hourly
-and resend limits. Renewals and panel locking do not consume the daily
+and resend limits. The button shows a countdown based on the server's
+60-second resend interval and five sends per hour. Verification stays
+available during a resend wait. Renewals and panel locking do not consume the daily
 limit. The deterministic parser never sends panel notes to the AI model.
 Test with node --test apps/flutter_app/test/telegram_expenses_test.cjs and
 python -m pytest tests/test_telegram_expenses.py tests/test_telegram_private.py.

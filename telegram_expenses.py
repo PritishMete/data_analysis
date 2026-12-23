@@ -85,12 +85,22 @@ def _reset(db):
     )
 
 
+def _resend_window(sent_at, window_start, sends, now):
+    # Both rules apply, including a send just before the hour resets.
+    resend_at = sent_at + 60
+    hourly_at = window_start + 3600 if sends >= 5 else 0
+    return {
+        "retry_after": max(0, max(hourly_at, resend_at) - now),
+        "hourly_limit": hourly_at > now and hourly_at > resend_at,
+    }
+
+
 def _issue(db, row, now, challenge):
     from personal_expenses import _expense_code
 
     restart = row.window_start <= now - 3600
-    if row.sent_at > now - 60 or (not restart and row.sends >= 5):
-        return None
+    window_start = now if restart else row.window_start
+    sends = 1 if restart else row.sends + 1
     code = _expense_code(variable_digits=True)
     db.execute(
         text("""
@@ -100,12 +110,12 @@ def _issue(db, row, now, challenge):
     """),
         {
             "now": now,
-            "start": now if restart else row.window_start,
-            "sends": 1 if restart else row.sends + 1,
+            "start": window_start,
+            "sends": sends,
             "digest": _mac("code", row.binding, now, challenge, code).hex(),
         },
     )
-    return code
+    return code, window_start, sends
 
 
 def _verify(db, row, now, data):
@@ -283,10 +293,11 @@ def panel_action(engine, data):
         if not row:
             return {"error": "unpaired"}
         if action == "request":
+            wait = _resend_window(row.sent_at, row.window_start, row.sends, now)
+            if wait["retry_after"]:
+                return {"error": "wait", **wait}
             challenge = _capability("challenge")
-            code = _issue(db, row, now, challenge)
-            if not code:
-                return {"error": "wait"}
+            code, window_start, sends = _issue(db, row, now, challenge)
             email = row.email
         elif action == "verify":
             return _verify(db, row, now, data)
@@ -326,7 +337,11 @@ def panel_action(engine, data):
         "Enter it only in the private expenses panel. Never send it in chat. "
         "If you did not request it, ignore this message.",
     )
-    return {"challenge": challenge, "digits": len(code)}
+    return {
+        "challenge": challenge,
+        "digits": len(code),
+        **_resend_window(now, window_start, sends, int(time.time())),
+    }
 
 
 def expense_command(engine, msg):
