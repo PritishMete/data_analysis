@@ -18,6 +18,10 @@ def handler(event, context):
             return telegram_private.handle(
                 event, engine, schedule=lambda deadline: telegram_timer.start(context, deadline)
             )
+        if event.get("rawPath") == "/v1/telegram/sheet":
+            from telegram_sheet import handle
+
+            return handle(event, engine)
         if event.get("rawPath") == "/v1/telegram/expenses":
             from telegram_panel import handle
 

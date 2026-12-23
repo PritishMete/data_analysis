@@ -65,6 +65,120 @@ def _period(line, today, previous):
     return first, f" ({first:%d %b}–{last:%d %b})"
 
 
+_COUNT = {
+    name: i
+    for i, name in enumerate(
+        "zero one two three four five six seven eight nine ten".split()
+    )
+}
+_PROSE = re.compile(
+    r"\b(?:opening balance (?:was|is)|was (?:the |my )?opening balance|"
+    r"(?:transactions?|payments?) of|i (?:received|got|spent|paid) |from interest|"
+    r"(?:it makes|that makes|comes to|so total) |total (?:is|was))",
+    re.I,
+)
+
+
+def _spoken_lines(note):
+    """Normalize complete clauses only. A stated subtotal never becomes a payment."""
+    value = re.sub(r"\s+", " ", note).strip().rstrip(".!? ")
+    value = re.sub(r"\bRs\.\s*", "INR ", value, flags=re.I)
+    value = re.sub(r"\bpayments? of\b", "transactions of", value, flags=re.I)
+    value = re.sub(
+        rf"\btransactions? of ({_MONEY}) each\b",
+        r"transactions of \1",
+        value,
+        flags=re.I,
+    )
+    value = re.sub(
+        rf"(\bopening balance (?:was |is )?)({_MONEY}),?\s+sorry,?\s+({_MONEY})",
+        r"\1\3",
+        value,
+        flags=re.I,
+    )
+    value = re.sub(r"(?<=\d),(?=\s+all (?:total )?other spends)", "", value, flags=re.I)
+    value = re.sub(r"\b(?:okay|ok|so|then|actually|and|yes),\s+", "", value, flags=re.I)
+    value = re.sub(
+        r"\b(?:as i told (?:you )?(?:that )?|i got it\.\s*)", "", value, flags=re.I
+    )
+    # Only discard a superseded standalone figure immediately before 'sorry'.
+    value = re.sub(
+        rf"(^|[.;,]\s+)({_MONEY}),?\s+sorry,?\s+(?=[₹0-9])", r"\1", value, flags=re.I
+    )
+    value = re.sub(
+        rf"\btransactions? of ({_MONEY}),?\s+(?:in )?total\s+({_MONEY})",
+        r"transactions of \1 subtotal \2",
+        value,
+        flags=re.I,
+    )
+    clauses = re.split(r"(?:[.;,]\s+|\s+and\s+)", value, flags=re.I)
+    opening = total = None
+    lines = []
+    for clause in clauses:
+        clause = re.sub(
+            r"^(?:(?:okay|ok|then|and|so|actually|yes|sorry)\s+)+",
+            "",
+            clause,
+            flags=re.I,
+        ).strip()
+        if not clause or re.fullmatch(r"okay|ok|i got it|yes", clause, re.I):
+            continue
+
+        def match(pattern):
+            return re.fullmatch(pattern, clause, re.I | re.ASCII)
+
+        if m := match(
+            rf"(?:the |my )?opening balance(?: was| is|:)?(?: actually)? (?:₹\s*)?({_MONEY})"
+        ) or match(rf"({_MONEY}) (?:was|is) (?:the |my )?opening balance"):
+            opening = "Opening balance " + m[1]
+        elif m := match(
+            rf"(?:(?:it |that )?makes? |(?:it )?comes to )?(?:a )?(?:(?:grand |closing )?total|closing balance)(?: is| was| of|:)?(?: actually)? ({_MONEY})"
+        ):
+            total = "Total " + m[1]
+        elif m := match(
+            rf"([a-z]+|\d{{1,2}}) transactions? of ({_MONEY})(?: subtotal ({_MONEY}))?(?: (?:for |on )(?:my )?({_LABEL}))?"
+        ):
+            count = int(m[1]) if m[1].isdigit() else _COUNT.get(m[1].casefold(), 0)
+            if not 1 <= count <= 15 or (m[3] and _paise(m[3]) != count * _paise(m[2])):
+                raise NoteError(
+                    "Check the transaction count, amount and subtotal. Nothing saved."
+                )
+            lines.extend([f"-{m[2]} {m[4] or 'Personal expenses'}"] * count)
+        elif m := match(
+            rf"({_MONEY}) (?:that )?i (?:got|received) from ({_LABEL})"
+        ) or match(rf"i (?:got|received) ({_MONEY}) from ({_LABEL})"):
+            lines.append(f"+{m[1]} From {m[2]}")
+        elif m := match(rf"(?:plus )?({_MONEY}) (?:from |in |as )?interest"):
+            lines.append(f"+{m[1]} Interest")
+        elif m := match(rf"i (?:paid|spent) ({_MONEY}) (?:for |on )?({_LABEL})"):
+            lines.append(f"-{m[1]} {m[2]}")
+        elif m := match(rf"plus ({_MONEY}) ({_LABEL})"):
+            lines.append(f"+{m[1]} {m[2]}")
+        elif m := match(rf"(?:minus )?({_EXPR}) (?:on |for )(?:my )?({_LABEL})"):
+            lines.append(f"-{m[1]} {m[2]}")
+        elif m := match(rf"({_MONEY}) (?:all (?:total )?)?({_LABEL})"):
+            if re.search(
+                r"\b(total|balance|transactions?|sorry|actually)\b", m[2], re.I
+            ):
+                raise NoteError(
+                    "Please separate the balance, payments and total. Nothing saved."
+                )
+            lines.append(f"{m[1]} {m[2]}")
+        elif match(rf"[+-]\s*{_EXPR} {_LABEL}") or match(rf"{_LABEL} [+-]?{_EXPR}"):
+            if re.search(
+                r"\b(total|balance|transactions?|sorry|actually)\b", clause, re.I
+            ):
+                raise NoteError(
+                    "Please check the amounts and corrections. Nothing saved."
+                )
+            lines.append(clause)
+        else:
+            raise NoteError(
+                "I couldn't match every part. Use one amount and description per line. Nothing saved."
+            )
+    return [x for x in [opening, *lines, total] if x]
+
+
 def parse_note(note, today):
     if len(note) > 1600:
         raise NoteError("Send a shorter note, up to 1,600 characters.")
@@ -73,6 +187,20 @@ def parse_note(note, today):
         for x in note.splitlines()
         if x.strip()
     ]
+    if len(lines) == 1 and _PROSE.search(lines[0]):
+        lines = _spoken_lines(lines[0])
+    elif (
+        len(lines) > 1
+        and _PROSE.search(lines[0])
+        and not any(_RANGE.fullmatch(x) for x in lines)
+    ):
+        lines = _spoken_lines(". ".join(x.rstrip(".") for x in lines))
+    # In a running spend list '+' is sometimes a separator. Only interpret it
+    # that way for explicit spend labels in a statement, never for /income.
+    spend_list = len(lines) > 1 and any(
+        re.search(r"\b(?:all spends|other spends|personal expenses)\b", item, re.I)
+        for item in lines
+    )
     when, period, total = None, "", None
     entries = []
     saw_opening = False
@@ -133,6 +261,15 @@ def parse_note(note, today):
             sign = sign or ("-" if key == "transfer out" else "+")
             category = TRANSFER
         else:
+            if (
+                sign == "+"
+                and spend_list
+                and re.fullmatch(
+                    r"(?:(?:all |other |personal )*(?:spends|expenses)|movie|cinema|groceries|rent|lunch|dinner|taxi)",
+                    key,
+                )
+            ):
+                sign = "-"
             if not sign:
                 credit = key.startswith(
                     ("from ", "received ", "interest", "salary", "refund")
@@ -196,5 +333,7 @@ def preview(entries, total, balance, confirmation=None):
         out.append("Matches your total.")
     out.append("Check the signs and dates. Ranges use the first day.")
     if confirmation:
-        out.append(f"Save these entries with /save {confirmation} or /cancel. Nothing saved yet.")
+        out.append(
+            f"Save these entries with /save {confirmation} or /cancel. Nothing saved yet."
+        )
     return "\n".join(out)

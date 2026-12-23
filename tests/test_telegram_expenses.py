@@ -599,3 +599,286 @@ def test_chat_transport_error_still_locks_no_private_data(chat, monkeypatch, cap
     assert telegram_timer.expire(db, now)["status"] == "locked_delivery_unconfirmed"
     assert "private-value" not in caplog.text
     assert "locked" in send("/balance")
+
+
+SPOKEN = (
+    "Okay, I got it. As I told that 1,090 was the opening balance. "
+    "1200, sorry, 1,080 was the opening balance. 1,500 I got from Client. "
+    "Then 40.53 from interest. And three transactions of 10, total 30 for my personal expenses. "
+    "75 movie, 35, all total other spends, and it makes total 2,780.6. "
+    "Okay, the opening balance was actually 1,100.10. So total 2,780.63."
+)
+
+
+def test_prose_corrected_amounts_and_spending():
+    from slice_notes import OPENING, SPENDING
+
+    items, stated = parse_note(SPOKEN, date.today())
+    assert [r["paise"] for r in items] == [
+        110010,
+        150000,
+        4053,
+        -1000,
+        -1000,
+        -1000,
+        -7500,
+        -3500,
+    ]
+    assert stated == 278063 and items[0]["category"] == OPENING
+    assert all(r["category"] == SPENDING for r in items[-5:])
+    assert sum(r["paise"] for r in items) == 250063
+    with pytest.raises(NoteError):
+        parse_note(SPOKEN.replace("total 30", "total 60"), date.today())
+    with pytest.raises(NoteError):
+        parse_note(SPOKEN + " Something unclear with 30 and 50.", date.today())
+    items, _ = parse_note(
+        "Opening balance 500\n+14 movie\n+25 all spends\nFrom personal fund 1+1+1\nTotal 464",
+        date.today(),
+    )
+    assert [r["paise"] for r in items] == [50000, -1400, -2500, 100, 100, 100]
+    assert parse_note("+25 movie", date.today())[0][0]["paise"] == 2500
+
+
+def test_chat_corrected_statement_and_read_only_guard(chat):
+    app, mail, db, _ = chat
+    send = app.chat
+    unlock(send, mail)
+    reply = send(SPOKEN)
+    assert "₹2,780.63" in reply and "₹2,500.63" in reply and "₹140.00" in reply
+    assert "₹280.00" in reply and "₹1,540.53" in reply
+    assert "Saved 8" in send(save_cmd(reply))
+    assert "Saved entries" in send("Show me the ledger")
+    again = send(SPOKEN)
+    assert "Read-only" in again and "/save" not in again
+    assert "Nothing added" in send("/save ABCD1234")
+    assert "Preview" in send("/ledger")
+    with db.begin() as conn:
+        assert conn.scalar(text("SELECT COUNT(*) FROM personal_finance.entries")) == 8
+
+
+@pytest.mark.parametrize(
+    ("request_text", "kind"),
+    [
+        ("show me the seat", "sheet"),
+        ("Please show me my sheet", "sheet"),
+        ("send me a pdf", "pdf"),
+        ("give me an image", "image"),
+        ("show the ledger as a PDF", "pdf"),
+        ("/image", "image"),
+        ("show my table", "ledger"),
+        ("sheet 50", None),
+        ("loan 80", None),
+    ],
+)
+def test_export_requests(request_text, kind):
+    from slice_ledger import export_command
+
+    assert export_command(request_text) == kind
+
+
+def invite_sheet(chat):
+    app, mail, db, _ = chat
+    send = app.chat
+    unlock(send, mail)
+    send(SPOKEN)
+    link = send("show me the sheet")
+    assert "Read-only" in link and len(mail) == 2
+    code = re.search(r"\b[0-9]{6,10}\b", mail[-1])[0]
+    assert "2,500" not in mail[-1] and "Client" not in link
+    return link.split("#")[-1], code
+
+
+def redeem(db, token, code, origin=None):
+    import telegram_sheet as sheet
+
+    return sheet.handle(
+        {
+            "rawPath": sheet.PATH,
+            "requestContext": {"http": {"method": "POST"}},
+            "headers": {
+                "origin": origin or sheet.ORIGIN,
+                "content-type": "application/json",
+            },
+            "body": json.dumps({"token": token, "code": code}),
+        },
+        db,
+    )
+
+
+def test_sheet_needs_own_code_and_is_single_use(chat):
+    import telegram_sheet as sheet
+
+    app, mail, db, _ = chat
+    token, code = invite_sheet(chat)
+    html = sheet.handle(
+        {"rawPath": sheet.PATH, "requestContext": {"http": {"method": "GET"}}}, None
+    )
+    assert "no-store" in html["headers"]["Cache-Control"]
+    assert "frame-ancestors 'none'" in html["headers"]["Content-Security-Policy"]
+    assert "Client" not in html["body"] and token not in html["body"]
+    assert "Wait " in app.chat("/sheet")
+    assert redeem(db, token, code, "https://elsewhere.invalid")["statusCode"] == 403
+    assert redeem(db, token + "0", code)["statusCode"] == 403
+    assert (
+        redeem(db, token, "123456" if code != "123456" else "654321")["statusCode"]
+        == 403
+    )
+    result = redeem(db, token, code)
+    assert result["statusCode"] == 200
+    data = json.loads(result["body"])
+    assert data["rows"][-1][-1] == "₹2,500.63" and len(data["rows"]) == 8
+    assert redeem(db, token, code)["statusCode"] == 403
+    assert "No Slice" in app.chat("/balance")
+
+
+@pytest.mark.parametrize(
+    "case", ["lock", "changed", "expired", "attempts", "banned", "reissued"]
+)
+def test_sheet_revocation(chat, case, monkeypatch):
+    app, mail, db, _ = chat
+    token, code = invite_sheet(chat)
+    now = int(time.time())
+    if case == "lock":
+        app.chat("/lock")
+    if case == "changed":
+        app.chat("-35 lunch")
+    if case == "expired":
+        monkeypatch.setattr(time, "time", lambda: now + 195)
+        assert "Preview" in app.chat("/ledger")
+        monkeypatch.setattr(time, "time", lambda: now + 301)
+    if case == "reissued":
+        monkeypatch.setattr(time, "time", lambda: now + 65)
+        assert "Read-only" in app.chat("/sheet")
+    if case == "attempts":
+        for _ in range(5):
+            assert (
+                redeem(db, token, "123456" if code != "123456" else "654321")[
+                    "statusCode"
+                ]
+                == 403
+            )
+    if case == "banned":
+        with db.begin() as conn:
+            conn.exec_driver_sql("UPDATE auth.users SET is_anonymous=1")
+    assert redeem(db, token, code)["statusCode"] == 403
+
+
+def test_locked_exports_do_not_call_services(chat, monkeypatch):
+    import telegram_statement
+
+    app, mail, _, _ = chat
+    monkeypatch.setattr(
+        telegram_statement, "deliver", lambda *_: pytest.fail("delivery")
+    )
+    monkeypatch.setattr(telegram_private, "_answer", lambda *_: pytest.fail("planner"))
+    for request in ("/pdf", "/image", "/sheet", "/ledger", "send me a pdf"):
+        assert "locked" in app.chat(request)
+    assert not mail
+
+
+def test_owner_exports_private_attachments(chat, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    import telegram_statement as statement
+
+    app, mail, db, _ = chat
+    send = app.chat
+    unlock(send, mail)
+    send(SPOKEN)
+    calls = []
+
+    class Stub:
+        status = 200
+
+        def __init__(self, host, timeout):
+            assert host == "api.telegram.org" and timeout <= 10
+
+        def request(self, method, path, body, headers):
+            calls.append((path.split("/")[-1], body))
+
+        def getresponse(self):
+            return self
+
+        def read(self, n):
+            return b'{"ok":true}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(statement.http.client, "HTTPSConnection", Stub)
+    assert send("/pdf") == send("Give me an image") == ""
+    assert [c[0] for c in calls] == ["sendDocument", "sendPhoto"]
+    for _, body in calls:
+        assert b'name="protect_content"\r\n\r\ntrue' in body
+        assert b'name="disable_notification"\r\n\r\ntrue' in body
+        assert f'name="chat_id"\r\n\r\n{OWNER}'.encode() in body
+    assert b"%PDF-" in calls[0][1]
+    with Image.open(BytesIO(calls[1][1].split(b"image/png\r\n\r\n")[1])) as image:
+        assert image.width == 1240
+        image.verify()
+    monkeypatch.setattr(
+        statement, "render", lambda *_: (_ for _ in ()).throw(RuntimeError("secret"))
+    )
+    assert "Could not confirm" in send("/pdf")
+    assert len(calls) == 2
+
+
+def test_saved_export_owner_only_carry_and_page_limit(chat):
+    import slice_ledger
+    from telegram_statement import Attachment, render
+
+    app, mail, db, owner = chat
+    with db.begin() as conn:
+        bot._save(conn, str(uuid4()), parse_note("+900 other", date.today())[0])
+        assert slice_ledger.saved(conn, owner) is None
+        bot._save(conn, owner, parse_note("+5 example", date.today())[0] * 35)
+        view = slice_ledger.saved(conn, owner)
+    assert view.carry == 2500 and len(view.entries) == 30
+    assert "other" not in view.table() and view.data()["rows"][-1][-1] == "₹175.00"
+    assert render(Attachment(view, "pdf")).count(b"/Type /Page\n") == 2
+
+
+def test_more_spoken_variants_and_exports():
+    from slice_ledger import export_command
+
+    items, stated = parse_note(
+        "My opening balance was 950, sorry, 900.\nI got 200 from Client, plus 20.50 interest. I spent 50 on coffee and 10 on lunch. Total 1060.50.",
+        date.today(),
+    )
+    assert stated == 106050 and sum(r["paise"] for r in items) == stated
+    assert (
+        len(parse_note("Three payments of 20 each for travel.", date.today())[0]) == 3
+    )
+    assert export_command("I want PDF") == "pdf"
+    assert export_command("Can you send me an image of my ledger?") == "image"
+
+
+def test_export_command_must_not_swallow_a_purchase(chat):
+    app, mail, _, _ = chat
+    unlock(app.chat, mail)
+    assert "-₹12.00" in app.chat("sheet 12")
+    assert len(mail) == 1
+    assert "on its own" in app.chat("/sheet 12")
+    assert "on its own" in app.chat("/image -5 tea")
+
+
+def test_sheet_cannot_unlock_chat_or_open_during_a_new_session(chat, monkeypatch):
+    app, mail, db, _ = chat
+    token, code = invite_sheet(chat)
+    app.chat("/lock")
+    assert "locked" in app.chat(code)
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now + 65)
+    unlock(app.chat, mail)
+    assert "Preview" in app.chat(SPOKEN)
+    assert redeem(db, token, code)["statusCode"] == 403
+
+
+def test_table_formatting_length_is_utf16():
+    from slice_ledger import Table
+
+    body = Table("Date  🌱  Tea\n\n/sheet   /pdf   /image")
+    result = json.loads(telegram_private._reply(200, OWNER, body)["body"])
+    assert result["entities"] == [
+        dict(type="pre", offset=0, length=len("Date  🌱  Tea") + 1)
+    ]

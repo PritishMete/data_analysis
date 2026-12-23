@@ -38,6 +38,41 @@ signs to avoid ambiguity. Unsigned interest, salary, refunds, amounts from
 someone and descriptions ending in “payment” default to credits. Other
 unsigned items default to spending. Send up to 15 entries per note.
 
+### Review and export
+
+When expenses are unlocked, use /ledger for a table, /sheet for a one-use
+read-only link, /pdf for a document, or /image for a photo. Plain requests
+such as “show me the sheet” also work. Exports show the current unsaved
+preview if one exists. Use /cancel to switch back to saved Slice entries.
+Those show the latest 30 rows by date with earlier amounts carried forward.
+Same-day saved entries use a stable order, not a bank timestamp. Long labels
+are abbreviated in chat and attachments. Use the sheet for full labels.
+The PDF and image go directly to the paired chat and can persist after lock.
+
+A spoken note can include an opening correction, income, spending and a
+stated total. For example
+
+    Opening balance was 500. I received 100 from Client. Two transactions of 20,
+    total 40 for travel. The opening balance was actually 510. Total 570.
+
+Send this as one paragraph. The last opening and total replace earlier
+figures. Subtotals must agree with counts. In a list explicitly marked
+“all spends”, “other spends” or “personal expenses”, common spend labels
+like movie or rent are expenses even with a leading plus separator.
+Always review the preview. Spending reduces the net balance. When totals
+disagree the comparison with spending added is informational only.
+No comparison is booked as income. A second opening is preview-only.
+
+A sheet has a separate email code. Enter it in the sheet, never in chat.
+Only the newest link can be used, once, within five minutes of issue.
+Five attempts exhaust it. Sheet codes share the five-per-hour email budget
+and have a 60-second resend interval. A changed view, lock or expired chat
+blocks redemption. GET contains only a form. The fragment is removed
+before verification. POST checks both the code and the unchanged ledger.
+An opened view clears on hiding, going offline, closing or reaching its
+original deadline. A lock cannot retract previously delivered content.
+No statement files are uploaded to storage, and no new tables are needed.
+
 The owner-only webhook validates Telegram's secret, chat, sender and
 paired account. Email codes expire in five minutes with a maximum of five
 attempts. Wait at least 60 seconds between sends. Five sends are allowed
