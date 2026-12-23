@@ -27,23 +27,26 @@ class ManagementDashboardCard extends StatelessWidget {
     width: width,
     height: height,
     constraints: constraints,
-    child: AdaptiveGlass(
-      settings: flatGlassSettings,
-      quality: GlassQuality.standard,
-      allowElevation: false,
-      shape: LiquidRoundedRectangle(borderRadius: radius),
-      child: Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          color: accent?.withValues(alpha: .08),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(
-            color:
-                accent?.withValues(alpha: .48) ??
-                Colors.white.withValues(alpha: .22),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: AdaptiveGlass(
+        settings: flatGlassSettings,
+        quality: GlassQuality.standard,
+        allowElevation: false,
+        shape: LiquidRoundedRectangle(borderRadius: radius),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: accent?.withValues(alpha: .08),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color:
+                  accent?.withValues(alpha: .48) ??
+                  Colors.white.withValues(alpha: .22),
+            ),
           ),
+          child: child,
         ),
-        child: child,
       ),
     ),
   );

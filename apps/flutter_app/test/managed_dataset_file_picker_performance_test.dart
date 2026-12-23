@@ -28,7 +28,7 @@ void main() {
     expect(upload, contains("'/v1/managed-datasets/duplicate-check'"));
     // Keep the existing exact-branch Manager grant check after selection.
     expect(managerGrantIndex, greaterThan(pickerIndex));
-    expect(upload, contains("allowedExtensions: const ['csv']"));
+    expect(upload, contains("allowedExtensions: managedFileTypes"));
     expect(upload, contains('if (picked == null || picked.files.isEmpty'));
   });
 }

@@ -49,7 +49,7 @@ void main() {
       'Upload once. Ask better questions, instantly.',
       '1  Upload dataset      →      2  Review quality      →      3  Start exploring',
       'Drop your dataset here',
-      'CSV, XLSX or JSON · Up to 100 MB',
+      'CSV or Excel (.xlsx) · Up to 100 MB',
       'or browse files',
       'A smooth start',
       'Choose your source',
@@ -80,7 +80,7 @@ void main() {
     expect(source, contains(': widget.capabilities.contains(capability);'));
     expect(source, contains("bool get canUpload => !widget.readOnly"));
     expect(source, contains("FilePicker.platform.pickFiles("));
-    expect(source, contains("allowedExtensions: const ['csv']"));
+    expect(source, contains("allowedExtensions: managedFileTypes"));
     expect(source, contains("'/v1/managed-datasets/duplicate-check'"));
     expect(source, contains("'/v1/managed-datasets/oracle/uploads'"));
     expect(source, contains("page['column_names']"));
@@ -130,7 +130,7 @@ void main() {
     expect(controls.indexOf('_accessPanel()'),
         lessThan(controls.indexOf('if (selected != null)')));
     for (final action in <String>[
-      'MANAGER UPLOAD GRANTS', 'REVOKE MANAGER UPLOAD', 'IMPORT CSV',
+      'MANAGER UPLOAD GRANTS', 'REVOKE MANAGER UPLOAD', 'IMPORT CSV / EXCEL',
       'OPEN WORKING COPY', 'DOWNLOAD CSV', 'NEW VERSION', 'SUBMIT PROPOSAL',
       'DELETE', 'REQUEST COPY', 'APPROVE', 'REJECT', 'Search managed resources',
     ]) {

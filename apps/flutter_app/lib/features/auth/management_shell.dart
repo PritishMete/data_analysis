@@ -644,6 +644,7 @@ class _ManagementShellState extends State<ManagementShell> {
     EdgeInsetsGeometry padding = const EdgeInsets.all(14),
     double radius = 16,
   }) => Container(
+    clipBehavior: Clip.antiAlias,
     padding: padding,
     decoration: BoxDecoration(
       color: _figmaPanel,
@@ -712,6 +713,7 @@ class _ManagementShellState extends State<ManagementShell> {
             if (_isOrganizationOwner) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: locationId,
                 decoration: input('Branch / Location'),
                 items: locations.map((value) => DropdownMenuItem<String>(value: value['location_id'].toString(), child: Text(value['name'].toString()))).toList(),
@@ -720,6 +722,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ],
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
+                isExpanded: true,
               initialValue: role,
               decoration: input('Role'),
               items: roleOptions
@@ -736,6 +739,7 @@ class _ManagementShellState extends State<ManagementShell> {
             ).withManagementGlass(),
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
+                isExpanded: true,
               initialValue: expiryDays,
               decoration: input('Invitation expiry'),
               items: const [3, 7, 14, 30]
@@ -939,6 +943,7 @@ class _ManagementShellState extends State<ManagementShell> {
       title: const Text('Create section'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         DropdownButtonFormField<String>(
+                isExpanded: true,
           initialValue: location, decoration: const InputDecoration(labelText: 'Location'),
           items: locations.map((x) => DropdownMenuItem(value: x['location_id'].toString(), child: Text(x['name'].toString()))).toList(),
           onChanged: (v) => set(() => location = v ?? location)).withManagementGlass(),
@@ -969,11 +974,11 @@ class _ManagementShellState extends State<ManagementShell> {
     final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => _ManagementGlassDialog(
       title: Text(replace ? 'Replace Manager' : 'Assign Manager'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
-        DropdownButtonFormField<String>(initialValue: location, decoration: const InputDecoration(labelText: 'Location'),
+        DropdownButtonFormField<String>(isExpanded: true, initialValue: location, decoration: const InputDecoration(labelText: 'Location'),
           items: locations.map((x) => DropdownMenuItem(value: x['location_id'].toString(), child: Text(x['name'].toString()))).toList(),
           onChanged: (v) => set(() => location = v ?? location)).withManagementGlass(),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(initialValue: principal, decoration: const InputDecoration(labelText: 'Person'),
+        DropdownButtonFormField<String>(isExpanded: true, initialValue: principal, decoration: const InputDecoration(labelText: 'Person'),
           items: active.map((x) => DropdownMenuItem(value: x['principal_id'].toString(), child: Text(x['employee_id'].toString()))).toList(),
           onChanged: (v) => set(() => principal = v ?? principal)).withManagementGlass(),
       ]),
@@ -1004,15 +1009,15 @@ class _ManagementShellState extends State<ManagementShell> {
       return _ManagementGlassDialog(
         title: const Text('Assign Team Lead'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          DropdownButtonFormField<String>(initialValue: location, decoration: const InputDecoration(labelText: 'Location'),
+          DropdownButtonFormField<String>(isExpanded: true, initialValue: location, decoration: const InputDecoration(labelText: 'Location'),
             items: locations.map((x) => DropdownMenuItem(value: x['location_id'].toString(), child: Text(x['name'].toString()))).toList(),
             onChanged: (v) => set(() => location = v ?? location)).withManagementGlass(),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(initialValue: matching.isEmpty ? null : sectionId, decoration: const InputDecoration(labelText: 'Section'),
+          DropdownButtonFormField<String>(isExpanded: true, initialValue: matching.isEmpty ? null : sectionId, decoration: const InputDecoration(labelText: 'Section'),
             items: matching.map((x) => DropdownMenuItem(value: x['section_id'].toString(), child: Text(x['name'].toString()))).toList(),
             onChanged: (v) => set(() => sectionId = v ?? sectionId)).withManagementGlass(),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(initialValue: principal, decoration: const InputDecoration(labelText: 'Person'),
+          DropdownButtonFormField<String>(isExpanded: true, initialValue: principal, decoration: const InputDecoration(labelText: 'Person'),
             items: active.map((x) => DropdownMenuItem(value: x['principal_id'].toString(), child: Text(x['employee_id'].toString()))).toList(),
             onChanged: (v) => set(() => principal = v ?? principal)).withManagementGlass(),
         ]),
@@ -1050,6 +1055,7 @@ class _ManagementShellState extends State<ManagementShell> {
     final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => _ManagementGlassDialog(
       title: const Text('Reporting relationship'),
       content: DropdownButtonFormField<String?>(
+                isExpanded: true,
         initialValue: candidates.any((x) => x['assignment_id'].toString() == parent) ? parent : null,
         decoration: const InputDecoration(labelText: 'Reports to'),
         items: [
@@ -1133,7 +1139,7 @@ class _ManagementShellState extends State<ManagementShell> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
-      ).withManagementGlass();
+      ).withManagementGlass(radius: 12);
 
   Widget metric(String label, dynamic value, {IconData? icon}) => _managementPanel(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -1902,7 +1908,7 @@ class _ManagementShellState extends State<ManagementShell> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
-        ).withManagementGlass(),
+        ).withManagementGlass(radius: 8),
       );
 
   Widget _overviewDetailLine(String label, String value) => Padding(
@@ -1944,7 +1950,7 @@ class _ManagementShellState extends State<ManagementShell> {
         Icon(icon, size: 16, color: _figmaViolet),
         const SizedBox(width: 9),
         Expanded(child: Text(label, style: const TextStyle(color: _figmaText, fontSize: 11, fontWeight: FontWeight.w700))),
-        Text(detail, style: const TextStyle(color: _figmaMuted, fontSize: 10)),
+        Flexible(child: Text(detail, textAlign: TextAlign.end, style: const TextStyle(color: _figmaMuted, fontSize: 10))),
       ],
     ),
   );
@@ -2030,7 +2036,7 @@ class _ManagementShellState extends State<ManagementShell> {
         ),
         const SizedBox(height: 13),
         LayoutBuilder(builder: (context, constraints) {
-          final gap = 10.0, columns = constraints.maxWidth < 500 ? 2 : 4;
+          final gap = 10.0, columns = constraints.maxWidth < 340 ? 1 : constraints.maxWidth < 680 ? 2 : 4;
           final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
           Widget stat(String label, int value, IconData icon, Color accent) => Container(
             width: width, padding: const EdgeInsets.all(13),
@@ -2383,11 +2389,11 @@ class _ManagementShellState extends State<ManagementShell> {
             FilledButton.icon(onPressed:_inviteEmployee,icon:const Icon(Icons.person_add_alt_1_rounded,size:17),label:const Text('Invite member'),style:FilledButton.styleFrom(backgroundColor:const Color(0xDB66DFE8),foregroundColor:const Color(0xFF0B0D12))).withManagementGlass(radius: 24),
         ]);
         if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[heading,const SizedBox(height:14),Align(alignment:Alignment.centerLeft,child:actions)]);
-        return Row(crossAxisAlignment:CrossAxisAlignment.end,children:[Expanded(child:heading),const SizedBox(width:16),actions]);
+        return Row(crossAxisAlignment:CrossAxisAlignment.end,children:[Expanded(child:heading),const SizedBox(width:16),Flexible(child:actions)]);
       }),
       const SizedBox(height:17),
       LayoutBuilder(builder:(context,c){
-        final columns=c.maxWidth<520?2:4,gap=10.0,width=(c.maxWidth-gap*(columns-1))/columns;
+        final columns=c.maxWidth<340?1:c.maxWidth<680?2:4,gap=10.0,width=(c.maxWidth-gap*(columns-1))/columns;
         return Wrap(spacing:gap,runSpacing:gap,children:[
           SizedBox(width:width,child:metric('Total people',_uniquePeople(people).length,Icons.groups_2_outlined,const Color(0xFF66DFE8))),
           SizedBox(width:width,child:metric('Active members',activeCount,Icons.verified_user_outlined,const Color(0xFF78DEAF))),
@@ -2494,7 +2500,7 @@ class _ManagementShellState extends State<ManagementShell> {
         ]);
       }),
       const SizedBox(height: 14),
-      LayoutBuilder(builder:(context,c){final search=TextField(key:const ValueKey('audit-search'),onChanged:(v)=>setState(()=>auditSearch=v),decoration:input('Search activity', radius: managementSearchRadius).copyWith(prefixIcon:const Icon(Icons.search_rounded,color:_figmaMuted),suffixIcon:auditSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>auditSearch=''),icon:const Icon(Icons.close_rounded)))).withManagementGlass(radius: managementSearchRadius);final filter=DropdownButtonFormField<String?>(key:ValueKey('audit-category-$auditCategory'),initialValue:auditCategory,decoration:input('Activity area'),items:[const DropdownMenuItem<String?>(value:null,child:Text('All activity')),...categories.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(v)))],onChanged:(v)=>setState(()=>auditCategory=v)).withManagementGlass();return c.maxWidth<560?Column(children:[search,const SizedBox(height:10),filter]):Row(children:[Expanded(flex:3,child:search),const SizedBox(width:10),Expanded(flex:2,child:filter)]);}),
+      LayoutBuilder(builder:(context,c){final search=TextField(key:const ValueKey('audit-search'),onChanged:(v)=>setState(()=>auditSearch=v),decoration:input('Search activity', radius: managementSearchRadius).copyWith(prefixIcon:const Icon(Icons.search_rounded,color:_figmaMuted),suffixIcon:auditSearch.isEmpty?null:IconButton(tooltip:'Clear search',onPressed:()=>setState(()=>auditSearch=''),icon:const Icon(Icons.close_rounded)))).withManagementGlass(radius: managementSearchRadius);final filter=DropdownButtonFormField<String?>(key:ValueKey('audit-category-$auditCategory'),initialValue:auditCategory,isExpanded:true,decoration:input('Activity area'),items:[const DropdownMenuItem<String?>(value:null,child:Text('All activity')),...categories.map((v)=>DropdownMenuItem<String?>(value:v,child:Text(v)))],onChanged:(v)=>setState(()=>auditCategory=v)).withManagementGlass();return c.maxWidth<560?Column(children:[search,const SizedBox(height:10),filter]):Row(children:[Expanded(flex:3,child:search),const SizedBox(width:10),Expanded(flex:2,child:filter)]);}),
       if(auditSearch.isNotEmpty||auditCategory!=null)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(() { auditSearch = ''; auditCategory = null; }),icon:const Icon(Icons.filter_alt_off_rounded,size:16),label:const Text('Clear search and filters')).withManagementGlass(radius: 24)),
       const SizedBox(height:8),
       if(audit.isEmpty)surface(const Padding(padding:EdgeInsets.symmetric(vertical:22,horizontal:12),child:Column(children:[Icon(Icons.history_toggle_off_rounded,color:_figmaMuted,size:30),SizedBox(height:10),Text('No activity to show yet',style:TextStyle(color:_figmaText,fontWeight:FontWeight.w700)),SizedBox(height:5),Text('Important organization activity will appear here when available.',textAlign:TextAlign.center,style:TextStyle(color:_figmaMuted,fontSize:12))])))
@@ -2678,7 +2684,7 @@ class _ManagementShellState extends State<ManagementShell> {
       header(),
       const SizedBox(height: 13),
       LayoutBuilder(builder: (context, constraints) {
-        final columns = constraints.maxWidth < 500 ? 2 : 4;
+        final columns = constraints.maxWidth < 340 ? 1 : constraints.maxWidth < 680 ? 2 : 4;
         final gap = 10.0;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(spacing: gap, runSpacing: gap, children: List.generate(4, (_) =>
@@ -2812,7 +2818,7 @@ class _ManagementShellState extends State<ManagementShell> {
       }),
       const SizedBox(height: 17),
       LayoutBuilder(builder: (context, constraints) {
-        final columns = constraints.maxWidth < 520 ? 2 : 4;
+        final columns = constraints.maxWidth < 340 ? 1 : constraints.maxWidth < 680 ? 2 : 4;
         const gap = 10.0;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(spacing: gap, runSpacing: gap,
@@ -3012,7 +3018,7 @@ class _ManagementShellState extends State<ManagementShell> {
       }),
       const SizedBox(height: 17),
       LayoutBuilder(builder: (context, constraints) {
-        final gap = 10.0, columns = constraints.maxWidth < 520 ? 2 : 4;
+        final gap = 10.0, columns = constraints.maxWidth < 340 ? 1 : constraints.maxWidth < 680 ? 2 : 4;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(spacing: gap, runSpacing: gap, children: List.generate(4, (_) => metric(width)));
       }),
@@ -3121,10 +3127,10 @@ class _ManagementShellState extends State<ManagementShell> {
           if(_canUi('invitation.manage')||_canUi('invitation.create')||_canUi('people.invite'))FilledButton.icon(onPressed:_inviteEmployee,icon:const Icon(Icons.send_rounded,size:16),label:const Text('Send invitation'),style:FilledButton.styleFrom(backgroundColor:const Color(0xDB66DFE8),foregroundColor:const Color(0xFF0B0D12))).withManagementGlass(radius: 24),
         ]);
         if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[heading,const SizedBox(height:14),Align(alignment:Alignment.centerLeft,child:actions)]);
-        return Row(crossAxisAlignment:CrossAxisAlignment.end,children:[Expanded(child:heading),const SizedBox(width:16),actions]);
+        return Row(crossAxisAlignment:CrossAxisAlignment.end,children:[Expanded(child:heading),const SizedBox(width:16),Flexible(child:actions)]);
       }),
       const SizedBox(height:17),
-      LayoutBuilder(builder:(context,c){final gap=10.0,columns=c.maxWidth<520?2:4,width=(c.maxWidth-gap*(columns-1))/columns;return Wrap(spacing:gap,runSpacing:gap,children:cards.map((v)=>SizedBox(width:width,child:metric(v.$1,v.$2,v.$3,v.$4))).toList());}),
+      LayoutBuilder(builder:(context,c){final gap=10.0,columns=c.maxWidth<340?1:c.maxWidth<680?2:4,width=(c.maxWidth-gap*(columns-1))/columns;return Wrap(spacing:gap,runSpacing:gap,children:cards.map((v)=>SizedBox(width:width,child:metric(v.$1,v.$2,v.$3,v.$4))).toList());}),
       const SizedBox(height:15),
       Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF151922),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF2B3344).withValues(alpha:.9))),child:LayoutBuilder(builder:(context,c){
         final compact=c.maxWidth<620;
@@ -3166,7 +3172,7 @@ class _ManagementShellState extends State<ManagementShell> {
           ]);
           final details=OutlinedButton.icon(onPressed:()=>_showInvitationDetails(item),icon:const Icon(Icons.info_outline_rounded,size:15),label:const Text('View invitation details'),style:OutlinedButton.styleFrom(foregroundColor:const Color(0xFFF3F5FA),side:const BorderSide(color:Color(0xFF2B3344)))).withManagementGlass();
           if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[identity,const SizedBox(height:13),metadata,const SizedBox(height:10),Align(alignment:Alignment.centerLeft,child:details)]);
-          return Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(flex:5,child:identity),const SizedBox(width:14),Expanded(flex:4,child:metadata),const SizedBox(width:10),details]);
+          return Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(flex:5,child:identity),const SizedBox(width:14),Expanded(flex:4,child:metadata),const SizedBox(width:10),Flexible(flex:4,child:details)]);
         })));
       }),
     ]);

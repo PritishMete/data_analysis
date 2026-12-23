@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../app_colors.dart';
+import 'managed_workbook.dart';
 import '../../core/auth/authenticated_http.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import '../../tech_background.dart';
@@ -374,18 +375,16 @@ class _AuthorizationManagementScreenState
     return rows;
   }
 
-  Future<PlatformFile?> _pickManagedCsv() async {
+  Future<PlatformFile?> _pickManagedFile() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['csv'],
+      allowedExtensions: managedFileTypes,
       withReadStream: true,
       allowMultiple: false,
     );
-    final file = result?.files.isNotEmpty == true ? result!.files.single : null;
-    if (file == null) return null;
-    if (!file.name.toLowerCase().endsWith('.csv')) {
-      throw StateError('Managed datasets currently accept CSV files only.');
-    }
+    if (!mounted || result == null || result.files.isEmpty) return null;
+    final file = await prepareManagedFile(context, result.files.single);
+    if (file == null || !mounted) return null;
     final size = file.size;
     if (size <= 0 || file.readStream == null) {
       throw StateError('The selected CSV is empty or could not be read.');
@@ -396,7 +395,7 @@ class _AuthorizationManagementScreenState
   Future<void> _uploadManagedDataset() async {
     if (_datasetUploading) return;
     try {
-      final file = await _pickManagedCsv();
+      final file = await _pickManagedFile();
       if (file == null) return;
       await _sendManagedFile(
         '/v1/managed-datasets',
@@ -413,7 +412,7 @@ class _AuthorizationManagementScreenState
   Future<void> _uploadManagedVersion(String datasetId) async {
     if (_datasetUploading) return;
     try {
-      final file = await _pickManagedCsv();
+      final file = await _pickManagedFile();
       if (file == null) return;
       await _sendManagedFile(
         '/v1/managed-datasets/$datasetId/versions',
