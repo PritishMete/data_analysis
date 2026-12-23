@@ -6,14 +6,15 @@ class ManagementExitIcon extends StatelessWidget {
 
   final double size;
 
+  static Color colorOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF0091FF)
+          : const Color(0xFF0088FF);
+
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: Size(size * 78 / 82, size),
-    painter: _PortraitArrowForwardPainter(
-      Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFF0091FF)
-          : const Color(0xFF0088FF),
-    ),
+    painter: _PortraitArrowForwardPainter(colorOf(context)),
   );
 }
 
