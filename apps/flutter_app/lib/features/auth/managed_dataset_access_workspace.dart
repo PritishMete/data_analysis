@@ -780,6 +780,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
     unawaited(_load().whenComplete(_notifyCoreReady));
   }
 
+  DatasetPreviewRead? _warmPreview;
   bool _reportedCore = false;
   void _notifyCoreReady() {
     if (!mounted || _reportedCore) return;
@@ -795,7 +796,9 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
     if (oldWidget.background && !widget.background && _hasLoadedCoreSnapshot &&
         canViewOriginal && !rowsLoading && profile == null && rowsError == null) {
       final item = selected ?? (!_showAccessControls ? datasets.firstOrNull : null);
-      if (item != null) unawaited(_select(item));
+      final preview = _warmPreview;
+      _warmPreview = null;
+      if (item != null) unawaited(_select(item, preview: preview));
     }
   }
 
@@ -851,6 +854,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       final scope = RefreshNavigation.scope;
       final workspace = insightFlowWorkspaceId;
       final savedId = !hadCoreSnapshot ? RefreshNavigation.read('dataset_selection') : null;
+      _warmPreview = null;
       DatasetPreviewRead? preview;
       void startPreview(String? id) {
         if (widget.background || hadCoreSnapshot || !mounted || generation != _loadGeneration ||
@@ -945,6 +949,20 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
         _hasLoadedCoreSnapshot = true;
       });
 
+      // Only warm the authorized first page, without changing navigation or
+      // selecting a dataset on behalf of someone visiting another tab.
+      if (widget.background && !widget.memberView && canViewOriginal) {
+        final item = refreshedSelected ?? (!_showAccessControls ? ds.firstOrNull : null);
+        final version = item?['current_version']?.toString();
+        if (version != null && version.isNotEmpty) {
+          _warmPreview = DatasetPreviewRead.start(
+            id: item?['dataset_id']?.toString(), scope: scope, workspace: workspace,
+            canViewOriginal: canViewOriginal,
+            fetch: (key) => _get('/v1/managed-datasets/' + Uri.encodeComponent(key) +
+                '/rows?limit=$pageSize&offset=0&version_id=' + Uri.encodeQueryComponent(version)),
+          );
+        }
+      }
       _notifyCoreReady();
       if (!selectedStillAuthorized) {
         RefreshNavigation.write('dataset_selection', null);
