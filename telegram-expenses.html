@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://telegram.org/js/telegram-web-app.js; style-src 'unsafe-inline'; connect-src https://insightflow-api.jaiphotoshoot.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Private expenses · InsightFlow</title>
+  <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+  <script defer src="telegram-expenses.js"></script>
+  <style>
+    :root{color-scheme:dark; font:16px/1.48 system-ui,sans-serif; background:#0b1220; color:#f4f7ff}
+    *{box-sizing:border-box}
+    body{margin:0; padding:calc(20px + env(safe-area-inset-top)) 18px calc(30px + env(safe-area-inset-bottom))}
+    main{max-width:490px;margin:auto}
+    header,.row{display:flex;align-items:center;gap:12px;justify-content:space-between}
+    header{min-height:44px;color:#99c5ff;font-weight:650}
+    header span{display:flex;align-items:center;gap:8px}
+    h1{font-size:28px;letter-spacing:-.8px;margin:24px 0 16px}
+    h2{font-size:18px;margin:0 0 8px}
+    p,small{color:#b7c6dd;margin:0 0 18px}
+    small{display:block;margin:14px 4px}
+    section{padding:20px;border-radius:20px;border:1px solid #30405a;background:#152239;margin-bottom:14px}
+    label{display:block;font-weight:600;margin-bottom:10px}
+    input,textarea,button{width:100%;font:inherit;border:1px solid #41546e;border-radius:12px;min-height:48px;background:#0b1423;color:inherit;padding:12px}
+    input,textarea{margin:0 0 14px}
+    textarea{resize:vertical}
+    input{text-align:center;font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:.12em}
+    button{cursor:pointer;font-weight:650;background:#99c5ff;color:#09182c;border:none}
+    button.secondary{background:#233853;color:#cce3ff}
+    button:disabled{opacity:.54;cursor:wait}
+    button:focus-visible,textarea:focus,input:focus{outline:3px solid #72dfc1;outline-offset:2px}
+    #lock{width:auto;min-height:40px;padding:7px 15px}
+    #status{color:#a7cef9;overflow-wrap:anywhere}
+    #status:empty{display:none}
+    #message{white-space:pre-wrap;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.65}
+    #review{background:#122d32;border-color:#2c5358}
+    #confirm{margin-top:16px}
+    #save{background:#80e4c8}
+    [hidden]{display:none!important}
+  </style>
+</head>
+<body>
+  <main>
+    <header><span><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 1 1 10 0v3M12 15v3"/></svg>InsightFlow</span>
+      <button id="lock" class="secondary" hidden>Lock now</button>
+    </header>
+    <h1>Private expenses</h1>
+    <p id="status" role="status">Opening secure panel…</p>
+    <section id="access" hidden>
+      <h2>Unlock your Slice ledger</h2>
+      <p>Use the code sent to your linked email. Never post it in chat.</p>
+      <form id="verify" hidden>
+        <label id="length" for="code">Email code</label>
+        <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" required>
+        <button>Unlock</button>
+      </form>
+      <button id="request">Email me a code</button>
+    </section>
+    <div id="sheet" hidden>
+      <section id="review" hidden>
+        <div id="message" aria-live="polite"></div>
+        <div id="confirm" class="row" hidden>
+          <button class="secondary" id="cancel">Discard</button>
+          <button id="save">Save entries</button>
+        </div>
+      </section>
+      <section id="editor">
+        <label for="note">Add a note</label>
+        <textarea id="note" rows="5" autocomplete="off" spellcheck="false" maxlength="4096" placeholder="-80 lunch&#10;+150 refund&#10;From personal fund 50+50"></textarea>
+        <p>Use - for spending and + for money received. Review each amount before saving.</p>
+        <div class="row">
+          <button id="balance" class="secondary">Balance</button>
+          <button id="preview">Review</button>
+        </div>
+      </section>
+    </div>
+    <small id="hint">Leaving this panel locks it. If Telegram closes unexpectedly, access expires within five minutes. Previously saved entries stay in My expenses.</small>
+  </main>
+</body>
+</html>
