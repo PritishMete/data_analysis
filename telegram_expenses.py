@@ -527,7 +527,10 @@ def _chat_action(engine, msg, raw, command, schedule):
     )
 
 
-def expense_command(engine, msg, schedule):
+def expense_intent(msg):
+    """Classify once for both quota assignment and dispatch, before any database work."""
+    if msg.get("document") or not isinstance(msg.get("text"), str):
+        return None
     raw = msg["text"].strip()
     if not raw:
         return None
@@ -538,13 +541,20 @@ def expense_command(engine, msg, schedule):
     if export:
         command = "/" + export
     elif command in ("/ledger", "/pdf", "/image", "/sheet"):
-        return "Send /ledger, /sheet, /pdf or /image on its own."
+        return raw, "invalid_export"
     elif command not in _COMMANDS and not raw.isdigit():
         if not re.search(r"\d", raw) or (
             isinstance(msg.get("reply_to_message"), dict)
             and msg["reply_to_message"].get("document")
         ):
             return None
+    return raw, command
+
+
+def expense_command(engine, msg, schedule, intent):
+    raw, command = intent
+    if command == "invalid_export":
+        return "Send /ledger, /sheet, /pdf or /image on its own."
     try:
         result = _chat_action(engine, msg, raw, command, schedule)
         if command == "/sheet" and not isinstance(result, str):
