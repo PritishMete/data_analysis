@@ -87,7 +87,7 @@ def _private(message, owner):
     )
 
 
-def _claim(engine, update_id, secret):
+def _claim(engine, update_id, secret, *, expense, lock):
     # PostgreSQL atomic claims also work across concurrent Lambda instances.
     # Existing buckets only. No document, filename, chat ID or text in the database.
     now = int(time.time())
@@ -111,21 +111,27 @@ def _claim(engine, update_id, secret):
         ).scalar_one_or_none()
         if claimed is None:
             return 0
-        return count_action(db, now)
+        # Lock always works and still shares global update deduplication.
+        if lock:
+            return 1
+        return count_action(db, now, expense=expense)
 
 
-def count_action(db, now):
+def count_action(db, now, *, expense=False):
     return db.execute(
         text("""
         INSERT INTO api_rate_limit_buckets(bucket_key,window_start,request_count)
-        VALUES ('tg:owner:day',:day,1)
+        VALUES (:bucket,:day,1)
         ON CONFLICT (bucket_key) DO UPDATE SET
             window_start=EXCLUDED.window_start,
             request_count=CASE WHEN api_rate_limit_buckets.window_start=EXCLUDED.window_start
                 THEN api_rate_limit_buckets.request_count+1 ELSE 1 END
         RETURNING request_count
     """),
-        {"day": now - now % 86400},
+        {
+            "day": now - now % 86400,
+            "bucket": "tg:owner:expenses:day" if expense else "tg:owner:day",
+        },
     ).scalar_one()
 
 
@@ -170,16 +176,22 @@ def handle(event, engine, *, schedule=None):
     stamp = msg.get("date")
     if type(stamp) is not int or not -30 <= time.time() - stamp <= 600:
         return _reply()
+    from telegram_expenses import expense_command, expense_intent
+
+    intent = expense_intent(msg)
+    expense = intent is not None
+    lock = expense and intent[0].casefold() == "/lock"
+    limit = 30 if expense else 10
     try:
-        n = _claim(engine, uid, secret)
+        n = _claim(engine, uid, secret, expense=expense, lock=lock)
     except SQLAlchemyError:
         return _reply(503)
-    command = str(msg.get("text") or "").strip().casefold()
-    lock = command == "/lock" and not msg.get("document")
-    if n == 0 or (n > 11 and not lock):
+    if n == 0 or n > limit + 1:
         return _reply()
-    if n == 11 and not lock:
-        return _reply(200, owner, "Daily test limit reached. Try again after midnight UTC.")
+    if n == limit + 1:
+        scope = "expense chat" if expense else "file analysis and help"
+        return _reply(200, owner, f"Daily {scope} limit reached. Try again after midnight UTC.")
+    command = str(msg.get("text") or "").strip().casefold()
     try:
         if not msg.get("document") and command == "/start":
             return _reply(
@@ -201,17 +213,15 @@ def handle(event, engine, *, schedule=None):
             )
         ):
             return _reply(200, owner, "Send expense commands separately from files.")
-        if not msg.get("document") and isinstance(msg.get("text"), str):
-            from telegram_expenses import expense_command
-
-            result = expense_command(engine, msg, schedule)
-            if result is not None:
-                if not isinstance(result, str):
-                    from telegram_statement import deliver
-                    if deliver(owner, result):
-                        return _reply()
-                    result = "Could not confirm attachment delivery. Check the chat before retrying."
-                return _reply(200, owner, result, expenses=True)
+        if expense:
+            # Expense traffic must never fall through into the file planner.
+            result = expense_command(engine, msg, schedule, intent)
+            if not isinstance(result, str):
+                from telegram_statement import deliver
+                if deliver(owner, result):
+                    return _reply()
+                result = "Could not confirm attachment delivery. Check the chat before retrying."
+            return _reply(200, owner, result, expenses=True)
         answer = _answer(msg, owner)
     except _FileUnavailable:
         answer = (

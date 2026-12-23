@@ -8,6 +8,9 @@ The owner-only chat supports deterministic spoken expense summaries, a
 pre-save table and read-only /ledger, /sheet, /pdf and /image exports.
 Debits, credits, running balances and daily closes are shared across these views.
 The opening is carried forward once. Links are requested on demand after saving.
+Private chat meters 30 daily expense messages separately from the 10 daily
+file analysis and help messages. Both use one update deduplication check.
+Manual lock remains available and OTP protections are unchanged.
 The five-minute single-use sheet requires a separate email code and an
 unchanged active chat view. The shared email budget and existing rate-limit
 table bound requests. The website ledger, payment behavior and schema

@@ -95,7 +95,8 @@ server rejects the grant even if the notification is delayed. The expiry
 task clears any draft and sends one silent, protected message to the paired
 owner. Delivery is best effort. A timer that finds a renewed or manually
 locked session does nothing. A failed timer start rolls back the operation.
-The daily test limit applies to regular chat messages. /lock remains available.
+The paired owner has 30 expense messages per UTC day, including unlock,
+verification, notes and exports. /lock remains available outside both limits.
 
 ### Inactivity timer
 
@@ -142,7 +143,7 @@ back, restore the prior builds and retain user records.
 * The application accepts up to 5 MiB, 128 columns, 100,000 rows and 500,000
   cells. Use headers, consistent row widths and plain values. Workbook
   formulas are not recalculated. Grouped answers show at most ten groups.
-* Ten unique owner messages per UTC day, including help, as a test limit.
+* File analysis and help share a separate limit of ten messages per UTC day.
   Existing database rate buckets track daily usage and keyed update digests
   for duplicate suppression. A message counts once even if file retrieval
   needs a retry. This limit does not cap infrastructure costs.

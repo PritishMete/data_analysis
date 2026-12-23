@@ -543,9 +543,10 @@ def test_chat_manual_lock_cancels_notice_even_at_limit(chat, monkeypatch):
     send = app.chat
     monkeypatch.setattr(telegram_timer, "_notify", lambda: pytest.fail("extra notice"))
     unlock(send, mail)
-    for _ in range(8):
+    for _ in range(28):
         assert "No Slice" in send("/balance")
-    assert "limit reached" in send("/start")
+    assert "expense chat limit reached" in send("/balance")
+    assert "CSV" in send("/start")
     assert "locked" in send("/lock")
     assert telegram_timer.expire(db, send.deadlines[-1])["status"] == "superseded"
 
@@ -962,3 +963,58 @@ def test_sheet_link_requested_after_saving(chat):
         "₹90.00",
     ]
     assert len(mail) == 2
+
+
+def test_expenses_unavailable_quota_does_not_increase_file_quota(chat, monkeypatch):
+    app, mail, db, _ = chat
+    send = app.chat
+    # All document messages and ordinary replies to files stay on the 10 limit.
+    profile_calls = []
+
+    def profile(*_):
+        profile_calls.append(1)
+        return "profile"
+
+    monkeypatch.setattr(telegram_private, "_answer", profile)
+    previous = {"document": {"file_name": "example.csv"}}
+    for i in range(10):
+        assert send("Top 5 items", reply_to_message=previous) == "profile"
+    assert "limit reached" in send("What about top 3?", reply_to_message=previous)
+    unlock(send, mail)
+    assert "No Slice" in send("/balance")
+    assert "No Slice" in send("show my ledger")
+    assert "Nothing saved yet" in send("-80 lunch")
+    assert send("profile", document=previous["document"]) == ""
+    assert len(mail) == 1 and len(profile_calls) == 10
+    with db.begin() as conn:
+        counts = dict(
+            conn.exec_driver_sql(
+                "SELECT bucket_key, request_count FROM api_rate_limit_buckets WHERE bucket_key LIKE 'tg:owner:%'"
+            ).all()
+        )
+        assert counts == {"tg:owner:day": 12, "tg:owner:expenses:day": 5}
+
+
+def test_expense_quota_duplicate_global_and_next_day(chat, monkeypatch):
+    import os
+
+    app, mail, db, _ = chat
+    send = app.chat
+    for _ in range(30):
+        assert "locked" in send("/pdf")
+    assert "limit reached" in send("/expenses")
+    assert not mail
+    assert send("/sheet") == ""
+    assert "locked" in send("/lock")
+    # The same update ID cannot be charged or executed on the other route.
+    payload = update(
+        {"TELEGRAM_WEBHOOK_SECRET": os.environ["TELEGRAM_WEBHOOK_SECRET"]},
+        0,
+        text="/start",
+    )
+    assert not telegram_private.handle(payload, db)["body"]
+    assert "CSV" in send("/start")
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now + 86400)
+    assert "email" in send("/expenses")
+    assert len(mail) == 1
