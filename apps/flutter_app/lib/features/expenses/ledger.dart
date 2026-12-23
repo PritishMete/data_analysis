@@ -64,6 +64,11 @@ class Ledger {
       row['category'] != 'Slice / Transfer';
   int get spent => _total('expense');
   int get income => _total('income');
+  int get transfersIn => _transfers('income');
+  int get transfersOut => _transfers('expense');
+  int _transfers(String kind) => rows
+      .where((r) => r['kind'] == kind && r['category'] == 'Slice / Transfer')
+      .fold<int>(0, (sum, r) => sum + (r['paise'] as int));
   int _total(String kind) => rows
       .where((r) => r['kind'] == kind && _cashFlow(r))
       .fold<int>(0, (sum, r) => sum + (r['paise'] as int));

@@ -407,6 +407,7 @@ class _SheetState extends State<PersonalExpensesScreen>
 
   List<Widget> _overview(Ledger sheet) {
     final spent = sheet.spent, income = sheet.income, budget = sheet.budget;
+    final incoming = sheet.transfersIn, outgoing = sheet.transfersOut;
     final categories = sheet.categories;
     return [
       _panel(
@@ -432,6 +433,18 @@ class _SheetState extends State<PersonalExpensesScreen>
                 Expanded(child: _amount('Expenses', spent, _peach)),
               ],
             ),
+            if (incoming > 0 || outgoing > 0) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  if (incoming > 0)
+                    Expanded(child: _amount('Transfers in', incoming, _blue)),
+                  if (incoming > 0 && outgoing > 0) const SizedBox(width: 12),
+                  if (outgoing > 0)
+                    Expanded(child: _amount('Transfers out', outgoing, _blue)),
+                ],
+              ),
+            ],
             if (sheet.slicePaise != null) ...[
               const Divider(height: 32),
               _amount('Slice balance · all months', sheet.slicePaise!, _blue),
