@@ -7,6 +7,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../app_colors.dart';
+import 'managed_workbook.dart';
+import 'management_dataset_preview.dart';
 import 'management_control_glass.dart';
 import 'management_dashboard_card.dart';
 import '../../core/auth/authenticated_http.dart';
@@ -140,7 +142,7 @@ class ManagedDatasetAccessSkeleton extends StatelessWidget {
               ]),
               const SizedBox(height: 16),
               LayoutBuilder(builder: (context, constraints) {
-                final columns = constraints.maxWidth < 520 ? 2 : 4;
+                final columns = constraints.maxWidth < 340 ? 1 : constraints.maxWidth < 680 ? 2 : 4;
                 const gap = 9.0;
                 final width =
                     (constraints.maxWidth - gap * (columns - 1)) / columns;
@@ -1044,6 +1046,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                 const Text('This permits permanent original dataset uploads only within the selected branch. You can revoke it later.', style: TextStyle(color: TechColors.textMuted, fontSize: 11, height: 1.4)),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                isExpanded: true,
                   value: locationId,
                   dropdownColor: const Color(0xFF0B1725),
                   decoration: const InputDecoration(labelText: 'Branch'),
@@ -1055,6 +1058,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                 ).withManagementGlass(),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
+                isExpanded: true,
                   value: managerId,
                   dropdownColor: const Color(0xFF0B1725),
                   decoration: const InputDecoration(labelText: 'Manager'),
@@ -1117,6 +1121,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 DropdownButtonFormField<String>(
+                isExpanded: true,
                   value: locationId,
                   dropdownColor: const Color(0xFF0B1725),
                   decoration: const InputDecoration(labelText: 'Branch'),
@@ -1135,6 +1140,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                   const Text('No active Manager upload grants exist for this branch.', style: TextStyle(color: TechColors.textMuted, fontSize: 11))
                 else
                   DropdownButtonFormField<String>(
+                isExpanded: true,
                     value: grantId,
                     dropdownColor: const Color(0xFF0B1725),
                     decoration: const InputDecoration(labelText: 'Manager grant'),
@@ -1196,13 +1202,15 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
     try {
       final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: const ['csv'],
+        allowedExtensions: managedFileTypes,
         withData: true,
       );
       if (picked == null || picked.files.isEmpty || picked.files.single.bytes == null) {
         return;
       }
-      final file = picked.files.single;
+      if (!mounted) return;
+      final file = await prepareManagedFile(context, picked.files.single);
+      if (file == null || !mounted) return;
       if (file.size > 100 * 1024 * 1024) {
         throw StateError('This CSV exceeds the 100 MB managed-dataset upload limit.');
       }
@@ -1672,7 +1680,6 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
 
   Future<String?> _promptDatasetName(String suggestedName, List<List<String>> previewRows) async {
     final controller = TextEditingController(text: suggestedName);
-    final horizontalScrollController = ScrollController();
     final columnCount = previewRows.fold<int>(
       1,
       (count, row) => row.length > count ? row.length : count,
@@ -1750,67 +1757,55 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                     Expanded(
                       child: LayoutBuilder(
                         builder: (context, constraints) {
-                          final minimumTableWidth = columnCount * 160.0;
-                          final tableWidth = minimumTableWidth > constraints.maxWidth
-                              ? minimumTableWidth
-                              : constraints.maxWidth;
-                          return Scrollbar(
-                            controller: horizontalScrollController,
-                            thumbVisibility: true,
-                            trackVisibility: true,
-                            scrollbarOrientation: ScrollbarOrientation.bottom,
-                            child: SingleChildScrollView(
-                              controller: horizontalScrollController,
-                              scrollDirection: Axis.horizontal,
-                              child: SizedBox(
-                                width: tableWidth,
-                                child: SingleChildScrollView(
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.transparent,
-                                      border: Border.all(color: const Color(0xFF2B3344)),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    padding: const EdgeInsets.all(8),
-                                    child: Table(
+                          if (columnCount * 160 > constraints.maxWidth || constraints.maxWidth < 520) {
+                            return ManagementDatasetPreview(
+                              columns: List.generate(columnCount, (i) =>
+                                previewRows.isNotEmpty && i < previewRows.first.length
+                                    ? previewRows.first[i] : 'Column ${i + 1}'),
+                              rowCount: previewRows.isEmpty ? 0 : previewRows.length - 1,
+                              valueAt: (row, col) => col < previewRows[row + 1].length
+                                  ? previewRows[row + 1][col] : '—',
+                            ).withManagementGlass(radius: 8);
+                          }
+                          return SingleChildScrollView(
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Table(
+                                children: [
+                                  for (var rowIndex = 0; rowIndex < previewRows.length; rowIndex++)
+                                    TableRow(
+                                      decoration: BoxDecoration(
+                                        color: rowIndex == 0
+                                            ? const Color(0x24202A3A)
+                                            : Colors.transparent,
+                                      ),
                                       children: [
-                                        for (var rowIndex = 0; rowIndex < previewRows.length; rowIndex++)
-                                          TableRow(
-                                            decoration: BoxDecoration(
-                                              color: rowIndex == 0
-                                                  ? const Color(0x24202A3A)
-                                                  : Colors.transparent,
+                                        for (var columnIndex = 0; columnIndex < columnCount; columnIndex++)
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 6,
                                             ),
-                                            children: [
-                                              for (var columnIndex = 0; columnIndex < columnCount; columnIndex++)
-                                                Padding(
-                                                  padding: const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 6,
-                                                  ),
-                                                  child: Text(
-                                                    columnIndex < previewRows[rowIndex].length
-                                                        ? previewRows[rowIndex][columnIndex]
-                                                        : '--',
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: rowIndex == 0
-                                                          ? const Color(0xFF66DFE8)
-                                                          : Colors.white,
-                                                      fontSize: 10,
-                                                      fontWeight: rowIndex == 0
-                                                          ? FontWeight.w600
-                                                          : FontWeight.w400,
-                                                    ),
-                                                  ),
-                                                ),
-                                            ],
+                                            child: Text(
+                                              columnIndex < previewRows[rowIndex].length
+                                                  ? previewRows[rowIndex][columnIndex]
+                                                  : '--',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: rowIndex == 0
+                                                    ? const Color(0xFF66DFE8)
+                                                    : Colors.white,
+                                                fontSize: 10,
+                                                fontWeight: rowIndex == 0
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w400,
+                                              ),
+                                            ),
                                           ),
                                       ],
                                     ),
-                                  ),
-                                ),
+                                ],
                               ),
                             ),
                           ).withManagementGlass(radius: 8);
@@ -1818,8 +1813,9 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      runSpacing: 8,
                       children: [
                         TextButton(
                           onPressed: () => Navigator.of(dialogContext).pop(),
@@ -1842,7 +1838,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                             ),
                           ),
                           child: const Text('Continue upload'),
-                        ).withManagementGlass(radius: 24),
+                        ).withManagementGlass(radius: 8),
                       ],
                     ),
                   ],
@@ -1853,7 +1849,6 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         },
       );
     } finally {
-      horizontalScrollController.dispose();
       controller.dispose();
     }
   }
@@ -2010,13 +2005,15 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
       // label before resolving remote scope or starting the upload.
       final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: const ['csv'],
+        allowedExtensions: managedFileTypes,
         withData: true,
       );
       if (picked == null || picked.files.isEmpty || picked.files.single.bytes == null) {
         return;
       }
-      final file = picked.files.single;
+      if (!mounted) return;
+      final file = await prepareManagedFile(context, picked.files.single);
+      if (file == null || !mounted) return;
       _pendingFilename = file.name;
       if (file.size > 100 * 1024 * 1024) {
         throw StateError('This CSV exceeds the 100 MB managed-dataset upload limit.');
@@ -2450,6 +2447,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
   }
   Widget _eye(String s) => Text(s.toUpperCase(), style: const TextStyle(color: _figmaMuted, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.0));
   Widget _surface(Widget child) => Container(
+    clipBehavior: Clip.antiAlias,
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
       color: _figmaPanel,
@@ -2495,7 +2493,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
         ),
-      ).withManagementGlass();
+      ).withManagementGlass(radius: 10);
 
 
   static const Color _figmaPanel = Color(0xFF151922);
@@ -2597,7 +2595,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                   top: 132,
                   width: 360,
                   child: const Text(
-                    'CSV, XLSX or JSON · Up to 100 MB',
+                    'CSV or Excel (.xlsx) · Up to 100 MB',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: _figmaMuted,
@@ -2718,7 +2716,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
             top: 80,
             number: '01',
             title: 'Choose your source',
-            detail: 'CSV, XLSX or JSON up to 100 MB.',
+            detail: 'CSV or Excel (.xlsx) up to 100 MB.',
           ),
           item(
             top: 168,
@@ -3035,7 +3033,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
                   ),
                 ),
                 child: const Text('Continue to quality →'),
-              ).withManagementGlass(radius: 24),
+              ).withManagementGlass(radius: 16),
             ),
           ],
         ),
@@ -3098,7 +3096,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
-      ).withManagementGlass(),
+      ).withManagementGlass(radius: 10),
     );
   }
 
@@ -3206,7 +3204,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         ]),
         const SizedBox(height: 16),
         LayoutBuilder(builder: (context, constraints) {
-          final gap = 9.0, columns = constraints.maxWidth < 520 ? 2 : 4;
+          final gap = 9.0, columns = constraints.maxWidth < 340 ? 1 : constraints.maxWidth < 680 ? 2 : 4;
           final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
           Widget stat(String label, String value, IconData icon, Color accent) => Container(
             width: width, padding: const EdgeInsets.all(11),
@@ -3273,7 +3271,7 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         if (_directoryFailed) _action('RETRY PEOPLE', Icons.refresh, _load),
         if (canManage && _directoryReady) _action('MANAGER UPLOAD GRANTS', Icons.admin_panel_settings_outlined, _grantManagerUpload),
         if (canManage && _directoryReady) _action('REVOKE MANAGER UPLOAD', Icons.remove_moderator_outlined, _revokeManagerUpload),
-        if (canUpload) _action('IMPORT CSV', Icons.file_upload_outlined, () => _upload(), active: true),
+        if (canUpload) _action('IMPORT CSV / EXCEL', Icons.file_upload_outlined, () => _upload(), active: true),
         _action('REFRESH', Icons.refresh, _load),
         ]),
       ])),
@@ -3361,16 +3359,31 @@ class _ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWork
         if (rowsLoading) const SizedBox(height: 220, child: Center(child: CircularProgressIndicator(strokeWidth: 1.7, color: _figmaViolet)))
         else if (rowsError != null) Column(children: [Text(rowsError!, style: const TextStyle(color: TechColors.statusRed)), const SizedBox(height: 8), _action('RETRY', Icons.refresh, profile == null ? () => _select(d) : _loadRows, active: true)])
         else if (cols.isEmpty || total == 0) _eye('NO ROWS / NO COLUMNS')
-        else SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
+        else LayoutBuilder(builder: (context, constraints) {
+          if (constraints.maxWidth < 600 || cols.length * 165 + 48 > constraints.maxWidth) {
+            return SizedBox(
+              height: 320,
+              child: ManagementDatasetPreview(
+                key: ValueKey((d['dataset_id'], offset, d['current_version'])),
+                columns: cols, rowCount: rows.length, offset: offset,
+                valueAt: (row, column) {
+                  final data = rows[row]['row_data'];
+                  return data is Map ? data[cols[column]]?.toString() ?? '—' : '—';
+                },
+              ),
+            ).withManagementGlass(radius: 10);
+          }
+          return DataTable(
           headingRowHeight: 36, dataRowMinHeight: 32, dataRowMaxHeight: 44, columnSpacing: 20,
           headingTextStyle: const TextStyle(color: _figmaViolet, fontSize: 8, fontFamily: 'monospace', fontWeight: FontWeight.w700),
           dataTextStyle: const TextStyle(color: _figmaText, fontSize: 9),
-          columns: cols.map((c) => DataColumn(label: Text(c))).toList(),
+          columns: cols.map((c) => DataColumn(label: SizedBox(width: 145, child: Text(c, maxLines: 2, overflow: TextOverflow.ellipsis)))).toList(),
           rows: rows.map((r) {
             final data = r['row_data'] is Map ? Map<String,dynamic>.from(r['row_data']) : <String,dynamic>{};
             return DataRow(cells: cols.map((c) => DataCell(SizedBox(width: 145, child: Text(data[c]?.toString() ?? '—', maxLines: 2, overflow: TextOverflow.ellipsis)))).toList());
           }).toList(),
-        )).withManagementGlass(radius: 10),
+          ).withManagementGlass(radius: 10);
+        }),
         if (!rowsLoading && rowsError == null && total > 0) Padding(padding: const EdgeInsets.only(top: 9), child: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
           _action('PREVIOUS', Icons.chevron_left, offset == 0 ? () {} : () { setState(() => offset = (offset - pageSize).clamp(0, total)); _loadRows(); }),
           Text('PAGE ' + ((offset ~/ pageSize) + 1).toString() + ' / ' + (total / pageSize).ceil().toString(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),
