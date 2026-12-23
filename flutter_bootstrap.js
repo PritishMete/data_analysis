@@ -45,6 +45,6 @@ const hostElement = document.getElementById('insightflow-app');
 _flutter.loader.load({
   config: hostElement ? {hostElement} : {},
   serviceWorkerSettings: {
-    serviceWorkerVersion: "624781024" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
+    serviceWorkerVersion: "3881862856" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */,
   },
 });
