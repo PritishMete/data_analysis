@@ -1,4 +1,4 @@
-"""Additional email unlock for the already authenticated private Telegram chat."""
+"""Private Telegram panel grants and confirmed Slice updates."""
 
 import base64
 import hashlib
@@ -18,8 +18,6 @@ from slice_notes import OPENING, NoteError, money, parse_note, preview, slice_st
 
 _WINDOW = 300
 _IST = timezone(timedelta(hours=5, minutes=30))
-_LOCKED = "Slice is locked. Send /unlock for a Telegram-only email code."
-_UNAVAILABLE = "I couldn't access My expenses. Check your sheet before trying again."
 _COMMANDS = {
     "/unlock",
     "/lock",
@@ -39,6 +37,20 @@ def _mac(purpose, *parts):
         raise ValueError("Invalid webhook settings")
     body = json.dumps(["expenses-v1", purpose, *parts], separators=(",", ":")).encode()
     return hmac.new(secret.encode(), body, hashlib.sha256).digest()
+
+
+def _capability(kind):
+    nonce = secrets.token_urlsafe(24)
+    return nonce + "." + _mac("capability", kind, nonce).hex()
+
+
+def valid_capability(kind, value):
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[A-Za-z0-9_-]{32}\.[0-9a-f]{64}", value
+    ):
+        return False
+    nonce, digest = value.split(".")
+    return hmac.compare_digest(_mac("capability", kind, nonce).hex(), digest)
 
 
 def binding(owner, email):
@@ -64,17 +76,16 @@ def _access(db):
     return None
 
 
-def _reset(db, expires=0):
+def _reset(db):
     db.execute(
         text("""
         UPDATE personal_finance.telegram_access SET code_hash=NULL,
-        grant_expires=:expires, draft=NULL WHERE singleton
+        grant_expires=0, draft=NULL WHERE singleton
     """),
-        {"expires": expires},
     )
 
 
-def _issue(db, row, now):
+def _issue(db, row, now, challenge):
     from personal_expenses import _expense_code
 
     restart = row.window_start <= now - 3600
@@ -91,29 +102,42 @@ def _issue(db, row, now):
             "now": now,
             "start": now if restart else row.window_start,
             "sends": 1 if restart else row.sends + 1,
-            "digest": _mac("code", row.binding, now, code).hex(),
+            "digest": _mac("code", row.binding, now, challenge, code).hex(),
         },
     )
     return code
 
 
-def _verify(db, row, now, code):
-    if not row.code_hash or row.attempts >= 5 or row.sent_at + _WINDOW <= now:
-        return "No active code. Request a new one with /unlock."
-    if not hmac.compare_digest(
-        row.code_hash, _mac("code", row.binding, row.sent_at, code).hex()
+def _verify(db, row, now, data):
+    if (
+        row.grant_expires
+        or not row.code_hash
+        or row.attempts >= 5
+        or row.sent_at + _WINDOW <= now
     ):
+        return {"error": "expired"}
+    code = data.get("code")
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6,10}", code):
+        return {"error": "invalid_code"}
+    expected = _mac("code", row.binding, row.sent_at, data["challenge"], code).hex()
+    if not hmac.compare_digest(row.code_hash, expected):
         db.execute(
-            text(
-                "UPDATE personal_finance.telegram_access SET attempts=attempts+1 WHERE singleton"
-            )
+            text("""
+            UPDATE personal_finance.telegram_access SET attempts=attempts+1 WHERE singleton
+        """)
         )
-        return "Incorrect code. Check the newest Telegram expense email."
-    _reset(db, now + _WINDOW)
-    return (
-        "Slice unlocked for five minutes. Send /balance or paste a note. "
-        "Use + for money in and - for money out. I'll ask before saving. Send /lock to finish."
+        return {"error": "invalid_code"}
+    grant = _capability("grant")
+    # A positive grant_expires changes the digest slot from a one-use OTP
+    # to the grant digest. Neither state can be used in place of the other.
+    db.execute(
+        text("""
+        UPDATE personal_finance.telegram_access
+        SET code_hash=:digest, grant_expires=:expires, draft=NULL WHERE singleton
+    """),
+        {"digest": _mac("panel", row.binding, grant).hex(), "expires": now + _WINDOW},
     )
+    return {"grant": grant, "seconds": _WINDOW}
 
 
 def _save(db, owner, entries):
@@ -223,72 +247,111 @@ def _ledger(db, row, command, note, sent):
         ),
         {"draft": draft},
     )
-    return preview(entries, total, balance, ref)
+    return {"message": preview(entries, total, balance), "confirmation": ref}
 
 
-def _dispatch(engine, command, note, sent):
+def _command(db, row, raw, now):
+    if not isinstance(raw, str) or not raw.strip() or len(raw) > 4096:
+        return {"error": "invalid"}
+    first, *rest = raw.strip().split(maxsplit=1)
+    command = first.lower()
+    if command in {"/balance", "/cancel", "/save", "/expense", "/income", "/slice"}:
+        note = rest[0] if rest else ""
+    elif first.startswith("/") or re.fullmatch(r"[0-9]{6,10}", raw.strip()):
+        return {"error": "invalid"}
+    else:
+        command, note = "/slice", raw.strip()
+    try:
+        message = _ledger(db, row, command, note, now)
+        if isinstance(message, dict):
+            return message
+        return {"message": message}
+    except NoteError as error:
+        db.execute(
+            text(
+                "UPDATE personal_finance.telegram_access SET draft=NULL WHERE singleton"
+            )
+        )
+        return {"message": str(error)}
+
+
+def panel_action(engine, data):
+    action = data["action"]
     with engine.begin() as db:
         row = _access(db)
         now = int(time.time())
-        if row is None:
-            return "My expenses is not paired with this chat."
-        if command == "/lock":
-            _reset(db)
-            return "Telegram expenses locked. Pending preview cleared."
-        if command == "/unlock":
-            code = _issue(db, row, now)
+        if not row:
+            return {"error": "unpaired"}
+        if action == "request":
+            challenge = _capability("challenge")
+            code = _issue(db, row, now, challenge)
             if not code:
-                return "Wait a minute between emails. Up to five codes per hour."
+                return {"error": "wait"}
             email = row.email
-        elif command == "/verify":
-            return _verify(db, row, now, note)
-        elif row.grant_expires <= now:
-            if row.grant_expires:
-                _reset(db)
-            return _LOCKED
-        elif sent < row.grant_expires - _WINDOW:
-            return "Send the note again after unlocking."
+        elif action == "verify":
+            return _verify(db, row, now, data)
         else:
-            try:
-                return _ledger(db, row, command, note, sent)
-            except NoteError as error:
+            # The paired identity alone never authorizes expenses. Only the
+            # currently unlocked panel holds this separate random capability.
+            expected = _mac("panel", row.binding, data["grant"]).hex()
+            if not row.grant_expires or not hmac.compare_digest(
+                row.code_hash or "", expected
+            ):
+                return {"error": "locked"}
+            if action == "lock" or row.grant_expires <= now:
+                _reset(db)
+                return {"error": "locked"}
+            if action == "renew":
                 db.execute(
-                    text(
-                        "UPDATE personal_finance.telegram_access SET draft=NULL WHERE singleton"
-                    )
+                    text("""
+                    UPDATE personal_finance.telegram_access
+                    SET grant_expires=:expires WHERE singleton
+                """),
+                    {"expires": now + _WINDOW},
                 )
-                return str(error)
-    # Do not keep a database transaction open while calling the mail provider.
+                return {"seconds": _WINDOW}
+            if action == "command":
+                from telegram_private import count_action
+
+                if count_action(db, now) > 10:
+                    return {"error": "limit"}
+                return _command(db, row, data.get("text"), now)
+            return {"error": "invalid"}
     from firebase_authz.oracle_email import send_email
 
     send_email(
         email,
         "Your InsightFlow Telegram expense code",
         f"Your Telegram-only expense code is {code}. It expires in five minutes. "
-        "Use it only in your own private InsightFlow bot. It cannot unlock the website. "
+        "Enter it only in the private expenses panel. Never send it in chat. "
         "If you did not request it, ignore this message.",
     )
-    return "Check your email. Send /verify followed by the code within five minutes. Only use the Telegram code."
+    return {"challenge": challenge, "digits": len(code)}
 
 
 def expense_command(engine, msg):
     raw = msg["text"].strip()
     if not raw:
         return None
-    first, *rest = raw.split(maxsplit=1)
-    command = first.lower()
-    if command in _COMMANDS:
-        note = rest[0] if rest else ""
-    elif re.fullmatch(r"[0-9]{6,10}", raw):
-        command, note = "/verify", raw
-    elif (
-        isinstance(msg.get("reply_to_message"), dict)
-        and msg["reply_to_message"].get("document")
-    ) or not re.search(r"\d", raw):
-        return None
-    else:
-        command, note = "/slice", raw
-    try:
-        return _dispatch(engine, command, note, msg["date"])
-    except Exception:  # noqa: BLE001 - keep provider details and financial data out of logs
-        return _UNAVAILABLE
+    command = raw.split(maxsplit=1)[0].lower()
+    if command == "/lock":
+        try:
+            with engine.begin() as db:
+                if not _access(db):
+                    return "My expenses is not paired with this chat."
+                _reset(db)
+            return "Telegram expenses locked. Pending preview cleared."
+        except Exception:
+            return "Lock could not be confirmed. Close the panel and retry /lock."
+    if command in _COMMANDS or (
+        re.search(r"\d", raw)
+        and not (
+            isinstance(msg.get("reply_to_message"), dict)
+            and msg["reply_to_message"].get("document")
+        )
+    ):
+        return (
+            "For privacy, enter codes and notes only inside private expenses. "
+            "Nothing was saved from this message."
+        )
+    return None

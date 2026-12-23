@@ -12,11 +12,13 @@ digits. The form and API still handle outstanding nine-digit challenges.
 The website includes an account-only INR ledger behind a five-minute email
 challenge and a separate renewable five-minute grant. Only a visible, online
 sheet renews access. See [expense setup](docs/personal-expenses.md)
-for the isolated migration and verification steps. The Telegram shortcut
-contains only the public login URL. No workspace role receives finance access.
-The optional Telegram expense pairing uses a separate email challenge.
-The bot can read the paired user's aggregate Slice balance and write
-confirmed entries. See [the private bot guide](docs/telegram.md).
+for the isolated migration and verification steps. The Telegram panel and website use separate sessions.
+The owner-only Mini App requires signed launch data and a separate email
+challenge. It clears the sheet on deactivation and renews only in the
+foreground. Chat supports /lock but cannot use panel access. The panel uses
+the existing private pairing table. See [the private bot guide](docs/telegram.md).
+The prior verified website build was fc551f8 with separate transfer totals.
+The previous Lambda release was b8bad8e. Roll back both together if needed.
 
 ### Private Telegram documents
 

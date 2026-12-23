@@ -176,7 +176,7 @@ def slice_state(db, owner):
     return (None if row.balance is None else int(row.balance)), bool(row.openings)
 
 
-def preview(entries, total, balance, confirmation):
+def preview(entries, total, balance, confirmation=None):
     closing = (balance or 0) + sum(row["paise"] for row in entries)
     out = ["Slice · review before saving"]
     if balance is not None:
@@ -195,7 +195,6 @@ def preview(entries, total, balance, confirmation):
     elif total is not None:
         out.append("Matches your total.")
     out.append("Check the signs and dates. Ranges use the first day.")
-    out.append(
-        f"Save these entries with /save {confirmation} or /cancel. Nothing saved yet."
-    )
+    if confirmation:
+        out.append(f"Save these entries with /save {confirmation} or /cancel. Nothing saved yet.")
     return "\n".join(out)
