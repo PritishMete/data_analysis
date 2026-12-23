@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'management_control_glass.dart';
 import '../expenses/personal_expenses.dart';
@@ -8,11 +9,13 @@ class ManagementAccountActions extends StatelessWidget {
   const ManagementAccountActions({
     super.key,
     this.organization,
+    this.compact = false,
     required this.onProfile,
     required this.onExit,
   });
 
   final String? organization;
+  final bool compact;
   final VoidCallback onProfile;
   final VoidCallback onExit;
 
@@ -20,6 +23,58 @@ class ManagementAccountActions extends StatelessWidget {
   Widget build(BuildContext context) {
     const foreground = Color(0xFFF3F5FA);
     const label = TextStyle(color: foreground, fontSize: 13, height: 1.45);
+    if (compact) {
+      return GlassMenu(
+        menuAlignment: GlassMenuAlignment.bottomRight,
+        autoAdjustToScreen: true,
+        menuPadding: const EdgeInsets.all(12),
+        menuWidth: 180,
+        quality: GlassQuality.premium,
+        settings: const LiquidGlassSettings(
+          glassColor: Color(0x1FFFFFFF),
+          thickness: 18,
+          blur: 6,
+          lightIntensity: 0.6,
+          ambientStrength: 0.15,
+          chromaticAberration: 0,
+          refractiveIndex: 0.7,
+          saturation: 1.2,
+        ),
+        items: [
+          GlassMenuItem(title: 'Profile', onTap: onProfile),
+          GlassMenuItem(
+            title: 'Expenses',
+            onTap: () => ExpensesButton.open(context),
+          ),
+          GlassMenuItem(title: 'Logout', onTap: onExit),
+        ],
+        triggerBuilder: (context, toggle) => Tooltip(
+          message: 'Account menu',
+          child: AdaptiveLiquidGlassLayer(
+            child: GlassButton.custom(
+              onTap: toggle,
+              width: 48,
+              height: 48,
+              quality: GlassQuality.premium,
+              shape: const LiquidOval(),
+              settings: const LiquidGlassSettings(
+                glassColor: Color(0x1AFFFFFF),
+                thickness: 18,
+                blur: 3,
+                lightIntensity: 0.4,
+                ambientStrength: 0.08,
+                chromaticAberration: 0.01,
+                refractiveIndex: 1.2,
+                saturation: 1.15,
+              ),
+              child: const Center(
+                child: Icon(Icons.account_circle_outlined, color: foreground),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,

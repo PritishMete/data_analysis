@@ -9,6 +9,52 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
 
 void main() {
+  testWidgets(
+    'mobile profile expands to three text actions inside the screen',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var profile = 0, logout = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Align(
+                alignment: Alignment.topRight,
+                child: ManagementAccountActions(
+                  compact: true,
+                  onProfile: () => profile++,
+                  onExit: () => logout++,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(ManagementExitIcon), findsNothing);
+      expect(find.byIcon(Icons.account_balance_wallet_outlined), findsNothing);
+      expect(
+        tester.widget<GlassMenu>(find.byType(GlassMenu)).menuAlignment,
+        GlassMenuAlignment.bottomRight,
+      );
+      for (final choice in ['Profile', 'Logout']) {
+        await tester.tap(find.byIcon(Icons.account_circle_outlined));
+        await tester.pumpAndSettle();
+        for (final title in ['Profile', 'Expenses', 'Logout']) {
+          final item = find.text(title);
+          expect(item, findsOneWidget);
+          expect(tester.getTopLeft(item).dy, greaterThanOrEqualTo(0));
+          expect(tester.getBottomRight(item).dx, lessThanOrEqualTo(320));
+        }
+        await tester.tap(find.text(choice));
+        await tester.pumpAndSettle();
+      }
+      expect(profile, 1);
+      expect(logout, 1);
+    },
+  );
+
   for (final name in [
     null,
     'TST',

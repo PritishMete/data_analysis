@@ -19,6 +19,7 @@ import '../expenses/expense_link_stub.dart'
 import '../../core/navigation/refresh_navigation.dart';
 import '../../core/interop/excel_auth_bridge.dart';
 import 'management_shell.dart';
+import 'management_dashboard_card.dart';
 import 'managed_dataset_access_workspace.dart';
 import '../dashboard/data_screen.dart';
 import 'figma_auth_widgets.dart';
@@ -730,6 +731,183 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
   }
 
   Widget _buildPanel() {
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: _raised,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _line),
+              ),
+              child: Icon(
+                error
+                    ? Icons.error_outline_rounded
+                    : Icons.lock_outline_rounded,
+                size: 22,
+                color: error ? _danger : _primary,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: _text,
+                      fontSize: 22,
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: _muted,
+                      fontSize: 13,
+                      height: 1.45,
+                      fontWeight: FontWeight.w400,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+        const Divider(height: 1, thickness: 1, color: _line),
+        if (loading) ...[
+          const SizedBox(height: 28),
+          Row(
+            children: [
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: _violet,
+                ),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Text(
+                  'Securing your workspace and permissions…',
+                  style: TextStyle(
+                    color: _text,
+                    fontSize: 14,
+                    height: 1.45,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Padding(
+            padding: EdgeInsets.only(left: 36),
+            child: Text(
+              'Your data workspace opens only after organization access is verified.',
+              style: TextStyle(
+                color: _muted,
+                fontSize: 12,
+                height: 1.45,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+        ],
+        if (message != null) ...[
+          const SizedBox(height: 24),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: _raised,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _line),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  error
+                      ? Icons.info_outline_rounded
+                      : Icons.check_circle_outline_rounded,
+                  size: 18,
+                  color: error ? _danger : _cyan,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    message!,
+                    style: const TextStyle(
+                      color: _text,
+                      fontSize: 13,
+                      height: 1.55,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (allowSignOut)
+          TextButton.icon(
+            onPressed: InsightFlowSupabaseAuthService.signOut,
+            icon: const Icon(Icons.logout),
+            label: const Text('Sign out'),
+          ),
+        if (actionLabel != null && onAction != null) ...[
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 48,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onAction,
+                borderRadius: BorderRadius.circular(16),
+                child: Ink(
+                  decoration: BoxDecoration(
+                    color: _primary,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: _line),
+                  ),
+                  child: Center(
+                    child: Text(
+                      actionLabel!,
+                      style: const TextStyle(
+                        color: _text,
+                        fontSize: 14,
+                        height: 1.45,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+    if (loading) {
+      return ManagementDashboardCard(
+        width: _panelWidth,
+        padding: const EdgeInsets.all(28),
+        child: content,
+      );
+    }
     return Container(
       width: _panelWidth,
       padding: const EdgeInsets.all(28),
@@ -738,176 +916,7 @@ class _FigmaAuthStatusScaffold extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _line),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: _raised,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: _line),
-                ),
-                child: Icon(
-                  error
-                      ? Icons.error_outline_rounded
-                      : Icons.lock_outline_rounded,
-                  size: 22,
-                  color: error ? _danger : _primary,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: _text,
-                        fontSize: 22,
-                        height: 1.25,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: _muted,
-                        fontSize: 13,
-                        height: 1.45,
-                        fontWeight: FontWeight.w400,
-                        letterSpacing: 0.1,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          const Divider(height: 1, thickness: 1, color: _line),
-          if (loading) ...[
-            const SizedBox(height: 28),
-            Row(
-              children: [
-                const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: _violet,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Text(
-                    'Securing your workspace and permissions…',
-                    style: TextStyle(
-                      color: _text,
-                      fontSize: 14,
-                      height: 1.45,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Padding(
-              padding: EdgeInsets.only(left: 36),
-              child: Text(
-                'Your data workspace opens only after organization access is verified.',
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 12,
-                  height: 1.45,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ),
-          ],
-          if (message != null) ...[
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: _raised,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _line),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    error
-                        ? Icons.info_outline_rounded
-                        : Icons.check_circle_outline_rounded,
-                    size: 18,
-                    color: error ? _danger : _cyan,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      message!,
-                      style: const TextStyle(
-                        color: _text,
-                        fontSize: 13,
-                        height: 1.55,
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (allowSignOut)
-            TextButton.icon(
-              onPressed: InsightFlowSupabaseAuthService.signOut,
-              icon: const Icon(Icons.logout),
-              label: const Text('Sign out'),
-            ),
-          if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 48,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: onAction,
-                  borderRadius: BorderRadius.circular(16),
-                  child: Ink(
-                    decoration: BoxDecoration(
-                      color: _primary,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: _line),
-                    ),
-                    child: Center(
-                      child: Text(
-                        actionLabel!,
-                        style: const TextStyle(
-                          color: _text,
-                          fontSize: 14,
-                          height: 1.45,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+      child: content,
     );
   }
 }

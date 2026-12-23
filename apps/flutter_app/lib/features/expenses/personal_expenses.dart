@@ -22,30 +22,31 @@ const _peach = Color(0xffffb5a2);
 class ExpensesButton extends StatelessWidget {
   const ExpensesButton({super.key, this.labelled = false});
   final bool labelled;
+  static void open(BuildContext context) {
+    if (!kIsWeb || isRunningInsideOffice) return;
+    final owner = InsightFlowSupabaseAuthService.currentSupabaseUser?.id;
+    if (owner == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => PersonalExpensesScreen(
+          owner: owner,
+          onExit: () => Navigator.pop(ctx),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!kIsWeb || isRunningInsideOffice) return const SizedBox.shrink();
-    void open() {
-      final owner = InsightFlowSupabaseAuthService.currentSupabaseUser?.id;
-      if (owner == null) return;
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (ctx) => PersonalExpensesScreen(
-            owner: owner,
-            onExit: () => Navigator.pop(ctx),
-          ),
-        ),
-      );
-    }
-
     const icon = Icon(Icons.account_balance_wallet_outlined, color: _blue);
     return labelled
         ? TextButton.icon(
-            onPressed: open,
+            onPressed: () => open(context),
             icon: icon,
             label: const Text('My expenses'),
           )
-        : IconButton(tooltip: 'My expenses', onPressed: open, icon: icon);
+        : IconButton(tooltip: 'My expenses', onPressed: () => open(context), icon: icon);
   }
 }
 

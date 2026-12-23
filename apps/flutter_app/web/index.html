@@ -3,6 +3,7 @@
 <head>
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes">
   <meta name="detail-analysis-build-id" content="__INSIGHTFLOW_BUILD_COMMIT__">
   <meta name="google-signin-client_id" content="__INSIGHTFLOW_GOOGLE_WEB_CLIENT_ID__">
   <title>InsightFlow</title>
@@ -11,11 +12,13 @@
   <link rel="preload" as="script" href="main.dart.js">
   <style>
     /* Keep single-finger gestures in Flutter, but let the browser zoom. */
-    html.insightflow-browser { overscroll-behavior-y: contain; }
-    html.insightflow-browser body[flt-embedding="full-page"] {
+    html.insightflow-browser { overscroll-behavior-y: contain; background: #0b0d12; }
+    html.insightflow-browser body { margin: 0; overflow: hidden; }
+    #insightflow-app { box-sizing: border-box; width: 100%; height: 100vh; height: 100dvh; }
+    #insightflow-app > flutter-view {
       touch-action: pinch-zoom !important;
     }
-    html.insightflow-browser.zoomed body[flt-embedding="full-page"] {
+    html.insightflow-browser.zoomed #insightflow-app > flutter-view {
       touch-action: pan-x pan-y pinch-zoom !important;
     }
   </style>
@@ -117,21 +120,34 @@
     if (window.__insightFlowTopLevel && !window.__isOfficeHost) {
       const root = document.documentElement;
       root.classList.add("insightflow-browser");
-      // Older Flutter engines install a restrictive viewport during startup.
-      const allowZoom = new MutationObserver(() => {
-        const meta = document.head.querySelector("meta[flt-viewport]");
-        if (!meta) return;
-        allowZoom.disconnect();
-        if (/user-scalable=no|maximum-scale=1(?:\.0)?(?:,|$)/i.test(meta.content)) {
-          meta.content = "width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes";
-        }
-      });
-      allowZoom.observe(document.head, {childList: true});
+      // The layout viewport stays full-size as the user magnifies and pans.
+      // Flutter measures the host instead of reflowing to visualViewport.width.
+      const host = document.createElement("div");
+      host.id = "insightflow-app";
+      document.body.appendChild(host);
       const viewport = window.visualViewport;
       if (viewport) {
-        const updateZoom = () => root.classList.toggle("zoomed", viewport.scale > 1.01);
-        viewport.addEventListener("resize", updateZoom);
-        updateZoom();
+        let lastScale = 1;
+        let pending = false;
+        const updateViewport = () => {
+          const zoomed = viewport.scale > 1.001;
+          root.classList.toggle("zoomed", zoomed);
+          // Pinch changes Flutter's pixel ratio without resizing the host.
+          // Invalidate its content-box observer once per frame while keeping
+          // the measured clientWidth and clientHeight exactly the same.
+          if (viewport.scale !== lastScale && !pending) {
+            pending = true;
+            requestAnimationFrame(() => {
+              pending = false;
+              lastScale = viewport.scale;
+              host.style.paddingRight = host.style.paddingRight ? "" : "0.125px";
+            });
+          }
+          // Let the on-screen keyboard resize the available area at normal scale.
+          host.style.maxHeight = zoomed ? "" : viewport.height + "px";
+        };
+        viewport.addEventListener("resize", updateViewport);
+        updateViewport();
       }
       // Trackpad pinch and Ctrl+wheel should reach browser zoom before Flutter.
       window.addEventListener("wheel", event => {

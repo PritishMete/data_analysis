@@ -29,6 +29,46 @@ import 'managed_dataset_access_workspace.dart';
 
 enum ManagementSection { overview, organization, people, invitations, dataAccess, audit }
 
+enum ManagementRead { locations, sections, people, assignments, activity, catalog }
+
+/// Fetch shared resources once per refresh. Each pass checks the active tab
+/// again so a user selection can jump ahead of the background queue.
+class ManagementTabPlan {
+  ManagementTabPlan(this.allowed);
+  final List<ManagementSection> allowed;
+  final completed = <ManagementRead>{};
+
+  static const _structure = {
+    ManagementRead.locations, ManagementRead.sections,
+    ManagementRead.people, ManagementRead.assignments,
+  };
+
+  static Set<ManagementRead> needs(ManagementSection tab) => switch (tab) {
+    ManagementSection.dataAccess => const {},
+    ManagementSection.audit => const {ManagementRead.activity},
+    ManagementSection.invitations => const {
+      ManagementRead.activity, ManagementRead.people,
+      ManagementRead.locations, ManagementRead.sections,
+    },
+    ManagementSection.organization => _structure,
+    ManagementSection.people => const {..._structure, ManagementRead.activity},
+    ManagementSection.overview => const {
+      ..._structure, ManagementRead.activity, ManagementRead.catalog,
+    },
+  };
+
+  bool ready(ManagementSection tab) => completed.containsAll(needs(tab));
+
+  List<ManagementRead> next(ManagementSection active) {
+    for (final tab in {active, ...allowed}) {
+      if (!allowed.contains(tab) || ready(tab)) continue;
+      final missing = needs(tab).difference(completed);
+      return missing.take(3).toList();
+    }
+    return const [];
+  }
+}
+
 class _ManagementGlassDialog extends StatelessWidget {
   const _ManagementGlassDialog({
     required this.title,
@@ -145,14 +185,8 @@ class _ManagementShellState extends State<ManagementShell> {
     _section = value;
     if (!loading && _sectionAllowed(value)) {
       RefreshNavigation.write('management_section', value.name);
-      if (_detailsDeferred && _needsDetails) {
-        final generation = _loadGeneration;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && generation == _loadGeneration && _detailsDeferred && _needsDetails) {
-            unawaited(loadAll());
-          }
-        });
-      }
+      if (_needsDetails) _releaseDatasetWait();
+      if (value == ManagementSection.dataAccess) _keepDatasetPanel = true;
       // A new explicit section selection closes any profile overlay so the
       // refresh destination cannot unexpectedly reopen an older page.
       if (_selectedAssignmentProfile != null) {
@@ -166,12 +200,20 @@ class _ManagementShellState extends State<ManagementShell> {
   }
   bool _restoredNavigation = false;
   bool loading = true;
-  bool _detailsPending = false;
-  bool _detailsDeferred = false;
+  final _readyTabs = <ManagementSection>{};
+  bool _keepDatasetPanel = false;
+  Completer<void>? _datasetWait;
+  void _releaseDatasetWait() {
+    final wait = _datasetWait;
+    _datasetWait = null;
+    if (wait != null && !wait.isCompleted) wait.complete();
+  }
+
+  bool get _detailsPending => _needsDetails && !_readyTabs.contains(section) && _detailsError == null;
   String? _detailsError;
   bool get _needsDetails => section != ManagementSection.dataAccess;
   bool get _waitingForContent => loading || (_needsDetails && _detailsPending);
-  String? get _contentError => error ?? (_needsDetails ? _detailsError : null);
+  String? get _contentError => error ?? (_needsDetails && !_readyTabs.contains(section) ? _detailsError : null);
 
   bool _showLoadingSkeleton = false;
   int _loadGeneration = 0;
@@ -197,6 +239,7 @@ class _ManagementShellState extends State<ManagementShell> {
 
   @override
   void dispose() {
+    _releaseDatasetWait();
     _navbarQuery.dispose();
     _peopleQuery.dispose();
     super.dispose();
@@ -376,6 +419,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   Future<void> _loadAll() async {
+    _releaseDatasetWait();
     final generation = ++_loadGeneration;
     final workspace = insightFlowWorkspaceId;
     final requestedSection = RefreshNavigation.read('management_section') ?? section.name;
@@ -393,8 +437,6 @@ class _ManagementShellState extends State<ManagementShell> {
       setState(() {
         loading = true;
         _refreshing = false;
-        _detailsDeferred = false;
-        _detailsPending = false;
         _detailsError = null;
         _showLoadingSkeleton = false;
         error = null;
@@ -454,43 +496,91 @@ class _ManagementShellState extends State<ManagementShell> {
           (candidate) => candidate.name == target,
           orElse: () => ManagementSection.overview,
         );
-        _detailsDeferred = section == ManagementSection.dataAccess && !keepContent;
-        _detailsPending = !keepContent;
+        _detailsError = null;
+        if (section == ManagementSection.dataAccess) _keepDatasetPanel = true;
       });
       if (navigationScope != null && navigationScope == RefreshNavigation.scope) {
         RefreshNavigation.write('management_section', section.name);
       }
-      if (_detailsDeferred) {
-        _restoreOnce(navigationScope);
-        return;
+      final plan = ManagementTabPlan(policySections);
+      if (overview['locations'] is List) {
+        locations = maps(overview['locations']);
+        plan.completed.add(ManagementRead.locations);
       }
-      // The overview already includes the same scoped location summaries.
-      // Fetch independent organization reads together after verifying access.
-      final organization = await Future.wait([
-        if (r[0]['locations'] is List)
-          Future.value(r[0])
-        else
-          request('/locations'),
-        request('/sections'), request('/people'), request('/assignments'),
-      ]);
+      if (section == ManagementSection.dataAccess && !keepContent) {
+        _restoreOnce(navigationScope);
+        // Start background reads after the catalogue has painted, or as soon
+        // as the user explicitly selects a different screen.
+        _datasetWait = Completer<void>();
+        await _datasetWait!.future;
+        if (!current()) return;
+      }
+
+      Future<Map<String, dynamic>> read(ManagementRead resource) => switch (resource) {
+        ManagementRead.locations => request('/locations'),
+        ManagementRead.sections => request('/sections'),
+        ManagementRead.people => request('/people'),
+        ManagementRead.assignments => request('/assignments'),
+        ManagementRead.activity => _loadAuditSnapshot(),
+        ManagementRead.catalog => _loadWorkspaceDatasetPreview(),
+      };
+
+      Future<void> fetch(List<ManagementRead> batch) async {
+        final results = await Future.wait(batch.map(read));
+        if (!current()) return;
+        setState(() {
+          for (var i = 0; i < batch.length; i++) {
+            final value = results[i];
+            switch (batch[i]) {
+              case ManagementRead.locations: locations = maps(value['locations']);
+              case ManagementRead.sections: sections = maps(value['sections']);
+              case ManagementRead.people: people = maps(value['people']);
+              case ManagementRead.assignments: assignments = maps(value['assignments']);
+              case ManagementRead.activity:
+                audit = maps(value['audit']);
+                invitations = maps(value['invitations']);
+              case ManagementRead.catalog: workspaceDatasets = maps(value['datasets']);
+            }
+          }
+          plan.completed.addAll(batch);
+          _readyTabs.addAll(policySections.where(plan.ready));
+        });
+      }
+
+      while (current() && !plan.ready(section)) {
+        await fetch(plan.next(section));
+      }
       if (!current()) return;
-      final secondary = await Future.wait([
-        _loadAuditSnapshot(), _loadWorkspaceDatasetPreview(),
-      ]);
-      if (!current()) return;
-      r.addAll([...organization, ...secondary]);
-      setState(() {
-        locations = maps(r[1]['locations']);
-        sections = maps(r[2]['sections']);
-        people = maps(r[3]['people']);
-        assignments = maps(r[4]['assignments']);
-        audit = maps(r[5]['audit']);
-        invitations = maps(r[5]['invitations']);
-        workspaceDatasets = maps(r[6]['datasets']);
-        _refreshing = false;
-        _detailsPending = false;
-      });
+      setState(() => _refreshing = false);
       _restoreOnce(navigationScope);
+
+      Future<void> warmRemaining() async {
+        await WidgetsBinding.instance.endOfFrame;
+        while (current()) {
+          final batch = plan.next(section);
+          if (batch.isEmpty) break;
+          try {
+            await fetch(batch);
+          } catch (e) {
+            if (!current()) return;
+            if (e is _AccessDenied) {
+              setState(() {
+                overview = const {};
+                _clearDetails();
+                error = e.message;
+              });
+              return;
+            }
+            setState(() => _detailsError = 'Could not load this section. Please retry.');
+            break;
+          }
+          await WidgetsBinding.instance.endOfFrame;
+        }
+        if (current() && !_keepDatasetPanel && _sectionAllowed(ManagementSection.dataAccess)) {
+          setState(() => _keepDatasetPanel = true);
+        }
+      }
+      unawaited(warmRemaining());
     } catch (e) {
       if (!current()) return;
       if (_refreshing && (e is http.ClientException || e is TimeoutException ||
@@ -510,13 +600,14 @@ class _ManagementShellState extends State<ManagementShell> {
           _detailsError = message;
         }
         loading = false;
-        _detailsPending = false;
         _showLoadingSkeleton = false;
       });
     }
   }
 
   void _clearDetails() {
+    _readyTabs.clear();
+    _keepDatasetPanel = false;
     if (_datasetPanelKey.currentState != null) {
       _datasetPanelKey = GlobalKey<ManagedDatasetAccessWorkspaceState>();
     }
@@ -3289,6 +3380,7 @@ class _ManagementShellState extends State<ManagementShell> {
       case ManagementSection.invitations: return invitationView();
       case ManagementSection.dataAccess: return ManagedDatasetAccessWorkspace(
         key: _datasetPanelKey,
+        onCoreReady: _releaseDatasetWait,
         readOnly: _uiPolicy()['read_only'] == true,
         canRunAnalysis: _canUi('analysis.run'),
         capabilities: _uiCapabilities(),
@@ -4869,6 +4961,7 @@ class _ManagementShellState extends State<ManagementShell> {
 
   Widget _workspaceAccountActions({String? organization}) =>
       ManagementAccountActions(
+        compact: organization == null,
         organization: organization,
         onProfile: _showCurrentUserProfile,
         onExit: _confirmSignOut,
@@ -5889,19 +5982,17 @@ class _ManagementShellState extends State<ManagementShell> {
                       const ManagementMenuButton(),
                       const SizedBox(width: 4),
                       Expanded(
-                        child: viewport.maxWidth < 420
-                            ? const SizedBox.shrink()
-                            : const Text(
-                                '◈ InsightFlow',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: _figmaText,
-                                  fontSize: 20,
-                                  height: 1.45,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                        child: const Text(
+                          '◈ InsightFlow',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _figmaText,
+                            fontSize: 18,
+                            height: 1.45,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -5970,6 +6061,18 @@ class _ManagementShellState extends State<ManagementShell> {
                   ),
                 ),
               ),
+              if (_keepDatasetPanel && section != ManagementSection.dataAccess &&
+                  _sectionAllowed(ManagementSection.dataAccess))
+                Offstage(
+                  child: ManagedDatasetAccessWorkspace(
+                    key: _datasetPanelKey,
+                    background: true,
+                    readOnly: _uiPolicy()['read_only'] == true,
+                    canRunAnalysis: _canUi('analysis.run'),
+                    capabilities: _uiCapabilities(),
+                    figmaWorkspaceUpload: true,
+                  ),
+                ),
               if (_refreshing)
                 const Positioned(top: 0, left: 0, right: 0, child: IgnorePointer(
                   child: LinearProgressIndicator(minHeight: 2, color: Color(0xFF78DEAF)),

@@ -130,7 +130,7 @@ void main() {
     final source = File('lib/features/auth/managed_dataset_access_workspace.dart').readAsStringSync();
     expect(source, contains("RefreshNavigation.read('dataset_selection')"));
     expect(source, contains("if (item['dataset_id']?.toString() == selectedDatasetId)"));
-    expect(source, contains('if ((!hadCoreSnapshot || selectedVersionChanged) && refreshedSelected != null)'));
+    expect(source, contains('if (!widget.background && (!hadCoreSnapshot || selectedVersionChanged) && refreshedSelected != null)'));
     expect(source, contains('if (!selectedStillAuthorized) {'));
     expect(source, contains('selection == _selectionGeneration'));
     expect(source, contains('unawaited(_select(refreshedSelected, preview: preview));'));
