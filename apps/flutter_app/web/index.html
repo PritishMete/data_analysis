@@ -9,12 +9,17 @@
   <title>InsightFlow</title>
   <!-- Download the app while host detection and local helpers load. -->
   <link rel="preload" as="script" href="flutter_bootstrap.js?build=__INSIGHTFLOW_BUILD_COMMIT__">
-  <link rel="preload" as="script" href="main.dart.js">
+  <link rel="preload" as="script" href="main.dart.js?build=__INSIGHTFLOW_BUILD_COMMIT__">
   <style>
     /* Keep single-finger gestures in Flutter, but let the browser zoom. */
     html.insightflow-browser { overscroll-behavior-y: contain; background: #0b0d12; }
     html.insightflow-browser body { margin: 0; overflow: hidden; }
     #insightflow-app { box-sizing: border-box; width: 100%; height: 100vh; height: 100dvh; }
+    #insightflow-retry {
+      position: fixed; inset: 0; margin: auto; z-index: 2147483647;
+      max-width: 85%; height: fit-content; padding: 16px; border-radius: 18px;
+      border: 1px solid #68717d; background: #20232b; color: white; font: 16px system-ui;
+    }
     #insightflow-app > flutter-view {
       touch-action: pinch-zoom !important;
     }
@@ -144,9 +149,19 @@
             });
           }
           // Let the on-screen keyboard resize the available area at normal scale.
-          host.style.maxHeight = zoomed ? "" : viewport.height + "px";
+          // Chrome can report zero during tab restoration or a keyboard change.
+          // Fall back to the CSS viewport instead of pinning Flutter to 0px.
+          const height = viewport.height;
+          host.style.maxHeight = !zoomed && Number.isFinite(height) && height >= 1
+            ? height + "px" : "";
+        };
+        const restoreViewport = () => {
+          if (!document.hidden) requestAnimationFrame(updateViewport);
         };
         viewport.addEventListener("resize", updateViewport);
+        window.addEventListener("resize", updateViewport);
+        window.addEventListener("pageshow", restoreViewport);
+        document.addEventListener("visibilitychange", restoreViewport);
         updateViewport();
       }
       // Trackpad pinch and Ctrl+wheel should reach browser zoom before Flutter.
@@ -155,20 +170,22 @@
       }, {capture: true, passive: true});
     }
 
-    // Flutter reads buildConfig while evaluating the bootstrap script, so it
-    // must be installed before the script is appended to the document.
     var buildCommit = "__INSIGHTFLOW_BUILD_COMMIT__";
-    window._flutter = window._flutter || {};
-    window._flutter.buildConfig = {
-      builds: [{
-        compileTarget: "dart2js",
-        renderer: "canvaskit",
-        mainJsPath: "main.dart.js?build=" + buildCommit
-      }]
-    };
-
     var script = document.createElement("script");
     script.src = "flutter_bootstrap.js?build=" + buildCommit;
+    if (window.__insightFlowTopLevel && !window.__isOfficeHost) {
+      const retry = document.createElement("button");
+      retry.textContent = "InsightFlow is taking longer to load. Retry loading.";
+      retry.id = "insightflow-retry";
+      retry.onclick = () => location.reload();
+      const showRetry = () => document.body.appendChild(retry);
+      const timeout = setTimeout(showRetry, 25000);
+      script.onerror = showRetry;
+      window.addEventListener("flutter-first-frame", () => {
+        clearTimeout(timeout);
+        retry.remove();
+      }, { once: true });
+    }
     document.head.appendChild(script);
   }
 
