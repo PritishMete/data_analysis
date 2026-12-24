@@ -7,6 +7,19 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'data_screen.dart';
 import '../../core/interop/office_host.dart';
 
+/// Shared glass preset retained for the Management Cell navigation surface.
+const kInsightFlowNavigationGlassSettings = LiquidGlassSettings(
+  thickness: 20,
+  blur: 20,
+  glassColor: Color(0x26FFFFFF),
+  lightAngle: 0.75 * math.pi,
+  lightIntensity: 0.7,
+  ambientStrength: 0.5,
+  saturation: 1.2,
+  refractiveIndex: 1.2,
+  chromaticAberration: 0.0,
+);
+
 /// The analysis workspace uses the same animated liquid-glass tab bar as the
 /// AI Analyst surface. It is deliberately placed above the selected view,
 /// rather than at the bottom of the screen, so every analysis destination
@@ -16,17 +29,6 @@ class NavigationTabs extends StatelessWidget {
   const NavigationTabs({super.key, required this.state});
 
   static const _tabWidth = 76.0;
-  static const _glassSettings = LiquidGlassSettings(
-    thickness: 20,
-    blur: 20,
-    glassColor: Color(0x26FFFFFF),
-    lightAngle: 0.75 * math.pi,
-    lightIntensity: 0.7,
-    ambientStrength: 0.5,
-    saturation: 1.2,
-    refractiveIndex: 1.2,
-    chromaticAberration: 0,
-  );
 
   Color _glowFor(String id) {
     switch (id) {
@@ -75,7 +77,7 @@ class NavigationTabs extends StatelessWidget {
             child: SizedBox(
               width: contentWidth,
               child: AdaptiveLiquidGlassLayer(
-                settings: _glassSettings,
+                settings: kInsightFlowNavigationGlassSettings,
                 quality: isRunningInsideOffice
                     ? GlassQuality.minimal
                     : GlassQuality.premium,
