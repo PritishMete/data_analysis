@@ -3,8 +3,6 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../dashboard/analysis_workspace_theme.dart';
 
-import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
-
 /// A transparent Material keeps chip ink and expandable result controls visible.
 class ChatGlassSurface extends StatelessWidget {
   const ChatGlassSurface({
@@ -24,7 +22,7 @@ class ChatGlassSurface extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: margin,
     child: AdaptiveGlass(
-      settings: flatGlassSettings,
+      settings: AnalysisWorkspaceTheme.glassSettings,
       quality: GlassQuality.standard,
       allowElevation: false,
       shape: LiquidRoundedRectangle(borderRadius: radius),
