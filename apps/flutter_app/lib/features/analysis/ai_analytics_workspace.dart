@@ -556,6 +556,10 @@ class _Panel extends StatelessWidget {
                   color: AnalysisWorkspaceTheme.textMuted, fontSize: 11)),
             ],
           )),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            trailing!,
+          ],
         ]),
         const SizedBox(height: 12),
         Expanded(child: child),
@@ -602,11 +606,11 @@ class _AnalystPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: const TextStyle(
-                color: Color(0xFFF2F5FC), fontSize: 14,
+                color: AnalysisWorkspaceTheme.textPrimary, fontSize: 14,
                 fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
               Text(subtitle, style: const TextStyle(
-                color: Color(0xFF9EADC4), fontSize: 11)),
+                color: AnalysisWorkspaceTheme.textSecondary, fontSize: 11)),
             ],
           )),
         ]),
