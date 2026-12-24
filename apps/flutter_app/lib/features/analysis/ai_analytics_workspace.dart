@@ -622,7 +622,6 @@ class _AnalystPanel extends StatelessWidget {
                 color: Color(0xFF9EADC4), fontSize: 11)),
             ],
           )),
-          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         ]),
         const SizedBox(height: 15),
         Expanded(child: child),
