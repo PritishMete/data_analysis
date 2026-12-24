@@ -23,6 +23,7 @@ import 'management_navigation.dart';
 import 'workspace_refresh.dart';
 import 'management_shimmer.dart';
 import 'hold_to_delete_button.dart';
+import 'particle_feedback.dart';
 
 class ManagedDatasetAccessWorkspace extends StatefulWidget {
   const ManagedDatasetAccessWorkspace({
@@ -2379,6 +2380,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       setState(() { selected = null; profile = null; rows = []; offset = 0; });
       await _load();
       _snack('Dataset deleted.');
+      showParticleFeedback(context);
     } catch (e) {
       _snack(e, GlassToastType.error);
     } finally {

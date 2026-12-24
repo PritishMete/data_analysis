@@ -12,6 +12,7 @@ import '../expenses/personal_expenses.dart';
 import 'auth_glass_widgets.dart';
 import 'figma_auth_widgets.dart' show FigmaAuthPasswordRequirements, insightFlowPasswordIsValid;
 import 'hold_to_delete_button.dart';
+import 'particle_feedback.dart';
 
 class AccountManagementScreen extends StatefulWidget {
   const AccountManagementScreen({super.key});
@@ -169,6 +170,7 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
       _newPasswordController.clear();
       _confirmPasswordController.clear();
       _setMessage('Password changed successfully.');
+      showParticleFeedback(context);
     } catch (error) {
       _setMessage(
         'The password change could not be completed. Please try again.',
