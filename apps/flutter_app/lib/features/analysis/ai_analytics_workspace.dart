@@ -272,6 +272,7 @@ class _AiHeader extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       shape: const LiquidRoundedSuperellipse(borderRadius: 22),
       surfaceStyle: GlassSurfaceStyle.glass,
+      useOwnLayer: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -605,7 +606,7 @@ class _AnalystPanel extends StatelessWidget {
             children: [
               Text(title, style: const TextStyle(
                 color: Color(0xFFF2F5FC), fontSize: 14,
-                fontWeight: FontWeight.w750)),
+                fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
               Text(subtitle, style: const TextStyle(
                 color: Color(0xFF9EADC4), fontSize: 11)),
