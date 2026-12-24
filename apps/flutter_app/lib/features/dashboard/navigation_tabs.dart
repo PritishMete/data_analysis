@@ -16,6 +16,17 @@ class NavigationTabs extends StatelessWidget {
   const NavigationTabs({super.key, required this.state});
 
   static const _tabWidth = 76.0;
+  static const _glassSettings = LiquidGlassSettings(
+    thickness: 20,
+    blur: 20,
+    glassColor: Color(0x26FFFFFF),
+    lightAngle: 0.75 * math.pi,
+    lightIntensity: 0.7,
+    ambientStrength: 0.5,
+    saturation: 1.2,
+    refractiveIndex: 1.2,
+    chromaticAberration: 0,
+  );
 
   Color _glowFor(String id) {
     switch (id) {
@@ -64,6 +75,7 @@ class NavigationTabs extends StatelessWidget {
             child: SizedBox(
               width: contentWidth,
               child: AdaptiveLiquidGlassLayer(
+                settings: _glassSettings,
                 quality: isRunningInsideOffice
                     ? GlassQuality.minimal
                     : GlassQuality.premium,
@@ -71,7 +83,7 @@ class NavigationTabs extends StatelessWidget {
                   tabs: tabs,
                   selectedIndex: state.views.indexWhere(
                     (tab) => tab['id'] == state.selectedView,
-                  ).clamp(0, tabs.length - 1),
+                  ).clamp(0, tabs.length - 1).toInt(),
                   onTabSelected: (index) {
                     if (index < 0 || index >= state.views.length) return;
                     final id = state.views[index]['id'] as String;
