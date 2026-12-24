@@ -442,7 +442,7 @@ class _AnalysisPanel extends StatelessWidget {
       );
     }
 
-    return _AnalystPanel(
+    return _Panel(
       title: 'Report & next steps',
       subtitle: 'Generate a report through the existing analysis flow.',
       icon: Icons.summarize_outlined,
@@ -559,7 +559,6 @@ class _Panel extends StatelessWidget {
                   color: TechColors.textMuted, fontSize: 11)),
             ],
           )),
-          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         ]),
         const SizedBox(height: 12),
         Expanded(child: child),
@@ -573,14 +572,11 @@ class _AnalystPanel extends StatelessWidget {
   final String subtitle;
   final IconData icon;
   final Widget child;
-  final Widget? trailing;
-
   const _AnalystPanel({
     required this.title,
     required this.subtitle,
     required this.icon,
     required this.child,
-    this.trailing,
   });
 
   @override
