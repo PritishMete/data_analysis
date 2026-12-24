@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Shared visual language for every destination in the authenticated
 /// analysis workspace. Kept local to this workspace so other product areas
@@ -20,6 +21,16 @@ class AnalysisWorkspaceTheme {
   static const Color borderSoft = Color(0x28D8E2F7);
   static const Color error = Color(0xFFFF91A5);
 
+  static const LiquidGlassSettings glassSettings = LiquidGlassSettings(
+    glassColor: Color(0x1FFFFFFF),
+    thickness: 20,
+    blur: 14,
+    refractiveIndex: 0.9,
+    saturation: 1.2,
+    ambientStrength: 0.4,
+    lightIntensity: 0.8,
+  );
+
   static const CupertinoThemeData cupertino = CupertinoThemeData(
     brightness: Brightness.dark,
     primaryColor: accent,
@@ -27,8 +38,11 @@ class AnalysisWorkspaceTheme {
     barBackgroundColor: Color(0xE611192A),
   );
 
-  static ThemeData material() {
-    final dark = ThemeData.dark(useMaterial3: true);
+  static ThemeData material(ThemeData inherited) {
+    final base = inherited.copyWith(
+      brightness: Brightness.dark,
+      useMaterial3: true,
+    );
     final scheme = ColorScheme.dark(
       primary: accent,
       onPrimary: Color(0xFF111426),
@@ -48,7 +62,7 @@ class AnalysisWorkspaceTheme {
       onError: Color(0xFF2A0A12),
     );
 
-    return dark.copyWith(
+    return base.copyWith(
       colorScheme: scheme,
       scaffoldBackgroundColor: Colors.transparent,
       canvasColor: background,
@@ -81,7 +95,7 @@ class AnalysisWorkspaceTheme {
           side: const BorderSide(color: borderSoft),
         ),
       ),
-      textTheme: dark.textTheme.apply(
+      textTheme: base.textTheme.apply(
         bodyColor: textPrimary,
         displayColor: textPrimary,
       ),
@@ -153,7 +167,7 @@ class AnalysisWorkspaceTheme {
           ),
         ),
       ),
-      chipTheme: dark.chipTheme.copyWith(
+      chipTheme: base.chipTheme.copyWith(
         backgroundColor: const Color(0x332A3854),
         selectedColor: accent.withValues(alpha: .22),
         disabledColor: const Color(0x221C2638),
@@ -193,7 +207,7 @@ class AnalysisWorkspaceTheme {
   }
 
   static Widget wrap(BuildContext context, Widget child) => Theme(
-    data: material(),
+    data: material(Theme.of(context)),
     child: CupertinoTheme(data: cupertino, child: child),
   );
 }
