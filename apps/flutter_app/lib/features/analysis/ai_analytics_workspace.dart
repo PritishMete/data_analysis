@@ -311,7 +311,7 @@ class _AiHeader extends StatelessWidget {
                   ],
                 ),
                 child: const Icon(Icons.auto_awesome_rounded,
-                    color: Color(0xFF07111F), size: 24),
+                    color: AnalysisWorkspaceTheme.background, size: 24),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -321,7 +321,7 @@ class _AiHeader extends StatelessWidget {
                     const Text(
                       'AI ANALYST',
                       style: TextStyle(
-                        color: Color(0xFF8FE7E2),
+                        color: AnalysisWorkspaceTheme.aqua,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.8,
@@ -331,7 +331,7 @@ class _AiHeader extends StatelessWidget {
                     const Text(
                       'Find the story in your data.',
                       style: TextStyle(
-                        color: Color(0xFFF4F7FF),
+                        color: AnalysisWorkspaceTheme.textPrimary,
                         fontSize: 22,
                         height: 1.15,
                         fontWeight: FontWeight.w800,
@@ -342,7 +342,7 @@ class _AiHeader extends StatelessWidget {
                     const Text(
                       'Explore signals, build a report, and turn findings into your next decision.',
                       style: TextStyle(
-                        color: Color(0xFFB6C3D8),
+                        color: AnalysisWorkspaceTheme.textSecondary,
                         fontSize: 12,
                         height: 1.45,
                       ),
