@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'data_screen.dart';
+import 'analysis_workspace_theme.dart';
 import '../../core/interop/office_host.dart';
 
 /// Shared glass preset retained for the Management Cell navigation surface.
@@ -33,15 +34,15 @@ class NavigationTabs extends StatelessWidget {
   Color _glowFor(String id) {
     switch (id) {
       case 'AI_ANALYTICS':
-        return const Color(0xFF8B83FF);
+        return AnalysisWorkspaceTheme.accent;
       case 'NEURAL_CHAT':
-        return const Color(0xFF53D9D0);
+        return AnalysisWorkspaceTheme.aqua;
       case 'PIPELINES':
       case 'PIVOT_EDITOR':
-        return const Color(0xFF78A9FF);
+        return AnalysisWorkspaceTheme.blue;
       case 'QUALITY':
       case 'LOGS':
-        return const Color(0xFFFFB86B);
+        return const Color(0xFFE8B98F);
       default:
         return const Color(0xFF78D9D0);
     }
@@ -97,10 +98,10 @@ class NavigationTabs extends StatelessWidget {
                   iconSize: 17,
                   labelFontSize: 8,
                   magnification: 1.08,
-                  selectedLabelColor: const Color(0xFF9FECE5),
-                  unselectedLabelColor: const Color(0xFF9EADC4),
-                  indicatorColor: const Color(0xFF6574C9).withValues(alpha: .34),
-                  interactionGlowColor: const Color(0xFF8B83FF),
+                  selectedLabelColor: AnalysisWorkspaceTheme.aqua,
+                  unselectedLabelColor: AnalysisWorkspaceTheme.textSecondary,
+                  indicatorColor: AnalysisWorkspaceTheme.accent.withValues(alpha: .25),
+                  interactionGlowColor: AnalysisWorkspaceTheme.accent,
                 ),
               ),
             ),
