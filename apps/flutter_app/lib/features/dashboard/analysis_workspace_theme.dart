@@ -166,7 +166,7 @@ class AnalysisWorkspaceTheme {
   }
 
   static Widget wrap(BuildContext context, Widget child) => Theme(
-    data: material(Theme.of(context)),
+    data: material(),
     child: CupertinoTheme(data: cupertino, child: child),
   );
 }
@@ -194,7 +194,7 @@ class AnalysisWorkspaceBackground extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [background, backgroundMid, Color(0xFF090E1B)],
+        colors: [AnalysisWorkspaceTheme.background, AnalysisWorkspaceTheme.backgroundMid, Color(0xFF090E1B)],
       ),
     ),
     child: Stack(
@@ -205,21 +205,21 @@ class AnalysisWorkspaceBackground extends StatelessWidget {
           top: -560,
           width: 1280,
           height: 1280,
-          child: IgnorePointer(child: _ambient(accentSoft)),
+          child: IgnorePointer(child: _ambient(AnalysisWorkspaceTheme.accentSoft)),
         ),
         Positioned(
           right: -520,
           bottom: -640,
           width: 1400,
           height: 1400,
-          child: IgnorePointer(child: _ambient(blue)),
+          child: IgnorePointer(child: _ambient(AnalysisWorkspaceTheme.blue)),
         ),
         Positioned(
           left: 100,
           bottom: -900,
           width: 1500,
           height: 1500,
-          child: IgnorePointer(child: _ambient(aqua)),
+          child: IgnorePointer(child: _ambient(AnalysisWorkspaceTheme.aqua)),
         ),
       ],
     ),
