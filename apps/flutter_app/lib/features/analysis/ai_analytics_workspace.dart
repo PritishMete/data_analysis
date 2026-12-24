@@ -79,7 +79,7 @@ class _AiAnalyticsWorkspaceState extends State<AiAnalyticsWorkspace> {
               selectedLabelColor: AnalysisWorkspaceTheme.aqua,
               unselectedLabelColor: AnalysisWorkspaceTheme.textSecondary,
               indicatorColor: AnalysisWorkspaceTheme.accentSoft.withValues(alpha: .34),
-              interactionGlowColor: const AnalysisWorkspaceTheme.accent,
+              interactionGlowColor: AnalysisWorkspaceTheme.accent,
             ),
           ),
           const SizedBox(height: 14),
