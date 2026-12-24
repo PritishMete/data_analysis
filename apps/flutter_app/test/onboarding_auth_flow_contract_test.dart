@@ -596,7 +596,7 @@ void main() {
   });
 
   test(
-    'password signup and change flows enforce at least eight characters',
+    'all website password creation and change flows enforce the shared policy',
     () {
       final sourceByFlow = <String, String>{
         'Sign in and signup': File('lib/features/auth/sign_in_screen.dart')
@@ -612,7 +612,7 @@ void main() {
       };
 
       for (final entry in sourceByFlow.entries) {
-        expect(entry.value, contains('password.length < 8'), reason: entry.key);
+        expect(entry.value, contains('insightFlowPasswordIsValid(password)'), reason: entry.key);
       }
     },
   );
