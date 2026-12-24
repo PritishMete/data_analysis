@@ -27,7 +27,7 @@ class AnalysisWorkspaceTheme {
     barBackgroundColor: Color(0xE611192A),
   );
 
-  static ThemeData material(ThemeData inherited) {
+  static ThemeData material() {
     final dark = ThemeData.dark(useMaterial3: true);
     final scheme = ColorScheme.dark(
       primary: accent,
