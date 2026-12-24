@@ -265,7 +265,7 @@ class _ChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textColor = isUser ? CupertinoAnalysisWorkspaceTheme.textPrimary : CupertinoColors.label.resolveFrom(context);
+    final textColor = isUser ? AnalysisWorkspaceTheme.textPrimary : CupertinoColors.label.resolveFrom(context);
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
