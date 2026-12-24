@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../dashboard/analysis_workspace_theme.dart';
+
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
 
 /// A transparent Material keeps chip ink and expandable result controls visible.
@@ -30,7 +32,7 @@ class ChatGlassSurface extends StatelessWidget {
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: Colors.white.withValues(alpha: .22)),
+          border: Border.all(color: AnalysisWorkspaceTheme.border),
         ),
         child: Material(
           type: MaterialType.transparency,
