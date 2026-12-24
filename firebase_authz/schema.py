@@ -23,6 +23,7 @@ ROLE_ALIASES = {
 
 ROLE_LEVELS = {
     "external_viewer": 10,
+    "analyst": 20,
     "data_analyst": 20,
     "senior_data_analyst": 20,
     "business_analyst": 20,
@@ -49,6 +50,8 @@ DEFAULT_ROLES = {
     "manager": {"data.view","analysis.run","worksheet.create","pivot.create","worksheet.modify","worksheet.delete","operation.undo.own","history.view","organization.view","membership.view","working_copy.view","working_copy.modify","working_copy.delete","dataset.copy.request","authorization.request.view","excel.mutate.working_copy","organization.section.create","team_lead.request"},
     "team_lead": {"data.view","analysis.run","worksheet.create","pivot.create","worksheet.modify","operation.undo.own","history.view","organization.view","membership.view","working_copy.view","working_copy.modify","working_copy.delete","dataset.copy.request","authorization.request.view","excel.mutate.working_copy"},
     "external_viewer": {"data.view","history.view","organization.view"},
+    # Legacy system role retained in the live database; keep its exact limited capability set.
+    "analyst": {"data.view","analysis.run","history.view","operation.undo.own","pivot.create","worksheet.create","worksheet.modify"},
     # Ordinary employees can work with authorized copies, but cannot manage users,
     # upload or mutate the protected original dataset, or administer permissions.
     "employee": {"data.view","analysis.run","worksheet.create","pivot.create","worksheet.modify","operation.undo.own","history.view","organization.view","working_copy.view","working_copy.modify","excel.mutate.working_copy"},

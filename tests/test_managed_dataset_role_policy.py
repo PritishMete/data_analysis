@@ -44,6 +44,7 @@ class _Db:
         self.owner_locations = ["branch-1"] if owner_locations is None else owner_locations
         self.protected = protected
         self.location_id = location_id
+        self.queries = []
 
     def __enter__(self):
         return self
@@ -54,6 +55,7 @@ class _Db:
     def execute(self, statement, params=None):
         sql = str(statement)
         params = params or {}
+        self.queries.append(sql)
         if "FROM manager_dataset_upload_grants g" in sql:
             return _Result(scalars=self.manager_upload_grants)
         if "FROM organizational_assignments oa" in sql and "oa.location_id=:location" in sql:
@@ -1166,3 +1168,31 @@ def test_manager_original_export_checks_live_approval(monkeypatch):
     with pytest.raises(AuthzError):
         download()
 
+
+
+
+def test_team_lead_delegation_lookup_revalidates_active_scoped_members(monkeypatch):
+    db = _Db(["team_lead"], grant=[])
+    monkeypatch.setattr(supabase_provider, "SessionLocal", _SessionFactory(db))
+    monkeypatch.setattr(
+        supabase_provider,
+        "authorization_context",
+        lambda claims, workspace_id: _context(["team_lead"]),
+    )
+
+    with pytest.raises(
+        supabase_provider.AuthzError,
+        match="not been authorized for copying",
+    ):
+        supabase_provider.authorize_dataset(
+            {"uid": "lead-1", "sub": "lead-1", "provider": "supabase"},
+            "workspace-1",
+            "dataset-1",
+            "dataset.create_working_copy",
+        )
+
+    delegation_sql = next(query for query in db.queries if "FROM delegations d" in query)
+    assert "jsonb_array_elements_text(d.member_principal_ids)" in delegation_sql
+    assert "member.status='active'" in delegation_sql
+    assert "approved.status='active'" in delegation_sql
+    assert "member_assignment.section_id IN" in delegation_sql

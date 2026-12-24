@@ -49,16 +49,30 @@ def _identity(claims: dict[str, Any]) -> tuple[str, str]:
 def _actor(db, claims: dict[str, Any], workspace_id: str) -> dict[str, Any]:
     provider, subject = _identity(claims)
     row = db.execute(text("""
-        SELECT p.principal_id, m.employee_id, m.status, o.organization_id, o.name AS organization_name
+        SELECT p.principal_id, m.employee_id, m.status,
+               o.organization_id, o.name AS organization_name,
+               o.status AS organization_status, w.workspace_id,
+               w.status AS workspace_status, b.status AS identity_status
         FROM identity_bindings b
         JOIN principals p ON p.principal_id=b.principal_id
         JOIN organization_members m ON m.principal_id=p.principal_id
         JOIN organizations o ON o.organization_id=m.organization_id
+        JOIN workspaces w ON w.workspace_id=m.workspace_id
+                         AND w.organization_id=m.organization_id
         WHERE b.provider=:provider AND b.provider_subject=:subject
           AND m.workspace_id=:workspace
           AND b.status='active'
+          AND m.status='active'
+          AND o.status='active'
+          AND w.status='active'
     """), {"provider": provider, "subject": subject, "workspace": workspace_id}).mappings().first()
-    if not row or row["status"] != "active":
+    if (
+        not row
+        or str(row["identity_status"] or "").lower() != "active"
+        or str(row["status"] or "").lower() != "active"
+        or str(row["organization_status"] or "").lower() != "active"
+        or str(row["workspace_status"] or "").lower() != "active"
+    ):
         raise AuthzError("Workspace authorization denied.")
     return dict(row)
 
@@ -522,6 +536,7 @@ def _management_ui_policy(role_id: str | None) -> dict[str, Any]:
         "management_tier": "member",
         "role_label": (
             "External Viewer" if role == "external_viewer"
+            else "Analyst" if role == "analyst"
             else "Employee"
         ),
         "scope_label": "Assigned workspace",
