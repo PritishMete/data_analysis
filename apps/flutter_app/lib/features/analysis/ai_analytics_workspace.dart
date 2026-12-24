@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../neural_chat/chat_glass_surface.dart';
-import '../../app_colors.dart';
+import '../dashboard/analysis_workspace_theme.dart';
 import '../dashboard/data_screen.dart';
 import '../neural_chat/chat_console.dart';
 import '../auth/management_shimmer.dart';
@@ -53,19 +53,19 @@ class _AiAnalyticsWorkspaceState extends State<AiAnalyticsWorkspace> {
                   icon: Icon(Icons.insights_outlined),
                   activeIcon: Icon(Icons.insights_rounded),
                   label: 'Snapshot',
-                  glowColor: Color(0xFF8B83FF),
+                  glowColor: AnalysisWorkspaceTheme.accent,
                 ),
                 GlassTab(
                   icon: Icon(Icons.description_outlined),
                   activeIcon: Icon(Icons.description_rounded),
                   label: 'Report',
-                  glowColor: Color(0xFF53D9D0),
+                  glowColor: AnalysisWorkspaceTheme.aqua,
                 ),
                 GlassTab(
                   icon: Icon(Icons.forum_outlined),
                   activeIcon: Icon(Icons.forum_rounded),
                   label: 'Ask Data',
-                  glowColor: Color(0xFF7EA7FF),
+                  glowColor: AnalysisWorkspaceTheme.blue,
                 ),
               ],
               selectedIndex: _selectedTab,
@@ -76,10 +76,10 @@ class _AiAnalyticsWorkspaceState extends State<AiAnalyticsWorkspace> {
               iconSize: 19,
               labelFontSize: 10,
               magnification: 1.12,
-              selectedLabelColor: const Color(0xFF9FECE5),
-              unselectedLabelColor: const Color(0xFF9EADC4),
-              indicatorColor: const Color(0xFF6574C9).withValues(alpha: .34),
-              interactionGlowColor: const Color(0xFF8B83FF),
+              selectedLabelColor: AnalysisWorkspaceTheme.aqua,
+              unselectedLabelColor: AnalysisWorkspaceTheme.textSecondary,
+              indicatorColor: AnalysisWorkspaceTheme.accentSoft.withValues(alpha: .34),
+              interactionGlowColor: AnalysisWorkspaceTheme.accent,
             ),
           ),
           const SizedBox(height: 14),
@@ -119,9 +119,9 @@ class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
   Widget _panel({required Widget child, bool report = false}) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: TechColors.panelBg.withValues(alpha: .84),
+      color: AnalysisWorkspaceTheme.surface.withValues(alpha: .84),
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: TechColors.borderMuted),
+      border: Border.all(color: AnalysisWorkspaceTheme.borderSoft),
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
@@ -180,7 +180,7 @@ class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
       const SizedBox(height: 10),
       Expanded(child: Container(
         decoration: BoxDecoration(
-          color: TechColors.panelBg.withValues(alpha: .65),
+          color: AnalysisWorkspaceTheme.surface.withValues(alpha: .65),
           borderRadius: BorderRadius.circular(12),
         ),
         padding: const EdgeInsets.all(16),
@@ -212,9 +212,9 @@ class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: TechColors.panelBg.withValues(alpha: .92),
+            color: AnalysisWorkspaceTheme.surface.withValues(alpha: .92),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: TechColors.borderMuted),
+            border: Border.all(color: AnalysisWorkspaceTheme.borderSoft),
           ),
           child: Row(children: [
             _line(46, 46, radius: 14),
@@ -299,19 +299,19 @@ class _AiHeader extends StatelessWidget {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF8B7CFF), Color(0xFF43D9D0)],
+                    colors: [AnalysisWorkspaceTheme.accent, AnalysisWorkspaceTheme.aqua],
                   ),
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF6D7CFF).withValues(alpha: .24),
+                      color: AnalysisWorkspaceTheme.accent.withValues(alpha: .24),
                       blurRadius: 22,
                       offset: const Offset(0, 8),
                     ),
                   ],
                 ),
                 child: const Icon(Icons.auto_awesome_rounded,
-                    color: Color(0xFF07111F), size: 24),
+                    color: AnalysisWorkspaceTheme.background, size: 24),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -321,7 +321,7 @@ class _AiHeader extends StatelessWidget {
                     const Text(
                       'AI ANALYST',
                       style: TextStyle(
-                        color: Color(0xFF8FE7E2),
+                        color: AnalysisWorkspaceTheme.aqua,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.8,
@@ -331,7 +331,7 @@ class _AiHeader extends StatelessWidget {
                     const Text(
                       'Find the story in your data.',
                       style: TextStyle(
-                        color: Color(0xFFF4F7FF),
+                        color: AnalysisWorkspaceTheme.textPrimary,
                         fontSize: 22,
                         height: 1.15,
                         fontWeight: FontWeight.w800,
@@ -342,7 +342,7 @@ class _AiHeader extends StatelessWidget {
                     const Text(
                       'Explore signals, build a report, and turn findings into your next decision.',
                       style: TextStyle(
-                        color: Color(0xFFB6C3D8),
+                        color: AnalysisWorkspaceTheme.textSecondary,
                         fontSize: 12,
                         height: 1.45,
                       ),
@@ -381,15 +381,15 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
     decoration: BoxDecoration(
-      color: TechColors.panelBg.withValues(alpha: 0.82),
+      color: AnalysisWorkspaceTheme.surface.withValues(alpha: 0.82),
       borderRadius: BorderRadius.circular(30),
-      border: Border.all(color: TechColors.borderMuted),
+      border: Border.all(color: AnalysisWorkspaceTheme.borderSoft),
     ),
     child: Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 13, color: TechColors.borderActive),
+      Icon(icon, size: 13, color: AnalysisWorkspaceTheme.accentSoft),
       const SizedBox(width: 5),
       Text(label, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: TechColors.textMuted, fontSize: 11)),
+          style: const TextStyle(color: AnalysisWorkspaceTheme.textMuted, fontSize: 11)),
     ]),
   );
 }
@@ -458,7 +458,7 @@ class _AnalysisPanel extends StatelessWidget {
           ? SingleChildScrollView(
               child: SelectableText(state.reportText!,
                   style: const TextStyle(
-                      color: TechColors.textPrimary,
+                      color: AnalysisWorkspaceTheme.textPrimary,
                       height: 1.45, fontSize: 12)),
             )
           : const _EmptyPrompt(
@@ -535,30 +535,31 @@ class _Panel extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => GlassContainer.card(
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: TechColors.panelBg.withValues(alpha: 0.84),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: TechColors.borderMuted),
-    ),
+    shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+    useOwnLayer: true,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          Icon(icon, size: 18, color: TechColors.borderActive),
+          Icon(icon, size: 18, color: AnalysisWorkspaceTheme.accentSoft),
           const SizedBox(width: 8),
           Expanded(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: const TextStyle(
-                  color: TechColors.textPrimary, fontSize: 14,
+                  color: AnalysisWorkspaceTheme.textPrimary, fontSize: 14,
                   fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
               Text(subtitle, style: const TextStyle(
-                  color: TechColors.textMuted, fontSize: 11)),
+                  color: AnalysisWorkspaceTheme.textMuted, fontSize: 11)),
             ],
           )),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            trailing!,
+          ],
         ]),
         const SizedBox(height: 12),
         Expanded(child: child),
@@ -580,20 +581,10 @@ class _AnalystPanel extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => GlassContainer.card(
     padding: const EdgeInsets.all(17),
-    decoration: BoxDecoration(
-      color: const Color(0xE8111C2D),
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xFF8190B5).withValues(alpha: .2)),
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0xFF5968B7).withValues(alpha: .08),
-          blurRadius: 24,
-          offset: const Offset(0, 10),
-        ),
-      ],
-    ),
+    shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+    useOwnLayer: true,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -602,24 +593,24 @@ class _AnalystPanel extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: const Color(0xFF7B8CFF).withValues(alpha: .14),
+              color: AnalysisWorkspaceTheme.accent.withValues(alpha: .14),
               borderRadius: BorderRadius.circular(11),
               border: Border.all(
-                color: const Color(0xFF7B8CFF).withValues(alpha: .22),
+                color: AnalysisWorkspaceTheme.accent.withValues(alpha: .22),
               ),
             ),
-            child: Icon(icon, size: 17, color: const Color(0xFF9DAAFF)),
+            child: Icon(icon, size: 17, color: AnalysisWorkspaceTheme.accent),
           ),
           const SizedBox(width: 11),
           Expanded(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: const TextStyle(
-                color: Color(0xFFF2F5FC), fontSize: 14,
+                color: AnalysisWorkspaceTheme.textPrimary, fontSize: 14,
                 fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
               Text(subtitle, style: const TextStyle(
-                color: Color(0xFF9EADC4), fontSize: 11)),
+                color: AnalysisWorkspaceTheme.textSecondary, fontSize: 11)),
             ],
           )),
         ]),
@@ -640,13 +631,13 @@ class _SnapshotRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 7),
     child: Row(children: [
-      Icon(icon, size: 16, color: TechColors.textMuted),
+      Icon(icon, size: 16, color: AnalysisWorkspaceTheme.textMuted),
       const SizedBox(width: 9),
       Expanded(child: Text(label,
-          style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
+          style: const TextStyle(color: AnalysisWorkspaceTheme.textMuted, fontSize: 12))),
       Flexible(child: Text(value, textAlign: TextAlign.end,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: TechColors.textPrimary,
+          style: const TextStyle(color: AnalysisWorkspaceTheme.textPrimary,
               fontSize: 12, fontWeight: FontWeight.w600))),
     ]),
   );
@@ -661,12 +652,12 @@ class _CountChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
     decoration: BoxDecoration(
-      color: TechColors.borderActive.withValues(alpha: 0.08),
+      color: AnalysisWorkspaceTheme.accentSoft.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: TechColors.borderActive.withValues(alpha: 0.2)),
+      border: Border.all(color: AnalysisWorkspaceTheme.accentSoft.withValues(alpha: 0.2)),
     ),
     child: Text('$label  $value', style: const TextStyle(
-        color: TechColors.textPrimary, fontSize: 11, fontWeight: FontWeight.w600)),
+        color: AnalysisWorkspaceTheme.textPrimary, fontSize: 11, fontWeight: FontWeight.w600)),
   );
 }
 
@@ -679,12 +670,12 @@ class _Notice extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
-      color: TechColors.statusRed.withValues(alpha: 0.08),
+      color: AnalysisWorkspaceTheme.error.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: TechColors.statusRed.withValues(alpha: 0.25)),
+      border: Border.all(color: AnalysisWorkspaceTheme.error.withValues(alpha: 0.25)),
     ),
     child: Text(message, style: const TextStyle(
-        color: TechColors.textPrimary, fontSize: 11)),
+        color: AnalysisWorkspaceTheme.textPrimary, fontSize: 11)),
   );
 }
 
@@ -699,13 +690,13 @@ class _EmptyPrompt extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 28, color: TechColors.textMuted),
+        Icon(icon, size: 28, color: AnalysisWorkspaceTheme.textMuted),
         const SizedBox(height: 9),
         Text(title, style: const TextStyle(
-            color: TechColors.textPrimary, fontWeight: FontWeight.w700)),
+            color: AnalysisWorkspaceTheme.textPrimary, fontWeight: FontWeight.w700)),
         const SizedBox(height: 5),
         Text(message, textAlign: TextAlign.center,
-            style: const TextStyle(color: TechColors.textMuted,
+            style: const TextStyle(color: AnalysisWorkspaceTheme.textMuted,
                 fontSize: 12, height: 1.4)),
       ]),
     ),

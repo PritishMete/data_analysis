@@ -1,8 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../../app_colors.dart';
-import '../../theme/flat_glass_settings.dart';
+import '../dashboard/analysis_workspace_theme.dart';
 
 class ChatMessageSurface extends StatelessWidget {
   const ChatMessageSurface({
@@ -20,10 +19,10 @@ class ChatMessageSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = detailed ? 17.0 : 16.0;
     final accent = detailed
-        ? TechColors.borderActive
-        : CupertinoColors.activeBlue;
+        ? AnalysisWorkspaceTheme.accentSoft
+        : AnalysisWorkspaceTheme.accent;
     return AdaptiveGlass(
-      settings: flatGlassSettings,
+      settings: AnalysisWorkspaceTheme.glassSettings,
       quality: GlassQuality.standard,
       allowElevation: false,
       shape: LiquidRoundedRectangle(borderRadius: radius),
@@ -36,7 +35,7 @@ class ChatMessageSurface extends StatelessWidget {
           color: isUser ? accent.withValues(alpha: detailed ? .16 : .48) : null,
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
-            color: CupertinoColors.white.withValues(alpha: .22),
+            color: AnalysisWorkspaceTheme.border,
           ),
         ),
         child: child,

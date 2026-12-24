@@ -22,7 +22,7 @@ import '../auth/management_navigation.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../app_colors.dart';
-import '../../tech_background.dart';
+import 'analysis_workspace_theme.dart';
 import '../../core/services/ai_command_executor.dart';
 import '../../core/services/agentic_command_executor.dart';
 import '../../core/services/transformation_manager.dart';
@@ -7050,7 +7050,9 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     if (kIsWeb) {
       SecureExcelLocalService.registerDialogContext(() => context);
     }
-    return Scaffold(
+    return AnalysisWorkspaceTheme.wrap(
+      context,
+      Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
       body: LiquidGlassScope(
@@ -7059,7 +7061,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             // ── Animated cyberpunk background — captured for glass refraction
             Positioned.fill(
               child: GlassBackgroundSource(
-                child: const TechAnimatedBackground(),
+                child: const AnalysisWorkspaceBackground(),
               ),
             ),
 
@@ -7175,7 +7177,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           ],
         ),
       ),
-    );
+    ));
   }
 
   // ── Glass app bar — replaces AppBar, sits inside the LiquidGlassScope ────

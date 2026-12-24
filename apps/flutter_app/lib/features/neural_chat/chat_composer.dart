@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../../theme/flat_glass_settings.dart';
+import '../dashboard/analysis_workspace_theme.dart';
 
 class ChatComposer extends StatefulWidget {
   const ChatComposer({
@@ -112,7 +112,7 @@ class _ChatComposerState extends State<ChatComposer> {
           useOwnLayer: true,
           // Standard passes the calibrated thickness through unchanged on web.
           quality: GlassQuality.standard,
-          settings: flatGlassSettings,
+          settings: AnalysisWorkspaceTheme.glassSettings,
           interactionBehavior: GlassInteractionBehavior.full,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           bottom: Padding(
@@ -125,7 +125,7 @@ class _ChatComposerState extends State<ChatComposer> {
                     icon: const Icon(
                       CupertinoIcons.paperclip,
                       size: 20,
-                      color: Colors.white70,
+                      color: AnalysisWorkspaceTheme.textSecondary,
                     ),
                     onPressed: widget.busy ? null : _pick,
                   ),
@@ -156,8 +156,8 @@ class _ChatComposerState extends State<ChatComposer> {
                             ? 'Waiting for response'
                             : 'Send message',
                         onPressed: ready && !widget.busy ? _submit : null,
-                        color: Colors.white,
-                        disabledColor: Colors.white38,
+                        color: AnalysisWorkspaceTheme.aqua,
+                        disabledColor: AnalysisWorkspaceTheme.textMuted,
                         icon: widget.busy
                             ? const CupertinoActivityIndicator()
                             : const Icon(

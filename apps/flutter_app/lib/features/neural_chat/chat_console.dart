@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'chat_glass_surface.dart';
 import '../dashboard/data_screen.dart';
+import '../dashboard/analysis_workspace_theme.dart';
 import 'chat_composer.dart';
 import 'chat_message_surface.dart';
 import 'key_picker.dart';
@@ -134,16 +135,16 @@ class ChatConsole extends StatelessWidget {
                   ListTile(
                     dense: true,
                     title: Text('Confidence: ${confidence ?? 'Needs review'}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                        style: const TextStyle(color: AnalysisWorkspaceTheme.textPrimary, fontWeight: FontWeight.w700)),
                   ),
                   if (details != null)
                     ExpansionTile(
-                      title: const Text('Verification details', style: TextStyle(color: Colors.white)),
+                      title: const Text('Verification details', style: TextStyle(color: AnalysisWorkspaceTheme.textPrimary)),
                       children: [
                         for (final entry in details.entries)
-                          ListTile(dense: true, title: Text(entry.key.replaceAll('_', ' '), style: const TextStyle(color: Colors.white70)), trailing: Text(entry.value == true ? 'Pass' : 'Review', style: TextStyle(color: entry.value == true ? Colors.greenAccent : Colors.orangeAccent))),
+                          ListTile(dense: true, title: Text(entry.key.replaceAll('_', ' '), style: const TextStyle(color: AnalysisWorkspaceTheme.textSecondary)), trailing: Text(entry.value == true ? 'Pass' : 'Review', style: TextStyle(color: entry.value == true ? AnalysisWorkspaceTheme.aqua : const Color(0xFFE8B98F)))),
                         if ((verification?['clarification_required'] == true) || verification?['warning'] != null)
-                          ListTile(dense: true, title: Text((verification?['warning'] ?? 'Clarification required').toString(), style: const TextStyle(color: Colors.orangeAccent))),
+                          ListTile(dense: true, title: Text((verification?['warning'] ?? 'Clarification required').toString(), style: const TextStyle(color: const Color(0xFFE8B98F)))),
                       ],
                     ),
                 ]),
@@ -173,15 +174,15 @@ class ChatConsole extends StatelessWidget {
             ),
             if (state.fills.isNotEmpty && state.keySource != null) ...[
               const SizedBox(height: 12),
-              const Text('Missing values (local only)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              const Text('Missing values (local only)', style: TextStyle(color: AnalysisWorkspaceTheme.textPrimary, fontWeight: FontWeight.bold)),
               for (final c in state.fills) ...[
                 const SizedBox(height: 10),
-                Text('${c.name} (${c.count} missing)', style: const TextStyle(color: Colors.white)),
-                Text(c.reason, style: const TextStyle(color: Colors.white70)),
+                Text('${c.name} (${c.count} missing)', style: const TextStyle(color: AnalysisWorkspaceTheme.textPrimary)),
+                Text(c.reason, style: const TextStyle(color: AnalysisWorkspaceTheme.textSecondary)),
                 DropdownButton<String>(
                   isExpanded: true,
                   dropdownColor: const Color(0xff233443),
-                  style: const TextStyle(color: Colors.white),
+                  style: const TextStyle(color: AnalysisWorkspaceTheme.textPrimary),
                   value: c.selected,
                   items: [for (final label in c.methods.keys)
                     DropdownMenuItem(value: label, child: Text(label, overflow: TextOverflow.ellipsis))],
@@ -190,23 +191,23 @@ class ChatConsole extends StatelessWidget {
                 ),
               ],
               SwitchListTile(
-                title: const Text('Remember statistical choices this session', style: TextStyle(color: Colors.white)),
-                subtitle: const Text('Turn off to clear preferences', style: TextStyle(color: Colors.white70)),
+                title: const Text('Remember statistical choices this session', style: TextStyle(color: AnalysisWorkspaceTheme.textPrimary)),
+                subtitle: const Text('Turn off to clear preferences', style: TextStyle(color: AnalysisWorkspaceTheme.textSecondary)),
                 value: state.rememberFills,
                 onChanged: state.filling ? null : state.rememberMethods,
               ),
               TextButton(onPressed: state.filling ? null : state.previewFills, child: const Text('Preview changes')),
-              if(state.fillPreview.isNotEmpty) Text(state.fillPreview, style: const TextStyle(color: Colors.white)),
+              if(state.fillPreview.isNotEmpty) Text(state.fillPreview, style: const TextStyle(color: AnalysisWorkspaceTheme.textPrimary)),
               if(state.fillHistory.isNotEmpty) ExpansionTile(
-                title: const Text('Session history', style: TextStyle(color: Colors.white)),
-                children: [for(final line in state.fillHistory) Text(line,style: const TextStyle(color: Colors.white70))],
+                title: const Text('Session history', style: TextStyle(color: AnalysisWorkspaceTheme.textPrimary)),
+                children: [for(final line in state.fillHistory) Text(line,style: const TextStyle(color: AnalysisWorkspaceTheme.textSecondary))],
               ),
               ElevatedButton(
                 onPressed: state.filling || !state.fills.any((c) => c.selected != 'Leave blank')
                     ? null : state.applyFills,
                 child: Text(state.filling ? 'Creating...' : 'Apply to new sheet'),
               ),
-              Text(state.fillStatus, style: const TextStyle(color: Colors.white)),
+              Text(state.fillStatus, style: const TextStyle(color: AnalysisWorkspaceTheme.textPrimary)),
             ],
           ],
         );
@@ -264,7 +265,7 @@ class _ChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textColor = isUser ? CupertinoColors.white : CupertinoColors.label.resolveFrom(context);
+    final textColor = isUser ? AnalysisWorkspaceTheme.textPrimary : CupertinoColors.label.resolveFrom(context);
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,

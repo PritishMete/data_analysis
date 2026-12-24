@@ -11,6 +11,7 @@ import '../../widgets/shared/dock_glass_material.dart'
     kDockRefractiveIndex,
     kDockSaturation;
 import 'data_screen.dart';
+import 'analysis_workspace_theme.dart';
 
 /// Wide glass pill that runs the configured transformation pipeline.
 ///
@@ -23,7 +24,7 @@ class ElectricTaskButton extends StatelessWidget {
   const ElectricTaskButton({super.key, required this.state});
 
   static const double _height = 56;
-  static const Color _accent = Color(0xFF64748B); // neutral slate
+  static const Color _accent = AnalysisWorkspaceTheme.accentSoft;
 
   @override
   Widget build(BuildContext context) {
