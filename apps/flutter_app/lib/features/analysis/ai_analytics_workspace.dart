@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../neural_chat/chat_glass_surface.dart';
 import '../../app_colors.dart';
@@ -9,22 +10,29 @@ import '../auth/management_shimmer.dart';
 /// Focused AI analysis surface that reuses DataScreenState's existing
 /// authenticated chat and report operations. Pipeline and data tools stay
 /// in their existing Data Screen destinations.
-class AiAnalyticsWorkspace extends StatelessWidget {
+class AiAnalyticsWorkspace extends StatefulWidget {
   final DataScreenState state;
   const AiAnalyticsWorkspace({super.key, required this.state});
 
   @override
+  State<AiAnalyticsWorkspace> createState() => _AiAnalyticsWorkspaceState();
+}
+
+class _AiAnalyticsWorkspaceState extends State<AiAnalyticsWorkspace> {
+  int _selectedTab = 0;
+
+  @override
   Widget build(BuildContext context) {
-    if (state.isLoading && state.analysisData == null) {
+    if (widget.state.isLoading && widget.state.analysisData == null) {
       return const _AiAnalyticsLoadingSkeleton();
     }
-    final summary = state.analysisData?['summary'];
+    final summary = widget.state.analysisData?['summary'];
     final rows = summary is Map ? summary['rows'] : null;
-    final rowCount = state.uploadedFile?.dataRowCount ??
+    final rowCount = widget.state.uploadedFile?.dataRowCount ??
         (rows is num ? rows.toInt() : null);
-    final source = state.dataSourceMode == DataSourceMode.uploadedFile
-        ? (state.currentFileName ?? 'Uploaded file')
-        : state.activeSheetName;
+    final source = widget.state.dataSourceMode == DataSourceMode.uploadedFile
+        ? (widget.state.currentFileName ?? 'Uploaded file')
+        : widget.state.activeSheetName;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -34,58 +42,65 @@ class AiAnalyticsWorkspace extends StatelessWidget {
           _AiHeader(
             source: source,
             rowCount: rowCount,
-            columns: state.detectedHeaders.length,
-            managed: state.isManagedDatasetSession,
+            columns: widget.state.detectedHeaders.length,
+            managed: widget.state.isManagedDatasetSession,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          Center(
+            child: GlassTabBar.bottom(
+              tabs: const [
+                GlassTab(
+                  icon: Icon(Icons.insights_outlined),
+                  activeIcon: Icon(Icons.insights_rounded),
+                  label: 'Snapshot',
+                  glowColor: Color(0xFF8B83FF),
+                ),
+                GlassTab(
+                  icon: Icon(Icons.description_outlined),
+                  activeIcon: Icon(Icons.description_rounded),
+                  label: 'Report',
+                  glowColor: Color(0xFF53D9D0),
+                ),
+                GlassTab(
+                  icon: Icon(Icons.forum_outlined),
+                  activeIcon: Icon(Icons.forum_rounded),
+                  label: 'Ask Data',
+                  glowColor: Color(0xFF7EA7FF),
+                ),
+              ],
+              selectedIndex: _selectedTab,
+              onTabSelected: (index) => setState(() => _selectedTab = index),
+              horizontalPadding: 8,
+              verticalPadding: 0,
+              barHeight: 56,
+              iconSize: 19,
+              labelFontSize: 10,
+              magnification: 1.12,
+              selectedLabelColor: const Color(0xFF9FECE5),
+              unselectedLabelColor: const Color(0xFF9EADC4),
+              indicatorColor: const Color(0xFF6574C9).withValues(alpha: .34),
+              interactionGlowColor: const Color(0xFF8B83FF),
+            ),
+          ),
+          const SizedBox(height: 14),
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                if (box.maxWidth < 820) {
-                  if (box.maxHeight < 620) {
-                    // On short screens, let the two work areas scroll rather
-                    // than squeezing report controls into an unusable sliver.
-                    return SingleChildScrollView(
-                      physics: state.isManagedDatasetSession ? const AlwaysScrollableScrollPhysics() : null,
-                      child: Column(
-                        children: [
-                          SizedBox(
-                            height: 380,
-                            child: _AnalysisPanel(state: state),
-                          ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            height: 520,
-                            child: _ConversationPanel(state: state),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  final chatHeight =
-                      (box.maxHeight * 0.64).clamp(270.0, 600.0).toDouble();
-                  return Column(
-                    children: [
-                      SizedBox(
-                        height: box.maxHeight - chatHeight - 10,
-                        child: _AnalysisPanel(state: state),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: chatHeight,
-                        child: _ConversationPanel(state: state),
-                      ),
-                    ],
+                final selectedContent = _selectedTab == 2
+                    ? _ConversationPanel(state: widget.state)
+                    : _AnalysisPanel(
+                        state: widget.state,
+                        selectedTab: _selectedTab,
+                      );
+                if (box.maxWidth < 820 && box.maxHeight < 520) {
+                  return SingleChildScrollView(
+                    physics: widget.state.isManagedDatasetSession
+                        ? const AlwaysScrollableScrollPhysics()
+                        : null,
+                    child: SizedBox(height: 520, child: selectedContent),
                   );
                 }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(flex: 5, child: _AnalysisPanel(state: state)),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 7, child: _ConversationPanel(state: state)),
-                  ],
-                );
+                return selectedContent;
               },
             ),
           ),
@@ -267,66 +282,89 @@ class _AiHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rowLabel = rowCount == null ? 'Rows not measured' : '$rowCount rows';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            TechColors.borderActive.withValues(alpha: 0.18),
-            TechColors.panelBg.withValues(alpha: 0.92),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: TechColors.borderActive.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Row(
+    return GlassContainer.card(
+      padding: const EdgeInsets.all(20),
+      shape: const LiquidRoundedSuperellipse(borderRadius: 22),
+            useOwnLayer: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: TechColors.borderActive.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.auto_awesome,
-                color: TechColors.borderActive, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('AI Analytics',
-                    style: TextStyle(
-                      color: TechColors.textPrimary,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                    )),
-                const SizedBox(height: 4),
-                const Text(
-                  'Understand findings, ask questions, and create useful reports.',
-                  style: TextStyle(color: TechColors.textMuted, fontSize: 12),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 6,
-                  children: [
-                    _Pill(icon: Icons.dataset_outlined,
-                        label: source.isEmpty ? 'Current data source' : source),
-                    _Pill(icon: Icons.table_rows_outlined, label: rowLabel),
-                    _Pill(icon: Icons.view_column_outlined, label: '$columns columns'),
-                    if (managed)
-                      const _Pill(icon: Icons.verified_user_outlined,
-                          label: 'Managed dataset'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF8B7CFF), Color(0xFF43D9D0)],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF6D7CFF).withValues(alpha: .24),
+                      blurRadius: 22,
+                      offset: const Offset(0, 8),
+                    ),
                   ],
                 ),
-              ],
-            ),
+                child: const Icon(Icons.auto_awesome_rounded,
+                    color: Color(0xFF07111F), size: 24),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'AI ANALYST',
+                      style: TextStyle(
+                        color: Color(0xFF8FE7E2),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.8,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    const Text(
+                      'Find the story in your data.',
+                      style: TextStyle(
+                        color: Color(0xFFF4F7FF),
+                        fontSize: 22,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -.55,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Explore signals, build a report, and turn findings into your next decision.',
+                      style: TextStyle(
+                        color: Color(0xFFB6C3D8),
+                        fontSize: 12,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _Pill(icon: Icons.dataset_outlined,
+                  label: source.isEmpty ? 'Current data source' : source),
+              _Pill(icon: Icons.table_rows_outlined, label: rowLabel),
+              _Pill(icon: Icons.view_column_outlined, label: '$columns columns'),
+              if (managed)
+                const _Pill(icon: Icons.verified_user_outlined,
+                    label: 'Managed dataset'),
+            ],
           ),
         ],
       ),
@@ -358,84 +396,76 @@ class _Pill extends StatelessWidget {
 
 class _AnalysisPanel extends StatelessWidget {
   final DataScreenState state;
-  const _AnalysisPanel({required this.state});
+  final int selectedTab;
+  const _AnalysisPanel({required this.state, required this.selectedTab});
 
   @override
   Widget build(BuildContext context) {
     final report = state.aiReport;
     final summary = state.analysisData?['summary'];
     final rows = summary is Map ? summary['rows'] : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          flex: 6,
-          child: _Panel(
-            title: 'Analysis snapshot',
-            subtitle: 'Signals from the current analysis, not a second dashboard.',
-            icon: Icons.insights_outlined,
-            child: ListView(
-              children: [
-                _SnapshotRow(label: 'Detected columns',
-                    value: state.detectedHeaders.length.toString(),
-                    icon: Icons.view_column_outlined),
-                _SnapshotRow(label: 'Rows analyzed',
-                    value: rows is num ? rows.toString() : 'Not available',
-                    icon: Icons.table_rows_outlined),
-                _SnapshotRow(label: 'Report status',
-                    value: state.isGeneratingReport
-                        ? 'Generating'
-                        : report == null ? 'Not generated' : 'Ready',
-                    icon: Icons.description_outlined),
-                const SizedBox(height: 12),
-                Wrap(spacing: 7, runSpacing: 7, children: [
-                  _CountChip(label: 'KPIs', value: report?.detectedKpis.length ?? 0),
-                  _CountChip(label: 'Outliers', value: report?.outliers.length ?? 0),
-                  _CountChip(label: 'Recommendations',
-                      value: report?.recommendations.length ?? 0),
-                ]),
-                if (state.reportError?.isNotEmpty == true) ...[
-                  const SizedBox(height: 10),
-                  _Notice(message: state.reportError!),
-                ],
-                if (state.detailAnalysisError?.isNotEmpty == true) ...[
-                  const SizedBox(height: 8),
-                  _Notice(message: state.detailAnalysisError!),
-                ],
-              ],
-            ),
-          ),
+    if (selectedTab == 0) {
+      return _AnalystPanel(
+        title: 'Analysis snapshot',
+        subtitle: 'Signals from the current analysis, not a second dashboard.',
+        icon: Icons.insights_outlined,
+        child: ListView(
+          children: [
+            _SnapshotRow(label: 'Detected columns',
+                value: state.detectedHeaders.length.toString(),
+                icon: Icons.view_column_outlined),
+            _SnapshotRow(label: 'Rows analyzed',
+                value: rows is num ? rows.toString() : 'Not available',
+                icon: Icons.table_rows_outlined),
+            _SnapshotRow(label: 'Report status',
+                value: state.isGeneratingReport
+                    ? 'Generating'
+                    : report == null ? 'Not generated' : 'Ready',
+                icon: Icons.description_outlined),
+            const SizedBox(height: 12),
+            Wrap(spacing: 7, runSpacing: 7, children: [
+              _CountChip(label: 'KPIs', value: report?.detectedKpis.length ?? 0),
+              _CountChip(label: 'Outliers', value: report?.outliers.length ?? 0),
+              _CountChip(label: 'Recommendations',
+                  value: report?.recommendations.length ?? 0),
+            ]),
+            if (state.reportError?.isNotEmpty == true) ...[
+              const SizedBox(height: 10),
+              _Notice(message: state.reportError!),
+            ],
+            if (state.detailAnalysisError?.isNotEmpty == true) ...[
+              const SizedBox(height: 8),
+              _Notice(message: state.detailAnalysisError!),
+            ],
+          ],
         ),
-        const SizedBox(height: 12),
-        Expanded(
-          flex: 5,
-          child: _Panel(
-            title: 'Report & next steps',
-            subtitle: 'Generate a report through the existing analysis flow.',
-            icon: Icons.summarize_outlined,
-            trailing: FilledButton.tonalIcon(
-              onPressed: state.isGeneratingReport ? null : state.generateReport,
-              icon: state.isGeneratingReport
-                  ? const SizedBox(width: 15, height: 15,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.play_arrow, size: 17),
-              label: Text(state.isGeneratingReport ? 'Working' : 'Generate'),
+      );
+    }
+
+    return _Panel(
+      title: 'Report & next steps',
+      subtitle: 'Generate a report through the existing analysis flow.',
+      icon: Icons.summarize_outlined,
+      trailing: FilledButton.tonalIcon(
+        onPressed: state.isGeneratingReport ? null : state.generateReport,
+        icon: state.isGeneratingReport
+            ? const SizedBox(width: 15, height: 15,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.play_arrow, size: 17),
+        label: Text(state.isGeneratingReport ? 'Working' : 'Generate'),
+      ),
+      child: state.reportText?.isNotEmpty == true
+          ? SingleChildScrollView(
+              child: SelectableText(state.reportText!,
+                  style: const TextStyle(
+                      color: TechColors.textPrimary,
+                      height: 1.45, fontSize: 12)),
+            )
+          : const _EmptyPrompt(
+              icon: Icons.auto_awesome_outlined,
+              title: 'No report yet',
+              message: 'Generate a report when you are ready to turn the current analysis into a summary.',
             ),
-            child: state.reportText?.isNotEmpty == true
-                ? SingleChildScrollView(
-                    child: SelectableText(state.reportText!,
-                        style: const TextStyle(
-                            color: TechColors.textPrimary,
-                            height: 1.45, fontSize: 12)),
-                  )
-                : const _EmptyPrompt(
-                    icon: Icons.auto_awesome_outlined,
-                    title: 'No report yet',
-                    message: 'Generate a report when you are ready to turn the current analysis into a summary.',
-                  ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -529,9 +559,71 @@ class _Panel extends StatelessWidget {
                   color: TechColors.textMuted, fontSize: 11)),
             ],
           )),
-          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         ]),
         const SizedBox(height: 12),
+        Expanded(child: child),
+      ],
+    ),
+  );
+}
+
+class _AnalystPanel extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Widget child;
+  const _AnalystPanel({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(17),
+    decoration: BoxDecoration(
+      color: const Color(0xE8111C2D),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: const Color(0xFF8190B5).withValues(alpha: .2)),
+      boxShadow: [
+        BoxShadow(
+          color: const Color(0xFF5968B7).withValues(alpha: .08),
+          blurRadius: 24,
+          offset: const Offset(0, 10),
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFF7B8CFF).withValues(alpha: .14),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: const Color(0xFF7B8CFF).withValues(alpha: .22),
+              ),
+            ),
+            child: Icon(icon, size: 17, color: const Color(0xFF9DAAFF)),
+          ),
+          const SizedBox(width: 11),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(
+                color: Color(0xFFF2F5FC), fontSize: 14,
+                fontWeight: FontWeight.w700)),
+              const SizedBox(height: 3),
+              Text(subtitle, style: const TextStyle(
+                color: Color(0xFF9EADC4), fontSize: 11)),
+            ],
+          )),
+        ]),
+        const SizedBox(height: 15),
         Expanded(child: child),
       ],
     ),
