@@ -4476,10 +4476,38 @@ class _ManagementShellState extends State<ManagementShell> {
         );
         final account = Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(
-            tooltip: 'Audit activity',
-            onPressed: _sectionAllowed(ManagementSection.audit)
-                ? () => setState(() => section = ManagementSection.audit)
-                : null,
+            tooltip: 'Notifications',
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                backgroundColor: _figmaPanel,
+                title: const Text('Notifications', style: TextStyle(color: _figmaText)),
+                content: const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.notifications_none_rounded, size: 34, color: _figmaViolet),
+                    SizedBox(height: 12),
+                    Text("You're all caught up", style: TextStyle(color: _figmaText, fontWeight: FontWeight.w600)),
+                    SizedBox(height: 6),
+                    Text('New workspace notifications will appear here.', textAlign: TextAlign.center, style: TextStyle(color: _figmaMuted)),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Close'),
+                  ),
+                  if (_sectionAllowed(ManagementSection.audit))
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(dialogContext);
+                        setState(() => section = ManagementSection.audit);
+                      },
+                      child: const Text('Audit activity'),
+                    ),
+                ],
+              ),
+            ),
             icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF24D6F5), size: 23),
           ).withManagementGlass(radius: 24),
           const SizedBox(width: 6),
@@ -5571,7 +5599,37 @@ class _ManagementShellState extends State<ManagementShell> {
       bottom: 0,
       child: WorkspaceRefresh(onRefresh: _pullRefresh, child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        child: ManagementPageContent(child: content),
+        child: AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.012),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey<String>(
+                _waitingForContent ? 'loading-${section.name}' :
+                _contentError != null ? 'error-${section.name}' : 'ready-${section.name}',
+              ),
+              child: ManagementPageContent(child: content),
+            ),
+          ),
+        ),
       )),
     );
   }

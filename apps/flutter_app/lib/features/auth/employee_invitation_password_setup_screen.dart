@@ -54,10 +54,10 @@ class _EmployeeInvitationPasswordSetupScreenState
     }
     final password = _password.text;
     final confirm = _confirm.text;
-    if (password.length < 8) {
+    if (!insightFlowPasswordIsValid(password)) {
       setState(() {
         _error = true;
-        _message = 'Choose a password with at least 8 characters.';
+        _message = 'Use at least 8 characters with uppercase, lowercase, a number and a special character.';
       });
       return;
     }
@@ -194,6 +194,8 @@ class _EmployeeInvitationPasswordSetupScreenState
           enabled: !_busy,
           obscureText: _obscure,
         ),
+        const SizedBox(height: 8),
+        FigmaAuthPasswordRequirements(controller: _password),
         const SizedBox(height: 10),
         const FigmaAuthLabel('CONFIRM PASSWORD'),
         const SizedBox(height: 6),

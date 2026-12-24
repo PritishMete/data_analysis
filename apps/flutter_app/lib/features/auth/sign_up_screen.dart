@@ -41,8 +41,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return;
     }
 
-    if (password.length < 8) {
-      setState(() => _error = 'Password must be at least 8 characters.');
+    if (!insightFlowPasswordIsValid(password)) {
+      setState(() => _error = 'Use at least 8 characters with uppercase, lowercase, a number and a special character.');
       return;
     }
 
@@ -113,6 +113,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
           textInputAction: TextInputAction.next,
           enabled: !_loading,
         ),
+        const SizedBox(height: 8),
+        FigmaAuthPasswordRequirements(controller: _passwordController),
         const SizedBox(height: 12),
         const FigmaAuthLabel('Confirm password'),
         FigmaAuthPasswordField(

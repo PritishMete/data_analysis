@@ -22,6 +22,8 @@ import 'dataset_upload_dialog.dart';
 import 'management_navigation.dart';
 import 'workspace_refresh.dart';
 import 'management_shimmer.dart';
+import 'hold_to_delete_button.dart';
+import 'particle_feedback.dart';
 
 class ManagedDatasetAccessWorkspace extends StatefulWidget {
   const ManagedDatasetAccessWorkspace({
@@ -2378,6 +2380,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       setState(() { selected = null; profile = null; rows = []; offset = 0; });
       await _load();
       _snack('Dataset deleted.');
+      showParticleFeedback(context);
     } catch (e) {
       _snack(e, GlassToastType.error);
     } finally {
@@ -3366,7 +3369,12 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
             _action('NEW VERSION', Icons.upload_file_outlined, () => _upload(datasetId: d['dataset_id']?.toString())),
           if (!widget.readOnly && _requiresManagerUploadGrant && _managerHasUploadGrantFor(d))
             _action('SUBMIT PROPOSAL', Icons.rate_review_outlined, () => _submitProposal(d['dataset_id']?.toString() ?? ''), active: true),
-          if (canDelete) _action('DELETE', Icons.delete_outline, _deleteDataset),
+          if (canDelete)
+            HoldToDeleteButton(
+              label: 'Hold to delete dataset',
+              enabled: !_deletingDataset,
+              onConfirmed: _deleteDataset,
+            ),
         ],
       ])),
       const SizedBox(height: 12),
