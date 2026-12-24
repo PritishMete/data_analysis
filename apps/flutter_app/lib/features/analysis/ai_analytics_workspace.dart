@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../neural_chat/chat_glass_surface.dart';
-import '../../app_colors.dart';
+import '../dashboard/analysis_workspace_theme.dart';
 import '../dashboard/data_screen.dart';
 import '../neural_chat/chat_console.dart';
 import '../auth/management_shimmer.dart';
@@ -119,9 +119,9 @@ class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
   Widget _panel({required Widget child, bool report = false}) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: TechColors.panelBg.withValues(alpha: .84),
+      color: AnalysisWorkspaceTheme.surface.withValues(alpha: .84),
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: TechColors.borderMuted),
+      border: Border.all(color: AnalysisWorkspaceTheme.borderSoft),
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
@@ -180,7 +180,7 @@ class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
       const SizedBox(height: 10),
       Expanded(child: Container(
         decoration: BoxDecoration(
-          color: TechColors.panelBg.withValues(alpha: .65),
+          color: AnalysisWorkspaceTheme.surface.withValues(alpha: .65),
           borderRadius: BorderRadius.circular(12),
         ),
         padding: const EdgeInsets.all(16),
@@ -212,9 +212,9 @@ class _AiAnalyticsLoadingSkeleton extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: TechColors.panelBg.withValues(alpha: .92),
+            color: AnalysisWorkspaceTheme.surface.withValues(alpha: .92),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: TechColors.borderMuted),
+            border: Border.all(color: AnalysisWorkspaceTheme.borderSoft),
           ),
           child: Row(children: [
             _line(46, 46, radius: 14),
@@ -381,15 +381,15 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
     decoration: BoxDecoration(
-      color: TechColors.panelBg.withValues(alpha: 0.82),
+      color: AnalysisWorkspaceTheme.surface.withValues(alpha: 0.82),
       borderRadius: BorderRadius.circular(30),
-      border: Border.all(color: TechColors.borderMuted),
+      border: Border.all(color: AnalysisWorkspaceTheme.borderSoft),
     ),
     child: Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 13, color: TechColors.borderActive),
+      Icon(icon, size: 13, color: AnalysisWorkspaceTheme.accentSoft),
       const SizedBox(width: 5),
       Text(label, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: TechColors.textMuted, fontSize: 11)),
+          style: const TextStyle(color: AnalysisWorkspaceTheme.textMuted, fontSize: 11)),
     ]),
   );
 }
@@ -458,7 +458,7 @@ class _AnalysisPanel extends StatelessWidget {
           ? SingleChildScrollView(
               child: SelectableText(state.reportText!,
                   style: const TextStyle(
-                      color: TechColors.textPrimary,
+                      color: AnalysisWorkspaceTheme.textPrimary,
                       height: 1.45, fontSize: 12)),
             )
           : const _EmptyPrompt(
@@ -538,25 +538,25 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: TechColors.panelBg.withValues(alpha: 0.84),
+      color: AnalysisWorkspaceTheme.surface.withValues(alpha: 0.84),
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: TechColors.borderMuted),
+      border: Border.all(color: AnalysisWorkspaceTheme.borderSoft),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          Icon(icon, size: 18, color: TechColors.borderActive),
+          Icon(icon, size: 18, color: AnalysisWorkspaceTheme.accentSoft),
           const SizedBox(width: 8),
           Expanded(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: const TextStyle(
-                  color: TechColors.textPrimary, fontSize: 14,
+                  color: AnalysisWorkspaceTheme.textPrimary, fontSize: 14,
                   fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
               Text(subtitle, style: const TextStyle(
-                  color: TechColors.textMuted, fontSize: 11)),
+                  color: AnalysisWorkspaceTheme.textMuted, fontSize: 11)),
             ],
           )),
         ]),
@@ -640,13 +640,13 @@ class _SnapshotRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 7),
     child: Row(children: [
-      Icon(icon, size: 16, color: TechColors.textMuted),
+      Icon(icon, size: 16, color: AnalysisWorkspaceTheme.textMuted),
       const SizedBox(width: 9),
       Expanded(child: Text(label,
-          style: const TextStyle(color: TechColors.textMuted, fontSize: 12))),
+          style: const TextStyle(color: AnalysisWorkspaceTheme.textMuted, fontSize: 12))),
       Flexible(child: Text(value, textAlign: TextAlign.end,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: TechColors.textPrimary,
+          style: const TextStyle(color: AnalysisWorkspaceTheme.textPrimary,
               fontSize: 12, fontWeight: FontWeight.w600))),
     ]),
   );
@@ -661,12 +661,12 @@ class _CountChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
     decoration: BoxDecoration(
-      color: TechColors.borderActive.withValues(alpha: 0.08),
+      color: AnalysisWorkspaceTheme.accentSoft.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: TechColors.borderActive.withValues(alpha: 0.2)),
+      border: Border.all(color: AnalysisWorkspaceTheme.accentSoft.withValues(alpha: 0.2)),
     ),
     child: Text('$label  $value', style: const TextStyle(
-        color: TechColors.textPrimary, fontSize: 11, fontWeight: FontWeight.w600)),
+        color: AnalysisWorkspaceTheme.textPrimary, fontSize: 11, fontWeight: FontWeight.w600)),
   );
 }
 
@@ -679,12 +679,12 @@ class _Notice extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
-      color: TechColors.statusRed.withValues(alpha: 0.08),
+      color: AnalysisWorkspaceTheme.error.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: TechColors.statusRed.withValues(alpha: 0.25)),
+      border: Border.all(color: AnalysisWorkspaceTheme.error.withValues(alpha: 0.25)),
     ),
     child: Text(message, style: const TextStyle(
-        color: TechColors.textPrimary, fontSize: 11)),
+        color: AnalysisWorkspaceTheme.textPrimary, fontSize: 11)),
   );
 }
 
@@ -699,13 +699,13 @@ class _EmptyPrompt extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 28, color: TechColors.textMuted),
+        Icon(icon, size: 28, color: AnalysisWorkspaceTheme.textMuted),
         const SizedBox(height: 9),
         Text(title, style: const TextStyle(
-            color: TechColors.textPrimary, fontWeight: FontWeight.w700)),
+            color: AnalysisWorkspaceTheme.textPrimary, fontWeight: FontWeight.w700)),
         const SizedBox(height: 5),
         Text(message, textAlign: TextAlign.center,
-            style: const TextStyle(color: TechColors.textMuted,
+            style: const TextStyle(color: AnalysisWorkspaceTheme.textMuted,
                 fontSize: 12, height: 1.4)),
       ]),
     ),
