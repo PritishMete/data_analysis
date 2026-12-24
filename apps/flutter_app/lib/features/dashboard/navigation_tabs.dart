@@ -11,13 +11,13 @@ import '../../core/interop/office_host.dart';
 /// Shared glass preset retained for the Management Cell navigation surface.
 const kInsightFlowNavigationGlassSettings = LiquidGlassSettings(
   thickness: 20,
-  blur: 20,
-  glassColor: Color(0x26FFFFFF),
+  blur: 14,
+  glassColor: Color(0x1FFFFFFF),
   lightAngle: 0.75 * math.pi,
-  lightIntensity: 0.7,
-  ambientStrength: 0.5,
+  lightIntensity: 0.8,
+  ambientStrength: 0.4,
   saturation: 1.2,
-  refractiveIndex: 1.2,
+  refractiveIndex: 0.9,
   chromaticAberration: 0.0,
 );
 
