@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../neural_chat/chat_glass_surface.dart';
 import '../../app_colors.dart';
@@ -267,66 +268,89 @@ class _AiHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rowLabel = rowCount == null ? 'Rows not measured' : '$rowCount rows';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            TechColors.borderActive.withValues(alpha: 0.18),
-            TechColors.panelBg.withValues(alpha: 0.92),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: TechColors.borderActive.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Row(
+    return GlassContainer.card(
+      padding: const EdgeInsets.all(20),
+      shape: const LiquidRoundedSuperellipse(borderRadius: 22),
+      surfaceStyle: GlassSurfaceStyle.glass,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: TechColors.borderActive.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.auto_awesome,
-                color: TechColors.borderActive, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('AI Analytics',
-                    style: TextStyle(
-                      color: TechColors.textPrimary,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                    )),
-                const SizedBox(height: 4),
-                const Text(
-                  'Understand findings, ask questions, and create useful reports.',
-                  style: TextStyle(color: TechColors.textMuted, fontSize: 12),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 6,
-                  children: [
-                    _Pill(icon: Icons.dataset_outlined,
-                        label: source.isEmpty ? 'Current data source' : source),
-                    _Pill(icon: Icons.table_rows_outlined, label: rowLabel),
-                    _Pill(icon: Icons.view_column_outlined, label: '$columns columns'),
-                    if (managed)
-                      const _Pill(icon: Icons.verified_user_outlined,
-                          label: 'Managed dataset'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF8B7CFF), Color(0xFF43D9D0)],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF6D7CFF).withValues(alpha: .24),
+                      blurRadius: 22,
+                      offset: const Offset(0, 8),
+                    ),
                   ],
                 ),
-              ],
-            ),
+                child: const Icon(Icons.auto_awesome_rounded,
+                    color: Color(0xFF07111F), size: 24),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'AI ANALYST',
+                      style: TextStyle(
+                        color: Color(0xFF8FE7E2),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.8,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    const Text(
+                      'Find the story in your data.',
+                      style: TextStyle(
+                        color: Color(0xFFF4F7FF),
+                        fontSize: 22,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -.55,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Explore signals, build a report, and turn findings into your next decision.',
+                      style: TextStyle(
+                        color: Color(0xFFB6C3D8),
+                        fontSize: 12,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _Pill(icon: Icons.dataset_outlined,
+                  label: source.isEmpty ? 'Current data source' : source),
+              _Pill(icon: Icons.table_rows_outlined, label: rowLabel),
+              _Pill(icon: Icons.view_column_outlined, label: '$columns columns'),
+              if (managed)
+                const _Pill(icon: Icons.verified_user_outlined,
+                    label: 'Managed dataset'),
+            ],
           ),
         ],
       ),
@@ -370,7 +394,7 @@ class _AnalysisPanel extends StatelessWidget {
       children: [
         Expanded(
           flex: 6,
-          child: _Panel(
+          child: _AnalystPanel(
             title: 'Analysis snapshot',
             subtitle: 'Signals from the current analysis, not a second dashboard.',
             icon: Icons.insights_outlined,
@@ -409,7 +433,7 @@ class _AnalysisPanel extends StatelessWidget {
         const SizedBox(height: 12),
         Expanded(
           flex: 5,
-          child: _Panel(
+          child: _AnalystPanel(
             title: 'Report & next steps',
             subtitle: 'Generate a report through the existing analysis flow.',
             icon: Icons.summarize_outlined,
@@ -532,6 +556,64 @@ class _Panel extends StatelessWidget {
           if (trailing != null) ...[const SizedBox(width: 8), trailing!],
         ]),
         const SizedBox(height: 12),
+        Expanded(child: child),
+      ],
+    ),
+  );
+}
+
+class _AnalystPanel extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Widget child;
+  final Widget? trailing;
+
+  const _AnalystPanel({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.child,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) => GlassContainer.card(
+    padding: const EdgeInsets.all(17),
+    shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+    surfaceStyle: GlassSurfaceStyle.solid,
+    color: const Color(0xFF111C2D),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFF7B8CFF).withValues(alpha: .14),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: const Color(0xFF7B8CFF).withValues(alpha: .22),
+              ),
+            ),
+            child: Icon(icon, size: 17, color: const Color(0xFF9DAAFF)),
+          ),
+          const SizedBox(width: 11),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(
+                color: Color(0xFFF2F5FC), fontSize: 14,
+                fontWeight: FontWeight.w750)),
+              const SizedBox(height: 3),
+              Text(subtitle, style: const TextStyle(
+                color: Color(0xFF9EADC4), fontSize: 11)),
+            ],
+          )),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+        ]),
+        const SizedBox(height: 15),
         Expanded(child: child),
       ],
     ),
