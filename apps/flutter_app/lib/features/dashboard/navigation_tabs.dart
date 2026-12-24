@@ -66,7 +66,7 @@ class NavigationTabs extends StatelessWidget {
         final contentWidth = math.max(
           constraints.maxWidth,
           state.views.length * _tabWidth,
-        );
+        ).toDouble();
         return SizedBox(
           height: 76,
           child: SingleChildScrollView(
