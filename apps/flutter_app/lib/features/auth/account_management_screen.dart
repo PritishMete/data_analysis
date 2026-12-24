@@ -10,6 +10,8 @@ import 'dart:convert';
 import '../../core/auth/supabase_auth_service.dart';
 import '../expenses/personal_expenses.dart';
 import 'auth_glass_widgets.dart';
+import 'figma_auth_widgets.dart' show FigmaAuthPasswordRequirements, insightFlowPasswordIsValid;
+import 'hold_to_delete_button.dart';
 
 class AccountManagementScreen extends StatefulWidget {
   const AccountManagementScreen({super.key});
@@ -149,10 +151,10 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
 
   Future<void> _changePassword() async {
     final password = _newPasswordController.text;
-    if (password.length < 8 ||
+    if (!insightFlowPasswordIsValid(password) ||
         password != _confirmPasswordController.text) {
       _setMessage(
-        'Enter matching passwords with at least 8 characters.',
+        'Use at least 8 characters with uppercase, lowercase, a number and a special character, then confirm the same password.',
         error: true,
       );
       return;
@@ -374,6 +376,8 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
           quality: passwordQuality,
         ),
         const SizedBox(height: 8),
+        FigmaAuthPasswordRequirements(controller: _newPasswordController),
+        const SizedBox(height: 8),
         GlassPasswordField(
           controller: _confirmPasswordController,
           placeholder: 'Confirm new password',
@@ -429,12 +433,10 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
           AuthGlassMessage(text: _message!, error: _error),
         ],
         const SizedBox(height: 18),
-        TextButton(
-          onPressed: _busy ? null : _deleteAccount,
-          child: const Text(
-            'Delete account',
-            style: TextStyle(color: CupertinoColors.destructiveRed),
-          ),
+        HoldToDeleteButton(
+          label: 'Hold to delete account',
+          enabled: !_busy,
+          onConfirmed: _deleteAccount,
         ),
         TextButton(
           onPressed: _busy ? null : InsightFlowSupabaseAuthService.signOut,

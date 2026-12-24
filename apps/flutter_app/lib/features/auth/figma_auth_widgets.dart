@@ -224,6 +224,81 @@ class _FigmaAuthPasswordFieldState extends State<FigmaAuthPasswordField> {
   );
 }
 
+/// Password policy shared by every website password-creation and change flow.
+bool insightFlowPasswordIsValid(String password) =>
+    password.length >= 8 &&
+    RegExp(r'[A-Z]').hasMatch(password) &&
+    RegExp(r'[a-z]').hasMatch(password) &&
+    RegExp(r'[0-9]').hasMatch(password) &&
+    RegExp(r'[^A-Za-z0-9]').hasMatch(password);
+
+class FigmaAuthPasswordRequirements extends StatelessWidget {
+  const FigmaAuthPasswordRequirements({super.key, required this.controller});
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: controller,
+    builder: (context, _) {
+      final value = controller.text;
+      final checks = <(String, bool)>[
+        ('At least 8 characters', value.length >= 8),
+        ('One uppercase letter', RegExp(r'[A-Z]').hasMatch(value)),
+        ('One lowercase letter', RegExp(r'[a-z]').hasMatch(value)),
+        ('One number', RegExp(r'[0-9]').hasMatch(value)),
+        ('One special character', RegExp(r'[^A-Za-z0-9]').hasMatch(value)),
+      ];
+      final passed = checks.where((item) => item.$2).length;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    minHeight: 5,
+                    value: passed / checks.length,
+                    backgroundColor: FigmaAuthColors.line,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      passed == checks.length
+                          ? FigmaAuthColors.primary
+                          : FigmaAuthColors.violet,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Text('$passed/5', style: const TextStyle(
+                color: FigmaAuthColors.muted, fontSize: 11,
+              )),
+            ],
+          ),
+          const SizedBox(height: 9),
+          ...checks.map((item) => Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Row(
+              children: [
+                Icon(
+                  item.$2 ? Icons.check_circle : Icons.circle_outlined,
+                  size: 14,
+                  color: item.$2 ? FigmaAuthColors.primary : FigmaAuthColors.muted,
+                ),
+                const SizedBox(width: 8),
+                Text(item.$1, style: TextStyle(
+                  color: item.$2 ? FigmaAuthColors.text : FigmaAuthColors.muted,
+                  fontSize: 11,
+                )),
+              ],
+            ),
+          )),
+        ],
+      );
+    },
+  );
+}
+
 class FigmaAuthSelectField extends StatelessWidget {
   const FigmaAuthSelectField({
     super.key, required this.label, required this.value,

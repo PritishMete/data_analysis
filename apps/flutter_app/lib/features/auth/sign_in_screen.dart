@@ -285,9 +285,9 @@ class _SignInScreenState extends State<SignInScreen> {
       });
       return;
     }
-    if (password.length < 8) {
+    if (!insightFlowPasswordIsValid(password)) {
       setState(() {
-        _error = 'Password must be at least 8 characters.';
+        _error = 'Use at least 8 characters with uppercase, lowercase, a number and a special character.';
         _messageIsError = true;
       });
       return;
@@ -685,6 +685,8 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
           onSubmitted: () => FocusScope.of(context).nextFocus(),
         ),
+        const SizedBox(height: 8),
+        FigmaAuthPasswordRequirements(controller: _passwordController),
         const SizedBox(height: 16),
         _figmaAuthField(
           controller: _confirmController, label: 'Confirm password', hint: 'Confirm password',

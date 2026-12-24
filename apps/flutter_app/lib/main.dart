@@ -166,7 +166,14 @@ class InsightFlowApp extends StatelessWidget {
             // state into a release-only null-check crash and blank page.
             child: ExcelDiagnosticsOverlay(
               child: BackendHeartbeatHost(
-                child: child ?? const SizedBox.shrink(),
+                child: kIsWeb
+                    ? SelectionArea(
+                        child: ScrollConfiguration(
+                          behavior: const _WebBounceScrollBehavior(),
+                          child: child ?? const SizedBox.shrink(),
+                        ),
+                      )
+                    : child ?? const SizedBox.shrink(),
               ),
             ),
           ),
@@ -175,4 +182,13 @@ class InsightFlowApp extends StatelessWidget {
       ),
     );
   }
+}
+
+
+class _WebBounceScrollBehavior extends MaterialScrollBehavior {
+  const _WebBounceScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 }
