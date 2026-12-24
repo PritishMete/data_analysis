@@ -53,7 +53,34 @@ class AnalysisWorkspaceTheme {
       scaffoldBackgroundColor: Colors.transparent,
       canvasColor: background,
       cardColor: surface,
+      cardTheme: CardThemeData(
+        color: surface,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: borderSoft),
+        ),
+      ),
       dividerColor: borderSoft,
+      dividerTheme: const DividerThemeData(
+        color: borderSoft,
+        thickness: 1,
+        space: 1,
+      ),
+      listTileTheme: const ListTileThemeData(
+        iconColor: textSecondary,
+        textColor: textPrimary,
+        tileColor: surface,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surfaceRaised,
+        textStyle: const TextStyle(color: textPrimary),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: borderSoft),
+        ),
+      ),
       textTheme: dark.textTheme.apply(
         bodyColor: textPrimary,
         displayColor: textPrimary,
