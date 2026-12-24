@@ -53,19 +53,19 @@ class _AiAnalyticsWorkspaceState extends State<AiAnalyticsWorkspace> {
                   icon: Icon(Icons.insights_outlined),
                   activeIcon: Icon(Icons.insights_rounded),
                   label: 'Snapshot',
-                  glowColor: Color(0xFF8B83FF),
+                  glowColor: AnalysisWorkspaceTheme.accent,
                 ),
                 GlassTab(
                   icon: Icon(Icons.description_outlined),
                   activeIcon: Icon(Icons.description_rounded),
                   label: 'Report',
-                  glowColor: Color(0xFF53D9D0),
+                  glowColor: AnalysisWorkspaceTheme.aqua,
                 ),
                 GlassTab(
                   icon: Icon(Icons.forum_outlined),
                   activeIcon: Icon(Icons.forum_rounded),
                   label: 'Ask Data',
-                  glowColor: Color(0xFF7EA7FF),
+                  glowColor: AnalysisWorkspaceTheme.blue,
                 ),
               ],
               selectedIndex: _selectedTab,
@@ -76,10 +76,10 @@ class _AiAnalyticsWorkspaceState extends State<AiAnalyticsWorkspace> {
               iconSize: 19,
               labelFontSize: 10,
               magnification: 1.12,
-              selectedLabelColor: const Color(0xFF9FECE5),
-              unselectedLabelColor: const Color(0xFF9EADC4),
-              indicatorColor: const Color(0xFF6574C9).withValues(alpha: .34),
-              interactionGlowColor: const Color(0xFF8B83FF),
+              selectedLabelColor: AnalysisWorkspaceTheme.aqua,
+              unselectedLabelColor: AnalysisWorkspaceTheme.textSecondary,
+              indicatorColor: AnalysisWorkspaceTheme.accentSoft.withValues(alpha: .34),
+              interactionGlowColor: const AnalysisWorkspaceTheme.accent,
             ),
           ),
           const SizedBox(height: 14),
@@ -299,12 +299,12 @@ class _AiHeader extends StatelessWidget {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF8B7CFF), Color(0xFF43D9D0)],
+                    colors: [AnalysisWorkspaceTheme.accent, AnalysisWorkspaceTheme.aqua],
                   ),
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF6D7CFF).withValues(alpha: .24),
+                      color: AnalysisWorkspaceTheme.accent.withValues(alpha: .24),
                       blurRadius: 22,
                       offset: const Offset(0, 8),
                     ),
@@ -535,13 +535,10 @@ class _Panel extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => GlassContainer.card(
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: AnalysisWorkspaceTheme.surface.withValues(alpha: 0.84),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: AnalysisWorkspaceTheme.borderSoft),
-    ),
+    shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+    useOwnLayer: true,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -580,20 +577,10 @@ class _AnalystPanel extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => GlassContainer.card(
     padding: const EdgeInsets.all(17),
-    decoration: BoxDecoration(
-      color: const Color(0xE8111C2D),
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xFF8190B5).withValues(alpha: .2)),
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0xFF5968B7).withValues(alpha: .08),
-          blurRadius: 24,
-          offset: const Offset(0, 10),
-        ),
-      ],
-    ),
+    shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+    useOwnLayer: true,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -602,13 +589,13 @@ class _AnalystPanel extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: const Color(0xFF7B8CFF).withValues(alpha: .14),
+              color: AnalysisWorkspaceTheme.accent.withValues(alpha: .14),
               borderRadius: BorderRadius.circular(11),
               border: Border.all(
-                color: const Color(0xFF7B8CFF).withValues(alpha: .22),
+                color: AnalysisWorkspaceTheme.accent.withValues(alpha: .22),
               ),
             ),
-            child: Icon(icon, size: 17, color: const Color(0xFF9DAAFF)),
+            child: Icon(icon, size: 17, color: AnalysisWorkspaceTheme.accent),
           ),
           const SizedBox(width: 11),
           Expanded(child: Column(
