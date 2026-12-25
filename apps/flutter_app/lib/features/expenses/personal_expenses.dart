@@ -31,6 +31,7 @@ class ExpensesButton extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (ctx) => PersonalExpensesScreen(
+          key: ValueKey(user.id),
           owner: user.id,
           accountCreatedAt: user.createdAt,
           onExit: () => Navigator.pop(ctx),
@@ -93,6 +94,9 @@ class _SheetState extends State<PersonalExpensesScreen>
   bool get _firstMonth => DateUtils.isSameMonth(_month, _firstDate);
   Ledger? _ledger;
   String? _selectedBook;
+  Map<String, String> _topics = {};
+  final _topicName = TextEditingController();
+  bool _addingTopic = false;
   Map<String, int> _balances = {};
   Ledger? get _view => _ledger?.forLedger(_selectedBook);
   Fields? _editing;
@@ -200,6 +204,7 @@ class _SheetState extends State<PersonalExpensesScreen>
     _stopWatching();
     _timer?.cancel();
     _revoke(_grant);
+    _topicName.dispose();
     _code.dispose();
     super.dispose();
   }
@@ -215,6 +220,9 @@ class _SheetState extends State<PersonalExpensesScreen>
       _challenge = _grant = null;
       _deadline = null;
       _ledger = null;
+      _topics = {};
+      _topicName.clear();
+      _addingTopic = false;
       _selectedBook = null;
       _balances = {};
       _editing = null;
@@ -274,6 +282,9 @@ class _SheetState extends State<PersonalExpensesScreen>
               'month_full': 'This month already has 5,000 entries.',
             }[error] ??
             'Service unavailable. Try again shortly.';
+        if (error == 'invalid' && input['action'] == 'create_topic') {
+          _error = 'Choose another name using up to 24 letters, numbers or hyphens.';
+        }
         if (error == 'refresh') _editing = null;
         return;
       }
@@ -311,6 +322,17 @@ class _SheetState extends State<PersonalExpensesScreen>
         default:
           final rows = (response['entries'] as List).cast<Fields>();
           _balances = (response['balances'] as Map? ?? {}).cast<String, int>();
+          _topics = (response['topics'] as Map? ?? {}).cast<String, String>();
+          if (input['action'] == 'create_topic') {
+            final selected = response['selected_topic'];
+            if (selected is! String || !_topics.containsKey(selected)) {
+              _error = 'Could not confirm this topic. Refresh the month to check.';
+              return;
+            }
+            _selectedBook = selected;
+            _addingTopic = false;
+            _topicName.clear();
+          }
           _ledger = Ledger.forMonth(
             rows,
             response['budget'] as int,
@@ -450,12 +472,80 @@ class _SheetState extends State<PersonalExpensesScreen>
     ],
   );
 
+  Future<void> _createTopic() async {
+    final name = _topicName.text.trim().replaceAll(RegExp(r' +'), ' ');
+    if (!RegExp(r'^[A-Za-z][A-Za-z0-9 -]{0,23}$').hasMatch(name)) {
+      setState(() {
+        _error = 'Start with a letter. Use up to 24 letters, digits, spaces or hyphens.';
+      });
+      return;
+    }
+    await _run({'action': 'create_topic', 'ledger': name});
+  }
+
+  Widget _topicControls() {
+    final shortcut = _topics[_selectedBook];
+    if (!_addingTopic) {
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              shortcut ?? 'Only your topics appear here.',
+              style: const TextStyle(color: _muted, fontSize: 13),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: _busy ? null : () => setState(() => _addingTopic = true),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('New topic'),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _topicName,
+          enabled: !_busy,
+          autofocus: true,
+          maxLength: 24,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (_) => _createTopic(),
+          decoration: const InputDecoration(
+            labelText: 'Topic name',
+            helperText: 'Private to your account',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          children: [
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _addingTopic = false;
+                      _topicName.clear();
+                      _error = null;
+                    }),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: _busy ? null : _createTopic,
+              child: const Text('Create topic'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
   Widget _bookPicker() {
     final names = <String>{
-      'Personal',
-      'Slice',
-      'Bank',
-      'Picnic',
+      ..._topics.keys,
       ..._balances.keys,
       ..._ledger!.rows.map(Ledger.book),
       ?_selectedBook,
@@ -468,7 +558,7 @@ class _SheetState extends State<PersonalExpensesScreen>
         dropdownColor: const Color(0xff182338),
         isExpanded: true,
         decoration: const InputDecoration(
-          labelText: 'Ledger',
+          labelText: 'Topic',
           prefixIcon: Icon(Icons.account_balance_wallet_outlined),
           border: OutlineInputBorder(),
         ),
@@ -909,7 +999,8 @@ class _SheetState extends State<PersonalExpensesScreen>
                     const SizedBox(height: 14),
                     if (_ledger != null) ...[
                       _bookPicker(),
-                      _sheet(_view!, width),
+                      _topicControls(),
+                      if (!_addingTopic) _sheet(_view!, width),
                     ],
                   ],
                 ],

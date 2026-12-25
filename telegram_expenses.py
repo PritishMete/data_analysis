@@ -14,7 +14,7 @@ from uuid import uuid4
 from cryptography.fernet import Fernet
 from sqlalchemy import text
 
-from expense_ledgers import balances, saved_category
+from expense_ledgers import balances, ensure_topic, saved_category, topics
 from telegram_ledger_routes import route_ledger
 from slice_ledger import Table, export_command, from_draft, saved
 from slice_notes import OPENING, NoteError, money, parse_note, preview, slice_state
@@ -30,7 +30,6 @@ _COMMANDS = {
     "/balance",
     "/save",
     "/cancel",
-    "/slice",
     "/expense",
     "/income",
 }
@@ -256,6 +255,7 @@ def _ledger(db, row, command, note, sent, *, chat=False):
                 "Your balance changed. Send the note again to review the new total."
             )
         entries = draft["entries"]
+        ensure_topic(db, owner, book)
         _save(db, owner, entries, book)
         db.execute(
             text(
@@ -407,7 +407,7 @@ def panel_action(engine, data):
 
 _LOCKED = "Expenses locked. Send /expenses for a new email code."
 _CHAT_HELP = (
-    "Choose /bank, /slice, /personal or /use Picnic. Unlabelled notes start in Personal. "
+    "Send a topic name ending in Expense or use /use followed by any name. "
     "Use /ledgers for balances or send -80 lunch. Review before saving. "
     "Use /ledger for daily balances, /sheet for a temporary link or /pdf and /image for copies that stay in chat. "
     "Send /lock to end access now."
@@ -500,12 +500,16 @@ def expire_chat(engine, deadline):
 
 def _summary(db, row):
     totals = balances(db, row.owner_id)
-    lines = ["My ledgers"] + [f"{name} · {money(total)}" for name, total in totals.items()]
+    shortcuts = topics(db, row.owner_id, totals)
+    lines = ["My ledgers"]
     if not totals:
         lines.append("No saved entries yet.")
+    for name, slug in shortcuts.items():
+        amount = money(totals[name]) if name in totals else "No entries"
+        lines.append(f"/{slug}  {name} · {amount}")
     if row.draft:
         lines.append("Your preview is unsaved. Use its /save command or /cancel.")
-    lines.append("Choose /bank, /slice, /personal or /use Picnic.")
+    lines.append("Choose a shortcut or send /use followed by a new topic name.")
     return "\n".join(lines)[:3000]
 
 
@@ -567,7 +571,20 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
             if msg["date"] < (test_start or row.grant_expires - _WINDOW):
                 return "That message was delayed. Send it again."
             if command == "invalid_ledger":
-                return "Use /use Picnic. Names start with a letter and allow up to 24 letters, numbers, spaces or hyphens."
+                return "Send /use followed by your topic. Names start with a letter and allow up to 24 letters, numbers, spaces or hyphens."
+            if book:
+                names = topics(db, row.owner_id)
+                aliases = {slug: name for name, slug in names.items()}
+                if book.startswith("/"):
+                    slug = book[1:]
+                    book = aliases.get(slug)
+                    if not book:
+                        if row.draft:
+                            return f"Pending {row.active_ledger or 'Slice'} preview. Save it or /cancel before switching ledgers."
+                        # Unknown shortcuts must never post to the previous topic.
+                        return "No such shortcut in your ledgers. Use /ledgers or create a topic with /use Name."
+                elif command != "/use" and book not in names:
+                    book = aliases.get(book.lower().replace(" ", "_"), book)
             if command == "/ledgers" or (command == "/balance" and not book and not row.active_ledger and not row.draft):
                 _renew_chat(db, row, now, schedule)
                 return _summary(db, row)
@@ -587,7 +604,8 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
                 row = _select(db, row, book)
             if command == "/use":
                 _renew_chat(db, row, now, schedule)
-                return f"Using {book}. Send a note, /balance or /ledger. Choose another with /use Name."
+                _, slug = ensure_topic(db, row.owner_id, book)
+                return f"Using {book}. Your shortcut is /{slug}. Send a note, /balance or /ledger."
             if command in exports:
                 view = current_view(db, row)
                 if not view:
@@ -639,9 +657,10 @@ def expense_intent(msg):
         raw = "/expenses"
     command = raw.split(maxsplit=1)[0].lower()
     export = export_command(raw)
-    named = route_ledger(raw)
-    if named and (not export or re.search(r"\b(slice|bank|personal|picnic)\b", raw, re.I)):
-        return named
+    if not export:
+        named = route_ledger(raw)
+        if named:
+            return named
     if export:
         command = "/" + export
     elif command in ("/ledger", "/pdf", "/image", "/sheet"):

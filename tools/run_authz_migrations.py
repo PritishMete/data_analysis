@@ -96,6 +96,10 @@ def apply_expense_ledgers(engine) -> bool:
     return _apply_private_module(engine, "expense_ledgers_v1.sql")
 
 
+def apply_expense_topics(engine) -> bool:
+    return _apply_private_module(engine, "expense_topics_v1.sql")
+
+
 def _apply_private_module(engine, filename: str) -> bool:
     """Apply exactly one optional module and record it in the same transaction."""
     path = MIGRATIONS / "optional" / filename
@@ -600,6 +604,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     feature = parser.add_mutually_exclusive_group()
     feature.add_argument("--personal-finance-only", action="store_true", help="apply only the isolated Supabase expense tables")
+    feature.add_argument("--expense-topics-only", action="store_true", help="add private expense topics and shortcuts")
     feature.add_argument("--expense-ledgers-only", action="store_true", help="name expense ledgers and remember chat selection")
     feature.add_argument("--telegram-expenses-only", action="store_true", help="pair the private Telegram expense chat")
     parser.add_argument("--inspect", action="store_true", help="read schema only")
@@ -619,6 +624,12 @@ def main() -> int:
     print("AUTHORIZATION_TABLES_PRESENT=" + str(len(tables & EXPECTED_TABLES)))
     print("AUTHORIZATION_TABLES_EXPECTED=" + str(len(EXPECTED_TABLES)))
     if args.inspect:
+        return 0
+    if args.expense_topics_only:
+        if "expense_ledgers_v1" not in applied:
+            raise RuntimeError("Named ledgers must already be installed.")
+        changed = apply_expense_topics(engine)
+        print("EXPENSE_TOPICS=" + ("APPLIED" if changed else "ALREADY_APPLIED"))
         return 0
     if args.expense_ledgers_only:
         if not {"personal_finance_v1", "telegram_expenses_v1"}.issubset(applied):
