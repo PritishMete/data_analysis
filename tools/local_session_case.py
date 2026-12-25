@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path("tests").resolve()))
 from test_authz_assignment_index_postgres import postgres_engine, _seed_manager_assignments, runner
 
 
-def test_session(postgres_engine, monkeypatch):
+def test_session(postgres_engine, monkeypatch, tmp_path):
     from firebase_authz import management_routes, routes, supabase_provider as provider, management_domain
 
     origin = os.environ["SUPABASE_URL"]
@@ -42,9 +42,10 @@ def test_session(postgres_engine, monkeypatch):
 
         def do_GET(self):
             assert self.path in ("/auth/v1/user", "/auth/v1/.well-known/jwks.json")
-            with httpx.Client(trust_env=False) as client:
-                response = client.get(origin + self.path.removeprefix("/auth/v1"),
-                                      headers={"Authorization": self.headers.get("Authorization", "")})
+            # Reuse only the local gateway transport. Every request still
+            # reaches real Auth with its own bearer header.
+            response = gateway.get(origin + self.path.removeprefix("/auth/v1"),
+                                   headers={"Authorization": self.headers.get("Authorization", "")})
             self.send_response(response.status_code)
             self.end_headers()
             self.wfile.write(response.content)
@@ -131,6 +132,104 @@ def test_session(postgres_engine, monkeypatch):
         print("CHECK middleware", checked, workspace, expected)
         assert checked == 90
 
+    def transition_checks():
+        import tempfile
+        from main import download_powerbi_report
+        from firebase_authz.middleware import FirebaseAuthorizationMiddleware
+
+        reports = FastAPI()
+        reports.add_middleware(FirebaseAuthorizationMiddleware)
+        reports.get("/powerbi/reports/{filename}")(download_powerbi_report)
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+        filename = "insightflow-test-" + "a" * 32 + ".pdf"
+        file = tmp_path / "insightflow_reports" / filename
+        file.parent.mkdir()
+        file.write_bytes(b"%PDF-1.4 fixture")
+        auth = {**headers(member), "X-InsightFlow-Resource-ID": "dataset-a"}
+
+        def change(sql):
+            with postgres_engine.begin() as db:
+                db.execute(text(sql))
+
+        with TestClient(reports) as client:
+            def report(expected):
+                before = state()
+                result = client.get("/powerbi/reports/" + filename, headers=auth)
+                print("CHECK report", result.status_code, expected)
+                assert result.status_code == expected
+                if expected == 200:
+                    assert result.content == file.read_bytes()
+                else:
+                    assert result.json()["detail"] == "Permission denied."
+                assert state() == before
+                assert file.read_bytes() == b"%PDF-1.4 fixture"
+
+            report(200)
+            change("UPDATE resource_grants SET expires_at=now()-interval '1 minute'")
+            report(403)
+            change("UPDATE resource_grants SET expires_at=NULL")
+            report(200)
+            change("DELETE FROM resource_grants WHERE principal_id='person-b'")
+            report(403)
+            change("""INSERT INTO resource_grants(organization_id,resource_id,principal_id,permissions)
+                      VALUES ('org-a','dataset-a','person-b',
+                        '["data.view","worksheet.modify","worksheet.create","operation.undo.own","history.view"]')""")
+            report(200)
+
+        from core import db as core_db
+        from dataset_storage import routes as dataset_routes, service as storage_service
+        from unittest.mock import Mock
+
+        monkeypatch.setattr(core_db, "SessionLocal", sessions)
+        storage = Mock(side_effect=AssertionError("Denied operation reached storage"))
+        monkeypatch.setattr(storage_service, "SupabaseDatasetStorageProvider", storage)
+        protected = FastAPI()
+        protected.include_router(dataset_routes.router)
+
+        def denied_actions():
+            before = state()
+            for path, body in (
+                ("management/sections", {"name": "Denied", "location_id": "branch-a"}),
+                ("invitations/revoke", {"workspace_id": "org-a", "invitation_id": "pending"}),
+            ):
+                result = api.post("/v1/authz/" + path, headers=headers(member), json=body)
+                print("CHECK scope", path, result.status_code)
+                assert result.status_code == 403
+                assert state() == before
+
+            with TestClient(protected) as client:
+                for method, suffix in (
+                    ("GET", ""), ("GET", "/rows"), ("GET", "/profile"),
+                    ("GET", "/download"), ("POST", "/working-copies"), ("DELETE", ""),
+                ):
+                    path = "/v1/managed-datasets/dataset-a" + suffix
+                    assert client.request(method, path).status_code == 401
+                    result = client.request(method, path, headers=headers(member))
+                    print("CHECK dataset", method, suffix, result.status_code)
+                    assert result.status_code == 403
+                    assert state() == before
+                    storage.assert_not_called()
+
+        change("""INSERT INTO locations(location_id,organization_id,name,branch_identifier)
+                  VALUES ('branch-b','org-a','Second','BRANCH-B');
+                  UPDATE organizational_assignments SET location_id='branch-b'
+                  WHERE assignment_id='assignment-b'""")
+        directory = "/v1/authz/management/locations"
+        result = api.get(directory, headers=headers(member))
+        assert result.status_code == 200
+        assert [r["location_id"] for r in result.json()["locations"]] == ["branch-b"]
+        denied_actions()
+        # Migration 0031 retired employee. Use a current non-management role.
+        change("""UPDATE organizational_assignments SET location_id='branch-a',role_id='data_analyst'
+                  WHERE assignment_id='assignment-b';
+                  UPDATE member_roles SET role_id='data_analyst' WHERE principal_id='person-b'""")
+        denied_actions()
+        change("""UPDATE organizational_assignments SET role_id='branch_head'
+                  WHERE assignment_id='assignment-b';
+                  UPDATE member_roles SET role_id='branch_head' WHERE principal_id='person-b'""")
+        check(owner, 200)
+        print("CHECK reassignment and downgrade")
+
     def check(session, expected):
         response = api.get("/v1/authz/management", headers=headers(session))
         print("CHECK management", response.status_code)
@@ -161,6 +260,7 @@ def test_session(postgres_engine, monkeypatch):
             assert after[0] == sorted(before[0] + [label])
             assert after[1][invite] == "revoked" and before[1][invite] == "invited"
             assert after[2] == before[2] + 2
+            assert after[3:] == before[3:]
         else:
             assert after == before
         print("CHECK section and invitation", section.status_code, result.status_code)
@@ -171,9 +271,15 @@ def test_session(postgres_engine, monkeypatch):
                 sorted(db.scalars(text("SELECT name FROM sections"))),
                 dict(db.execute(text("SELECT invitation_id, status FROM invitations")).all()),
                 db.scalar(text("SELECT count(*) FROM audit_events")),
+                list(db.execute(text("SELECT * FROM dataset_authorization ORDER BY dataset_id"))),
+                list(db.execute(text("SELECT * FROM working_copy_authorization ORDER BY working_copy_id"))),
+                list(db.execute(text("SELECT * FROM resource_grants ORDER BY resource_id"))),
+                list(db.execute(text("SELECT * FROM organizational_assignments ORDER BY assignment_id"))),
             )
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Gateway) as server:
+    with httpx.Client(trust_env=False) as gateway, ThreadingHTTPServer(
+        ("127.0.0.1", 0), Gateway
+    ) as server:
         monkeypatch.setenv("SUPABASE_URL", f"http://127.0.0.1:{server.server_port}")
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
@@ -182,6 +288,7 @@ def test_session(postgres_engine, monkeypatch):
             member = refresh(member)
             check(member, 200)
             monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+            transition_checks()
             dispatch_matrix(member, 204)
             dispatch_matrix(member, 403, "workspace-z")
             exercise(member, 200, label="Active", invite="first")

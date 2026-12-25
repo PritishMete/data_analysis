@@ -58,3 +58,20 @@ Further review is required for other FastAPI route families, exports, batch oper
 At da3c89ff3cf13f5baa77c8d087110e70e4ad2fc0, test_directory_http_role_transitions_and_scope uses a fixture identity with real PostgreSQL membership and assignment resolution. It checks the exact locations, sections and assignments returned to an owner, head, manager and team lead, foreign workspace denial, section reassignment and loss of membership. The stale manager role remains in the fixture across changes. test_revocation_and_membership_rollback_on_audit_failure forces a database error during auditing and checks transaction rollback for invitation and membership changes. Both are in tests/test_authz_assignment_index_postgres.py.
 
 The separate real Auth exercise is recorded in [reconciliation](AUTHORIZATION_RECONCILIATION.md). The [HTTP inventory](HTTP_AUTHORIZATION_INVENTORY.md) distinguishes middleware tests from domain outcomes. See [release status](RBAC_RELEASE_STATUS.md) for limits.
+
+## Handler evidence after reconciling main
+
+At f54ec6a592c5e515e09b17e4f8ee97f13b45e773 test_directory_http_role_transitions_and_scope checks the following in disposable PostgreSQL. The verified identity is a fixture. Each request resolves current permissions against the database.
+
+| Role | Directory and audit | Create branch | Update branch |
+|---|---|---|---|
+| organization_owner | Both branches in organization, both audit events | Allowed | Both branches |
+| branch_head | Assigned branch and its audit event | Denied | Assigned branch only |
+| manager | Assigned branch, audit denied | Denied | Denied |
+| team_lead | Assigned section, audit denied | Denied | Denied |
+| data_analyst | No new directory assertion | Denied | Denied |
+| external_viewer | No new directory assertion | Denied | Denied |
+
+POST locations produced one success, one anonymous rejection and 12 forbidden responses. PATCH locations produced three successes, one anonymous rejection and 22 forbidden responses. Each write checked branch names by ID and audit counts. Foreign workspace and foreign target cases were denied. The read fixture retains the stale manager row. The write fixture synchronizes the member role with each active assignment. The initial write fixture left the manager row unchanged and correctly lacked the permission for the positive branch head case. No runtime policy was changed.
+
+The original employee role remains retired under migration 0031. Other professional roles, storage integration and generalization to all other endpoints remain unverified by these tests.
