@@ -204,6 +204,8 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
 
     def dataset_workflows():
         from dataset_storage.routes import router
+        from dataset_storage import proposals
+        monkeypatch.setattr(proposals, "SessionLocal", sessions)
         from datasets.models import Dataset, DatasetColumn, DatasetVersion, DatasetRow
         from firebase_authz.middleware import FirebaseAuthorizationMiddleware
         from schema_intelligence.models import DatasetRelationship, ColumnRoleDetection, DuplicateColumnPair
@@ -214,6 +216,8 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
                       ColumnRoleDetection, DuplicateColumnPair):
             model.__table__.create(postgres_engine, checkfirst=True)
         with sessions.begin() as db:
+            # This prerequisite ships separately from the numbered migrations.
+            db.execute(text(Path("dataset_storage/copy_mandates.sql").read_text(encoding="utf-8")))
             dataset = db.get(Dataset, "dataset-a")
             dataset.current_version_id = "v1"
             dataset.row_count = dataset.column_count = 1
@@ -288,9 +292,59 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
                 with postgres_engine.connect() as db:
                     return (state(), db.execute(text("SELECT * FROM managed_data.local_dataset")).all(),
                             db.execute(text("SELECT * FROM dataset_versions")).all(),
-                            db.execute(text("SELECT * FROM datasets")).all())
+                            db.execute(text("SELECT * FROM datasets")).all(),
+                            db.execute(text("SELECT * FROM dataset_change_proposals")).all(),
+                            db.execute(text("SELECT * FROM dataset_copy_mandates")).all())
 
             before = persisted()
+            root = "/v1/managed-datasets"
+            for target in (root, path + "/versions"):
+                for actor, expected in ((None, 401), (viewer, 403)):
+                    result = client.post(target, headers=headers(actor) if actor else {},
+                        files={"file": ("local.csv", b"sales\n57\n", "text/csv")})
+                    print("CHECK denied upload", target, result.status_code)
+                    assert result.status_code == expected
+                    assert persisted() == before
+
+            for actor, expected in ((None, 401), (viewer, 403), (member, 200)):
+                result = client.post(root + "/duplicate-check", headers=headers(actor) if actor else {},
+                    json={"file_sha256": "a"*64, "dataset_name": "Local", "dataset_id": "dataset-a"})
+                print("CHECK duplicate", result.status_code)
+                assert result.status_code == expected
+                if expected == 200:
+                    assert result.json()["conflicts"]
+                assert persisted() == before
+
+            def catalogue(actor, expected_ids):
+                before_list = persisted()
+                response = client.get(root, headers=headers(actor))
+                print("CHECK catalogue", response.status_code)
+                assert response.status_code == 200
+                assert [item["dataset_id"] for item in response.json()["datasets"]] == expected_ids
+                assert persisted() == before_list
+
+            def check_protected(method, endpoint, **kwargs):
+                for actor, expected in ((None, 401), (viewer, 403)):
+                    snapshot = persisted()
+                    result = client.request(method, endpoint, headers=headers(actor) if actor else {}, **kwargs)
+                    print("CHECK proposal or copy", endpoint, result.status_code)
+                    assert result.status_code == expected
+                    assert persisted() == snapshot
+
+            check_protected("GET", root + "/proposals")
+            for endpoint in (root + "/proposals?location_id=branch-a", path + "/proposals"):
+                check_protected("POST", endpoint, files={"file": ("local.csv", b"sales\n57\n", "text/csv")})
+            for decision in (False, True):
+                check_protected("POST", root + "/proposals/fixture/decision", json={"approve": decision})
+            check_protected("POST", path + "/copy-controls", json={"kind": "list"})
+            result = client.get(root + "/proposals", headers=headers(member))
+            print("CHECK branch proposal list", result.status_code)
+            assert result.status_code == 200 and result.json()["proposals"] == []
+            result = client.post(path + "/copy-controls", json={"kind": "list"}, headers=headers(member))
+            print("CHECK branch copy list", result.status_code)
+            assert result.status_code == 200 and isinstance(result.json()["choices"], list)
+            assert persisted() == before
+            catalogue(viewer, ["dataset-a"])
             assert client.delete(path, headers=headers(viewer)).status_code == 403
             assert persisted() == before
             assert client.post(path + "/working-copies", headers=headers(viewer)).status_code == 403
@@ -302,6 +356,7 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
             with sessions.begin() as db:
                 db.execute(text("DELETE FROM resource_grants WHERE principal_id='viewer'"))
             check_read(viewer, 403)
+            catalogue(viewer, [])
             check_read(member, 200)
 
     def conversation_workflows():
