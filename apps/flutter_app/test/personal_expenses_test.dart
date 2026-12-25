@@ -45,7 +45,7 @@ void main() {
       ),
     );
     expect(find.textContaining('creation date is unavailable'), findsOneWidget);
-    expect(find.text('Email me a code'), findsNothing);
+    expect(find.text('Open sheet'), findsNothing);
     expect(find.byTooltip('Previous month'), findsNothing);
   });
 
@@ -85,7 +85,7 @@ void main() {
         ),
       ),
     );
-    await tap(find.text('Email me a code'));
+    await tap(find.text('Open sheet'));
     await tester.enterText(find.byType(TextField), '123456');
     await tester.pump();
     await tap(find.text('Unlock sheet'));
@@ -184,6 +184,70 @@ void main() {
     expect(text, contains('"Pay, ""net"""'));
   });
 
+  testWidgets(
+    'An authorized test session opens without a code and ends on time',
+    (tester) async {
+      var now = DateTime(2026, 12, 22, 11);
+      final calls = <Fields>[];
+      Future<Fields> server(Fields data) async {
+        calls.add(data);
+        switch (data['action']) {
+          case 'request':
+            if (calls.length > 1) {
+              return {'challenge': 'normal', 'digits': 8};
+            }
+            return {
+              'grant': 'temporary',
+              'testing': true,
+              'seconds': 3600,
+              'renewable': false,
+            };
+          case 'list':
+            expect(data['grant'], 'temporary');
+            return {'entries': <Fields>[], 'budget': 0};
+          case 'lock':
+            return {'locked': true};
+          default:
+            fail('Unexpected expense action');
+        }
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PersonalExpensesScreen(
+            owner: 'a',
+            accountCreatedAt: '2026-12-01',
+            onExit: () {},
+            call: server,
+            now: () => now,
+          ),
+        ),
+      );
+      expect(calls, isEmpty);
+      await tester.tap(find.text('Open sheet'));
+      await tester.pumpAndSettle();
+      expect(calls.first['accept_session'], isTrue);
+      expect(find.textContaining('Testing until'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      now = now.add(const Duration(minutes: 10));
+      await tester.pump(const Duration(minutes: 10));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Add entry'), findsOneWidget);
+      expect(calls.map((c) => c['action']), ['request', 'list']);
+      now = now.add(const Duration(minutes: 50));
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Testing until'), findsNothing);
+      expect(find.text('Add entry'), findsNothing);
+      expect(calls.last['action'], 'lock');
+      await tester.tap(find.text('Open sheet'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('8-digit code'), findsOneWidget);
+    },
+  );
+
   testWidgets('Resend updates the counter and clears the previous code', (
     tester,
   ) async {
@@ -209,10 +273,14 @@ void main() {
     );
     for (final digits in [6, 10, 8, 7]) {
       await tester.tap(
-        find.text(digits == 6 ? 'Email me a code' : 'Send a new code'),
+        find.text(digits == 6 ? 'Open sheet' : 'Send a new code'),
       );
       await tester.pumpAndSettle();
-      expect(attempts.last, {'action': 'request', 'variable_digits': true});
+      expect(attempts.last, {
+        'action': 'request',
+        'variable_digits': true,
+        if (digits == 6) 'accept_session': true,
+      });
       if (digits == 7) {
         expect(find.byType(TextField), findsNothing);
         expect(find.textContaining('unsupported'), findsOneWidget);
@@ -303,7 +371,7 @@ void main() {
       }
 
       expect(calls, isEmpty);
-      await tap(find.text('Email me a code'));
+      await tap(find.text('Open sheet'));
       expect(find.textContaining('$digits-digit code'), findsOneWidget);
       expect(
         tester.widget<TextField>(find.byType(TextField)).maxLength,
@@ -394,7 +462,7 @@ void main() {
       }
       expect(find.text('Lunch'), findsNothing);
       expect(calls.last['action'], 'lock');
-      expect(find.text('Email me a code'), findsOneWidget);
+      expect(find.text('Open sheet'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

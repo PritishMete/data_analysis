@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import time
@@ -26,6 +27,7 @@ from firebase_authz.supabase_auth import (
 router = APIRouter()
 PATH = "/v1/authz/personal-expenses"
 WINDOW = 300
+TEST_WINDOW_SECONDS = 24 * 60 * 60
 CODE_LENGTHS = (6, 8, 10)
 LEGACY_DIGITS = 8
 MAX_PAISE = 99_999_999_999
@@ -73,6 +75,39 @@ def _account(db, owner, sid):
         """),
         {"owner": owner, "sid": sid},
     ).scalar_one_or_none()
+
+
+def _test_window(owner, email, binding, now):
+    """One preselected verified account, bounded by a fixed deployment time."""
+    setting = os.environ.get("INSIGHTFLOW_EXPENSE_TEST", "")
+    match = re.fullmatch(r"([0-9]{10}):([0-9a-f]{64})", setting)
+    if not match:
+        return None
+    start = int(match[1])
+    until = start + TEST_WINDOW_SECONDS
+    if not start <= now < until:
+        return None
+    identity = _digest(owner + ":" + email.strip().lower())
+    if not hmac.compare_digest(identity, match[2]):
+        return None
+    # A test grant cannot renew as an OTP grant or survive disabling the window.
+    return _digest(f"expense-test:{binding}:{start}"), until
+
+
+def _open_test_session(db, owner, window, now):
+    session_key, until = window
+    key = secrets.token_urlsafe(32)
+    db.execute(
+        text("""
+        INSERT INTO personal_finance.unlocks
+            (owner_id,session_key,grant_hash,grant_expires,code_expires,sent_at,window_start,sends)
+        VALUES (:owner,:session_key,:grant,:until,0,0,0,0)
+        ON CONFLICT (owner_id) DO UPDATE SET session_key=:session_key,
+          grant_hash=:grant, grant_expires=:until, code_hash=NULL, code_expires=0
+        """),
+        {"owner": owner, "session_key": session_key, "grant": _digest(key), "until": until},
+    )
+    return _response(200, grant=key, seconds=until - now, renewable=False, testing=True)
 
 
 def _issue(db, owner, binding, now, digest):
@@ -256,7 +291,10 @@ def _dispatch(token, data):
             return _response(401, error="sign_in")
         binding = _digest(sid + ":" + email)
         now = int(time.time())
+        window = _test_window(owner, email, binding, now)
         if action == "request":
+            if window and data.get("accept_session") is True:
+                return _open_test_session(db, owner, window, now)
             code = _expense_code(variable_digits=data.get("variable_digits") is True)
             nonce = secrets.token_urlsafe(32)
             if not _issue(db, owner, binding, now, _digest(nonce + ":" + code)):
@@ -284,10 +322,11 @@ def _dispatch(token, data):
                 if not renewed:
                     return _response(403, error="locked")
                 return _response(200, seconds=WINDOW)
+            params["test_binding"] = window[0] if window else None
             unlocked = db.execute(
                 text("""
                 SELECT 1 FROM personal_finance.unlocks
-                WHERE owner_id=:owner AND session_key=:binding AND grant_hash=:grant
+                WHERE owner_id=:owner AND session_key IN (:binding, :test_binding) AND grant_hash=:grant
                   AND grant_expires>:now FOR UPDATE
             """),
                 params,
