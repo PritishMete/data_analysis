@@ -482,6 +482,40 @@ def invitation_create(req: InvitationRequest, authorization: str = Header(defaul
     except AuthzError as exc: raise HTTPException(403, str(exc))
     except ValueError as exc: raise HTTPException(400, str(exc))
 
+class InvitationActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    workspace_id: str
+    invitation_id: str
+
+
+def _invitation_action(req, authorization, *, revoke):
+    if os.environ.get("AUTHZ_PERSISTENCE_PROVIDER", "firebase").strip().lower() != "supabase":
+        raise HTTPException(403, "Invitation unavailable.")
+    from .supabase_provider import InvitationCooldown, manage_invitation
+    try:
+        claims = require_email_verified(verify_id_token(_token(authorization)))
+        return manage_invitation(claims, req.workspace_id, req.invitation_id, revoke=revoke)
+    except AuthenticationRequired as exc:
+        raise HTTPException(401, "Authentication required.") from exc
+    except AuthzError as exc:
+        raise HTTPException(403, "Invitation unavailable.") from exc
+    except InvitationCooldown as exc:
+        raise HTTPException(429, "Please wait before resending.") from exc
+    except Exception as exc:
+        logger.warning("invitation_action_failed exception_class=%s", type(exc).__name__)
+        raise HTTPException(503, "Invitation service unavailable.") from exc
+
+
+@router.post("/invitations/resend")
+def invitation_resend(req: InvitationActionRequest, authorization: str = Header(default=None)):
+    return _invitation_action(req, authorization, revoke=False)
+
+
+@router.post("/invitations/revoke")
+def invitation_revoke(req: InvitationActionRequest, authorization: str = Header(default=None)):
+    return _invitation_action(req, authorization, revoke=True)
+
+
 @router.post("/invitations/accept")
 def invitation_accept(req: InvitationAcceptRequest, authorization: str = Header(default=None)):
     logger.info(

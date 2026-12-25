@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-import 'management_control_glass.dart';
-
 /// One animation clock for all placeholders in a loading region.
 class ManagementShimmer extends StatefulWidget {
   const ManagementShimmer({super.key, required this.child, this.label});
   final Widget child;
   final String? label;
+
+  static bool contains(BuildContext context) =>
+      _ShimmerClock.maybeOf(context) != null;
 
   @override
   State<ManagementShimmer> createState() => _ManagementShimmerState();
@@ -97,8 +98,85 @@ class ManagementShimmerBlock extends StatelessWidget {
             animation: animation,
             builder: (context, child) => block(animation.value),
           );
-    // Standalone control placeholders need a backing. Text lines share the
-    // panel's glass so a dense list doesn't create a shader for each line.
-    return height >= 36 ? shimmer.withManagementGlass(radius: radius) : shimmer;
+    return shimmer;
+  }
+}
+
+/// Only a placeholder may outlive its frame. Never retain an outgoing
+/// workspace, which may include protected data or a reparented GlobalKey.
+class SkeletonReveal extends StatefulWidget {
+  const SkeletonReveal({
+    super.key,
+    required this.loading,
+    required this.child,
+    this.viewport = false,
+  });
+  final bool loading;
+  final bool viewport;
+  final Widget child;
+
+  @override
+  State<SkeletonReveal> createState() => _SkeletonRevealState();
+}
+
+class _SkeletonRevealState extends State<SkeletonReveal>
+    with SingleTickerProviderStateMixin {
+  late final _fade =
+      AnimationController(
+        vsync: this,
+        value: 1,
+        duration: const Duration(milliseconds: 280),
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && _placeholder != null) {
+          setState(() => _placeholder = null);
+        }
+      });
+  Widget? _placeholder;
+
+  @override
+  void didUpdateWidget(SkeletonReveal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.loading) {
+      _placeholder = null;
+      _fade.value = 1;
+    } else if (oldWidget.loading && !MediaQuery.disableAnimationsOf(context)) {
+      _placeholder = oldWidget.child;
+      _fade.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final opacity = _fade.drive(CurveTween(curve: Curves.easeOutCubic));
+    return Stack(
+      alignment: Alignment.topCenter,
+      fit: StackFit.passthrough,
+      children: [
+        FadeTransition(opacity: opacity, child: widget.child),
+        if (_placeholder != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: FadeTransition(
+                  opacity: ReverseAnimation(opacity),
+                  child: widget.viewport
+                      ? _placeholder
+                      : SingleChildScrollView(
+                          physics: const NeverScrollableScrollPhysics(),
+                          primary: false,
+                          child: _placeholder,
+                        ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }

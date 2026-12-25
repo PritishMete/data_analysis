@@ -23,9 +23,15 @@ class _AiAnalyticsWorkspaceState extends State<AiAnalyticsWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.state.isLoading && widget.state.analysisData == null) {
-      return const _AiAnalyticsLoadingSkeleton();
-    }
+    final loading = widget.state.isLoading && widget.state.analysisData == null;
+    return SkeletonReveal(
+      loading: loading,
+      viewport: true,
+      child: loading ? const _AiAnalyticsLoadingSkeleton() : _content(context),
+    );
+  }
+
+  Widget _content(BuildContext context) {
     final summary = widget.state.analysisData?['summary'];
     final rows = summary is Map ? summary['rows'] : null;
     final rowCount = widget.state.uploadedFile?.dataRowCount ??

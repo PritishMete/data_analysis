@@ -464,9 +464,10 @@ void main() {
     expect(source, contains('v1/authz/invitations'));
     expect(source, contains("'email_delivery_status'"));
     expect(source, contains("no duplicate Auth account was created"));
-    expect(invitationUi, isNot(contains('Resend')));
+    expect(invitationUi, contains("right:'Resend…',left:'Revoke…'"));
+    expect(invitationUi, contains("status != 'invited' || expiredByDate || !_canUi('invitation.manage')"));
     expect(invitationUi, isNot(contains('Cancel invitation')));
-    expect(invitationUi, isNot(contains('Revoke invitation')));
+    expect(source, contains("'Hold to revoke'"));
     expect(source, contains('Search email, person, role, or branch'));
     expect(source, contains("tooltip:'Clear search'"));
     expect(source, contains('Clear search and filters'));

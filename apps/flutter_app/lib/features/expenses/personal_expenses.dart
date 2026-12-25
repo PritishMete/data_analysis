@@ -1,3 +1,4 @@
+import '../auth/swipe_actions.dart';
 import '../auth/workspace_refresh.dart';
 import 'dart:async';
 
@@ -585,7 +586,17 @@ class _SheetState extends State<PersonalExpensesScreen>
               ),
             ),
           for (final row in sheet.rows)
-            InkWell(
+            SwipeActions(
+              key:ValueKey(row['id']),
+              right:'Edit',left:'Delete…',
+              onRight:(){if(!_busy) _edit(row);},
+              onLeft:() async {
+                if (_busy || !await holdConfirmation(context, 'Delete ${row['description']}?', 'Hold to delete entry')) return;
+                if (mounted && !_busy && _editing == null) {
+                  await _run({'action':'remove','id':row['id'],'revision':row['revision']});
+                }
+              },
+              child: InkWell(
               onTap: _busy ? null : () => _edit(row),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 16),
@@ -627,7 +638,7 @@ class _SheetState extends State<PersonalExpensesScreen>
                   ],
                 ),
               ),
-            ),
+            )),
         ],
       ),
     );

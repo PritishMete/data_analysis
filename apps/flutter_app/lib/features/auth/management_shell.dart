@@ -1,3 +1,4 @@
+import 'swipe_actions.dart';
 import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -22,6 +23,8 @@ import '../../core/navigation/refresh_navigation.dart';
 import 'management_navigation.dart';
 import 'workspace_refresh.dart';
 import 'management_overview_skeleton.dart';
+import 'workspace_notifications.dart';
+import 'particle_feedback.dart';
 import 'management_recent_analyses.dart';
 import 'management_shimmer.dart';
 import '../dashboard/navigation_tabs.dart' show kInsightFlowNavigationGlassSettings;
@@ -263,6 +266,7 @@ class _ManagementShellState extends State<ManagementShell> {
   String? auditCategory;
   String invitationSearch = '';
   String? invitationStatus;
+  final _notifications = WorkspaceNotifications();
   final _navbarQuery = TextEditingController();
   final _peopleQuery = TextEditingController();
   String get search => _peopleQuery.text;
@@ -270,6 +274,7 @@ class _ManagementShellState extends State<ManagementShell> {
   @override
   void dispose() {
     _releaseDatasetWait();
+    _notifications.dispose();
     _navbarQuery.dispose();
     _peopleQuery.dispose();
     super.dispose();
@@ -648,6 +653,7 @@ class _ManagementShellState extends State<ManagementShell> {
   }
 
   void _clearDetails() {
+    _notifications.clear();
     _readyTabs.clear();
     _keepDatasetPanel = false;
     if (_datasetPanelKey.currentState != null) {
@@ -861,6 +867,7 @@ class _ManagementShellState extends State<ManagementShell> {
 
   void feedback(Object message, [GlassToastType? type]) {
     if (mounted) {
+      if (message is String && type == null) _notifications.record(message);
       showAppToast(context, message, type ??
           (message is String ? GlassToastType.success : GlassToastType.error));
     }
@@ -1036,6 +1043,7 @@ class _ManagementShellState extends State<ManagementShell> {
           data is Map ? data['email_delivery_status']?.toString() : null;
       if (deliveryStatus == 'initiated') {
         feedback('Invitation email initiated successfully.');
+        if (mounted) showParticleFeedback(context);
       } else if (deliveryStatus == 'existing_account') {
         feedback(
           'The email already belongs to an existing confirmed account; '
@@ -3288,6 +3296,44 @@ class _ManagementShellState extends State<ManagementShell> {
       ),
     );
   }
+  bool _invitationBusy = false;
+
+  Future<void> _invitationSwipe(String id, String recipient, {required bool revoke}) async {
+    if (_invitationBusy || !_canUi('invitation.manage')) return;
+    final confirmed = revoke
+        ? await holdConfirmation(context, 'Revoke invitation for $recipient?', 'Hold to revoke')
+        : await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(
+            title: Text('Resend invitation to $recipient?'),
+            actions:[
+              TextButton(onPressed:()=>Navigator.pop(dialog,false), child:const Text('Cancel')),
+              TextButton(onPressed:()=>Navigator.pop(dialog,true), child:const Text('Resend')),
+            ]));
+    if (!mounted || confirmed != true || _invitationBusy || !_canUi('invitation.manage')) return;
+    _invitationBusy = true;
+    try {
+      final headers = await supabaseAuthHeaders();
+      headers['Content-Type'] = 'application/json';
+      final action = revoke ? 'revoke' : 'resend';
+      final response = await http.post(
+        Uri.parse('$insightFlowBackendBaseUrl/v1/authz/invitations/$action'),
+        headers:headers,
+        body:jsonEncode({'workspace_id':insightFlowWorkspaceId,'invitation_id':id}),
+      ).timeout(_managementRequestTimeout);
+      if (!mounted) return;
+      if (response.statusCode != 200) {
+        feedback(response.statusCode == 429 ? 'Please wait before resending.' :
+          'Invitation action unavailable. Refresh and try again.', GlassToastType.error);
+        return;
+      }
+      feedback(revoke ? 'Invitation revoked.' : 'Invitation email sent.');
+      await loadAll();
+    } catch (_) {
+      if (mounted) feedback('Could not confirm the invitation update.', GlassToastType.error);
+    } finally {
+      _invitationBusy = false;
+    }
+  }
+
   Widget invitationView() {
     final query=invitationSearch.trim().toLowerCase(), now=DateTime.now();
     final observedStatuses=invitations.map((item)=>item['status']?.toString().trim().toLowerCase()??'').where((v)=>v.isNotEmpty).toSet();
@@ -3355,7 +3401,7 @@ class _ManagementShellState extends State<ManagementShell> {
         final email=item['email']?.toString().trim()??'',role=item['recipient_role_id']?.toString()??item['role_id']?.toString()??'',sender=item['sender_name']?.toString().trim()??'',senderRole=item['sender_role_id']?.toString().trim()??'',branch=item['location_name']?.toString().trim()??'';
         final displayName=recipient.isEmpty?(email.isEmpty?'Invitee details unavailable':email):recipient;
         final stateColor=expiredByDate||status=='expired'||status=='revoked'?const Color(0xFFFF8A8A):status=='accepted'?const Color(0xFF78DEAF):const Color(0xFF66DFE8);
-        return Padding(padding:const EdgeInsets.only(bottom:9),child:ManagementDashboardCard(radius:14,padding:const EdgeInsets.all(14),child:LayoutBuilder(builder:(context,c){
+        final card = Padding(padding:const EdgeInsets.only(bottom:9),child:ManagementDashboardCard(radius:14,padding:const EdgeInsets.all(14),child:LayoutBuilder(builder:(context,c){
           final compact=c.maxWidth<650;
           final identity=Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Container(width:42,height:42,alignment:Alignment.center,decoration:BoxDecoration(color:stateColor.withValues(alpha:.14),borderRadius:BorderRadius.circular(12),border:Border.all(color:stateColor.withValues(alpha:.3))),child:Icon(Icons.mail_outline_rounded,color:stateColor,size:20)),
@@ -3374,6 +3420,11 @@ class _ManagementShellState extends State<ManagementShell> {
           if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[identity,const SizedBox(height:13),metadata,const SizedBox(height:10),Align(alignment:Alignment.centerLeft,child:details)]);
           return Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(flex:5,child:identity),const SizedBox(width:14),Expanded(flex:4,child:metadata),const SizedBox(width:10),Flexible(flex:4,child:details)]);
         })));
+        final id = item['invitation_id']?.toString() ?? '';
+        if (id.isEmpty || status != 'invited' || expiredByDate || !_canUi('invitation.manage')) return card;
+        return SwipeActions(key: ValueKey(id),right:'Resend…',left:'Revoke…',
+          onRight:()=>_invitationSwipe(id,email,revoke:false),
+          onLeft:()=>_invitationSwipe(id,email,revoke:true),child:card);
       }),
     ]);
   }
@@ -3425,6 +3476,7 @@ class _ManagementShellState extends State<ManagementShell> {
       case ManagementSection.dataAccess: return ManagedDatasetAccessWorkspace(
         key: _datasetPanelKey,
         onCoreReady: _releaseDatasetWait,
+        onNotice: _notifications.record,
         readOnly: _uiPolicy()['read_only'] == true,
         canRunAnalysis: _canUi('analysis.run'),
         capabilities: _uiCapabilities(),
@@ -4475,41 +4527,7 @@ class _ManagementShellState extends State<ManagementShell> {
           child: _navbarSearch(),
         );
         final account = Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(
-            tooltip: 'Notifications',
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (dialogContext) => AlertDialog(
-                backgroundColor: _figmaPanel,
-                title: const Text('Notifications', style: TextStyle(color: _figmaText)),
-                content: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.notifications_none_rounded, size: 34, color: _figmaViolet),
-                    SizedBox(height: 12),
-                    Text("You're all caught up", style: TextStyle(color: _figmaText, fontWeight: FontWeight.w600)),
-                    SizedBox(height: 6),
-                    Text('New workspace notifications will appear here.', textAlign: TextAlign.center, style: TextStyle(color: _figmaMuted)),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('Close'),
-                  ),
-                  if (_sectionAllowed(ManagementSection.audit))
-                    TextButton(
-                      onPressed: () {
-                        Navigator.pop(dialogContext);
-                        setState(() => section = ManagementSection.audit);
-                      },
-                      child: const Text('Audit activity'),
-                    ),
-                ],
-              ),
-            ),
-            icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF24D6F5), size: 23),
-          ).withManagementGlass(radius: 24),
+          _workspaceBell(),
           const SizedBox(width: 6),
           Container(
             width: 38, height: 38, alignment: Alignment.center,
@@ -5030,6 +5048,15 @@ class _ManagementShellState extends State<ManagementShell> {
     };
   }
 
+  Widget _workspaceBell() => WorkspaceBell(
+    notices: _notifications,
+    onAudit: _sectionAllowed(ManagementSection.audit) ? () {
+      if (mounted && _sectionAllowed(ManagementSection.audit)) {
+        setState(() => section = ManagementSection.audit);
+      }
+    } : null,
+  ).withManagementGlass(radius: 24);
+
   Widget _workspaceAccountActions({String? organization}) =>
       ManagementAccountActions(
         compact: organization == null,
@@ -5062,7 +5089,7 @@ class _ManagementShellState extends State<ManagementShell> {
             const Positioned(left: 16, top: 11, child: ManagementMenuButton()),
             Positioned(
               left: 80,
-              right: 656,
+              right: 712,
               top: 23,
               child: Text(
                 'Workspace / $path',
@@ -5076,12 +5103,13 @@ class _ManagementShellState extends State<ManagementShell> {
               ),
             ),
             Positioned(
-              right: 340,
+              right: 396,
               top: 12,
               width: 300,
               height: 48,
               child: _navbarSearch(),
             ),
+            Positioned(right: 336, top: 12, width: 48, height: 48, child: _workspaceBell()),
             Positioned(
               right: 24,
               top: 12,
@@ -5108,7 +5136,7 @@ class _ManagementShellState extends State<ManagementShell> {
             if (accessMode.isNotEmpty)
               accessMode == 'copy_only' ? 'Authorized copy' : 'Original access',
           ].join(' · ');
-    return ManagementDashboardCard(
+    final card = ManagementDashboardCard(
       width: width,
       height: 168,
       child: Stack(
@@ -5177,6 +5205,18 @@ class _ManagementShellState extends State<ManagementShell> {
         ],
       ),
     );
+    final id = dataset['dataset_id']?.toString() ?? '';
+    if (id.isEmpty || !_sectionAllowed(ManagementSection.dataAccess)) return card;
+    void open(bool preview) {
+      setState(() => section = ManagementSection.dataAccess);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && section == ManagementSection.dataAccess) {
+          _datasetPanelKey.currentState?.openDataset(id,preview:preview);
+        }
+      });
+    }
+    return SwipeActions(key:ValueKey(id),right:_canUi('dataset.view_original')?'Preview':'Details',
+      left:'More actions',onRight:()=>open(true),onLeft:()=>open(false),child:card);
   }
 
   Widget _figmaRecentAnalyses({double? width}) {
@@ -5599,36 +5639,9 @@ class _ManagementShellState extends State<ManagementShell> {
       bottom: 0,
       child: WorkspaceRefresh(onRefresh: _pullRefresh, child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        child: AnimatedSize(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 240),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.012),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-            child: KeyedSubtree(
-              key: ValueKey<String>(
-                _waitingForContent ? 'loading-${section.name}' :
-                _contentError != null ? 'error-${section.name}' : 'ready-${section.name}',
-              ),
-              child: ManagementPageContent(child: content),
-            ),
-          ),
+        child: SkeletonReveal(
+          loading: _waitingForContent,
+          child: ManagementPageContent(child: content),
         ),
       )),
     );
@@ -5645,7 +5658,10 @@ class _ManagementShellState extends State<ManagementShell> {
             if (_contentError == null && section == ManagementSection.overview)
               Positioned.fill(
                 top: 72,
-                child: _waitingForContent
+                child: SkeletonReveal(
+                  viewport: true,
+                  loading: _waitingForContent,
+                  child: _waitingForContent
                     ? ManagementOverviewSkeleton(
                         desktop: true,
                         viewportWidth: viewport.maxWidth,
@@ -5670,6 +5686,7 @@ class _ManagementShellState extends State<ManagementShell> {
                     ],
                   )),
                 )),
+                ),
               )
             else
               _buildFigmaDesktopSection(),
@@ -6045,6 +6062,8 @@ class _ManagementShellState extends State<ManagementShell> {
               const SizedBox(width: 12),
               SizedBox(width: viewport.maxWidth < 920 ? 216 : 300, child: _navbarSearch()),
               const SizedBox(width: 12),
+              _workspaceBell(),
+              const SizedBox(width: 8),
               SizedBox(
                 width: 300,
                 child: _workspaceAccountActions(
@@ -6058,7 +6077,10 @@ class _ManagementShellState extends State<ManagementShell> {
           child: WorkspaceRefresh(onRefresh: _pullRefresh, child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(32, 32, 32, 40),
-            child: ManagementPageContent(child: _figmaSectionContent()),
+            child: SkeletonReveal(
+              loading: _waitingForContent,
+              child: ManagementPageContent(child: _figmaSectionContent()),
+            ),
           )),
         ),
       ],
@@ -6100,6 +6122,8 @@ class _ManagementShellState extends State<ManagementShell> {
                 ),
               ),
               const SizedBox(width: 8),
+              _workspaceBell(),
+              const SizedBox(width: 8),
               _workspaceAccountActions(),
             ],
           ),
@@ -6108,7 +6132,10 @@ class _ManagementShellState extends State<ManagementShell> {
           child: WorkspaceRefresh(onRefresh: _pullRefresh, child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 40),
-            child: ManagementPageContent(child: _figmaSectionContent()),
+            child: SkeletonReveal(
+              loading: _waitingForContent,
+              child: ManagementPageContent(child: _figmaSectionContent()),
+            ),
           )),
         ),
       ],

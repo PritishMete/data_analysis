@@ -1,3 +1,4 @@
+import 'swipe_actions.dart';
 import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -35,8 +36,10 @@ class ManagedDatasetAccessWorkspace extends StatefulWidget {
     this.memberView = false,
     this.background = false,
     this.onCoreReady,
+    this.onNotice,
   });
 
+  final ValueChanged<String>? onNotice;
   /// External viewers can inspect explicitly authorized resources only.
   final bool readOnly;
   final bool canRunAnalysis;
@@ -64,6 +67,7 @@ class ManagedDatasetAccessSkeleton extends StatelessWidget {
 
   Widget _panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(14)}) =>
       ManagementDashboardCard(
+        placeholder: true,
         padding: padding,
         radius: 14,
         child: child,
@@ -247,6 +251,7 @@ class FigmaDatasetLoadingSkeleton extends StatelessWidget {
       ManagementShimmerBlock(width: width, height: height, radius: radius);
 
   Widget _panel(Widget child, {double? width, double? height}) => ManagementDashboardCard(
+        placeholder: true,
     width: width,
     height: height,
     radius: 16,
@@ -969,7 +974,11 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       if (!selectedStillAuthorized) {
         RefreshNavigation.write('dataset_selection', null);
       }
-      if (!widget.background && (!hadCoreSnapshot || selectedVersionChanged) && refreshedSelected != null) {
+      final pending = _pendingSwipe;
+      _pendingSwipe = null;
+      if (!widget.background && pending != null) {
+        openDataset(pending.$1, preview: pending.$2);
+      } else if (!widget.background && (!hadCoreSnapshot || selectedVersionChanged) && refreshedSelected != null) {
         // The persisted ID is only a hint. Reopen it only from the freshly
         // fetched authorized dataset list and load its profile anew.
         unawaited(_select(refreshedSelected, preview: preview));
@@ -1325,6 +1334,30 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       await _loadProposals();
       await _load();
     } catch (e) { _snack(e, GlassToastType.error); }
+  }
+
+  final _actionsAnchor = GlobalKey();
+  final _previewAnchor = GlobalKey();
+  (String, bool)? _pendingSwipe;
+
+  void openDataset(String id, {required bool preview}) {
+    if (loading) {
+      _pendingSwipe = (id, preview);
+      return;
+    }
+    final item = datasets.where((d) => d['dataset_id'] == id).firstOrNull;
+    if (item == null) return;
+    _selectDatasetPanel(true);
+    unawaited(_select(item));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || selected?['dataset_id'] != id) return;
+      final anchor = preview && canViewOriginal ? _previewAnchor : _actionsAnchor;
+      final target = anchor.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target, duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero : const Duration(milliseconds:260), curve:Curves.easeOut);
+      }
+    });
   }
 
   Future<void> _select(Map<String,dynamic> d, {DatasetPreviewRead? preview}) async {
@@ -2331,6 +2364,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       if (datasetResult['content_unchanged'] == true) {
         _snack('Identical CSV already exists. The existing dataset was kept; no duplicate data was uploaded.', GlassToastType.info);
       } else {
+        showParticleFeedback(context);
         _snack(
           datasetId == null
               ? 'Managed dataset imported. Verified in dataset list.'
@@ -2380,7 +2414,6 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       setState(() { selected = null; profile = null; rows = []; offset = 0; });
       await _load();
       _snack('Dataset deleted.');
-      showParticleFeedback(context);
     } catch (e) {
       _snack(e, GlassToastType.error);
     } finally {
@@ -2422,6 +2455,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
 
   void _snack(Object message, [GlassToastType? type]) {
     if (mounted) {
+      if (message is String && type == null && !widget.background) widget.onNotice?.call(message);
       showAppToast(context, message, type ??
           (message is String ? GlassToastType.success : GlassToastType.error));
     }
@@ -3068,7 +3102,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
-          child: _buildManagedAccessControls(),
+          child: SkeletonReveal(loading: loading, child: _buildManagedAccessControls()),
         ),
       );
     }
@@ -3084,15 +3118,17 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
           ],
         ),
         const SizedBox(height: 20),
-        if (!_showAccessControls && error == null)
-          loading
+        SkeletonReveal(
+          loading: loading,
+          child: !_showAccessControls && error == null
+            ? loading
               ? ManagementShimmer(
                   label: 'Loading dataset upload and preview',
                   child: const FigmaDatasetLoadingSkeleton(access: false),
                 )
               : _buildFigmaDatasetUpload()
-        else
-          _buildManagedAccessControls(),
+            : _buildManagedAccessControls(),
+        ),
       ],
     );
   }
@@ -3315,7 +3351,10 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
         ),
         ...filtered.map((d) {
           final sel = d['dataset_id']?.toString() == selected?['dataset_id']?.toString();
-          return Padding(padding: const EdgeInsets.only(bottom: 6), child: _resourcePanel(radius: 13, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), child: InkWell(onTap: () => _select(d), borderRadius: BorderRadius.circular(13), child: Row(children: [
+          final id = d['dataset_id'].toString();
+          return SwipeActions(key: ValueKey(id),right:canViewOriginal?'Preview':'Details',left:'More actions',
+            onRight:()=>openDataset(id,preview:true),onLeft:()=>openDataset(id,preview:false),
+            child:Padding(padding: const EdgeInsets.only(bottom: 6), child: _resourcePanel(radius: 13, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), child: InkWell(onTap: () => _select(d), borderRadius: BorderRadius.circular(13), child: Row(children: [
             Icon(sel ? Icons.dataset_rounded : Icons.insert_drive_file_outlined, size: 16, color: sel ? _figmaViolet : _figmaMuted), const SizedBox(width: 9),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_name(d), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _figmaText, fontSize: 11, fontWeight: FontWeight.w700)),
@@ -3323,7 +3362,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
               Text(_displayStatus(d) + ' · ' + (d['row_count'] ?? '—').toString() + ' ROWS · ' + (d['column_count'] ?? '—').toString() + ' COLUMNS · ' + (d['current_version'] ?? '—').toString(), style: const TextStyle(color: _figmaMuted, fontSize: 8, fontFamily: 'monospace')),
             ])),
             if (sel) const Icon(CupertinoIcons.chevron_right, size: 14, color: _figmaViolet),
-          ]))));
+          ])))));
         }),
       ])),
       if (!widget.readOnly && (_can('dataset.copy.request') ||
@@ -3333,7 +3372,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
         _accessPanel(),
         const SizedBox(height: 12),
       ],
-      if (selected != null) ...[const SizedBox(height: 12), _detail()],
+      if (selected != null) ...[const SizedBox(height: 12), KeyedSubtree(key:_actionsAnchor,child:_detail())],
     ]);
   }
 
@@ -3371,6 +3410,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
             _action('SUBMIT PROPOSAL', Icons.rate_review_outlined, () => _submitProposal(d['dataset_id']?.toString() ?? ''), active: true),
           if (canDelete)
             HoldToDeleteButton(
+              key: ValueKey(selected?['dataset_id']),
               label: 'Hold to delete dataset',
               enabled: !_deletingDataset,
               onConfirmed: _deleteDataset,
@@ -3379,7 +3419,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       ])),
       const SizedBox(height: 12),
       if (canViewOriginal) _surface(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _eye('DATASET PREVIEW'), const SizedBox(height: 5), Text(rowsLoading ? 'LOADING ROWS' : rowsError != null ? 'PREVIEW UNAVAILABLE' :
+        KeyedSubtree(key:_previewAnchor,child:_eye('DATASET PREVIEW')), const SizedBox(height: 5), Text(rowsLoading ? 'LOADING ROWS' : rowsError != null ? 'PREVIEW UNAVAILABLE' :
             total == 0 ? 'EMPTY DATASET' : rows.isEmpty ? 'NO ROWS ON THIS PAGE' : 'SHOWING ' + (offset + 1).toString() + '–' + end.toString() + ' OF ' + total.toString(), style: const TextStyle(color: _figmaMuted, fontSize: 9, fontFamily: 'monospace')), const SizedBox(height: 8),
         if (rowsLoading) const SizedBox(height: 220, child: Center(child: CircularProgressIndicator(strokeWidth: 1.7, color: _figmaViolet)))
         else if (rowsError != null) Column(children: [Text(rowsError!, style: const TextStyle(color: TechColors.statusRed)), const SizedBox(height: 8), _action('RETRY', Icons.refresh, profile == null ? () => _select(d) : _loadRows, active: true)])

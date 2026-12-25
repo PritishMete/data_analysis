@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'core/auth/supabase_auth_service.dart';
 import 'features/auth/auth_gate.dart';
+import 'web_page_interactions.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'core/interop/office_host.dart';
@@ -166,14 +167,7 @@ class InsightFlowApp extends StatelessWidget {
             // state into a release-only null-check crash and blank page.
             child: ExcelDiagnosticsOverlay(
               child: BackendHeartbeatHost(
-                child: kIsWeb
-                    ? SelectionArea(
-                        child: ScrollConfiguration(
-                          behavior: const _WebBounceScrollBehavior(),
-                          child: child ?? const SizedBox.shrink(),
-                        ),
-                      )
-                    : child ?? const SizedBox.shrink(),
+                child: WebPageInteractions(child: child ?? const SizedBox.shrink()),
               ),
             ),
           ),
@@ -182,13 +176,4 @@ class InsightFlowApp extends StatelessWidget {
       ),
     );
   }
-}
-
-
-class _WebBounceScrollBehavior extends MaterialScrollBehavior {
-  const _WebBounceScrollBehavior();
-
-  @override
-  ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 }
