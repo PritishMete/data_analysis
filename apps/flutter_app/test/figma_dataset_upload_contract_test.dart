@@ -88,7 +88,8 @@ void main() {
     expect(source, contains('if (!canViewOriginal) return;'));
     expect(source, contains("'/rows?'"));
     expect(source, contains('unawaited(_select(ds.first, preview: preview))'));
-    expect(source, contains('if (!_showAccessControls && error == null)'));
+    expect(source, contains('child: !_showAccessControls && error == null'));
+    expect(source, contains('SkeletonReveal('));
     expect(source, contains('_buildFigmaDatasetUpload()'));
     expect(source, contains('_buildManagedAccessControls()'));
   });
