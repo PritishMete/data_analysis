@@ -33,6 +33,7 @@ import '../../core/interop/office_host.dart';
 import '../../core/navigation/refresh_navigation.dart';
 import '../auth/workspace_refresh.dart';
 import '../../core/services/file_upload_handler.dart';
+import '../analysis/local_steps.dart';
 import '../../core/services/local_pipeline_service.dart';
 import '../../core/services/secure_excel_local_service.dart';
 import '../../core/security/privacy_mode.dart';
@@ -565,6 +566,33 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
   // ── File upload ───────────────────────────────────────────────────────────
   DataSourceMode dataSourceMode = DataSourceMode.excel;
   FileUploadResult? uploadedFile;
+  final _steps = LocalSteps();
+
+  void _openSteps() {
+    final source = uploadedFile;
+    if (source == null || source.headers.isEmpty || isManagedDatasetSession) return;
+    if (_steps.length == 0 || !identical(source, _steps.current)) _steps.reset(source);
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close applied steps',
+      pageBuilder: (ctx, animation, secondary) => Align(
+        alignment: Alignment.centerRight,
+        child: StepsPanel(_steps, () {
+          if (!mounted) return;
+          setState(() {
+            uploadedFile = _steps.current;
+            analysisData = null;
+            aiReport = null;
+            reportText = null;
+            reportError = null;
+          });
+          _applyHeadersFromRows(_steps.current.rows);
+        }),
+      ),
+    );
+  }
+
   bool isUploadingFile = false;
   bool canUploadDataset = false;
 
@@ -1171,6 +1199,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       setState(() {
         chatHistory.clear();
         uploadedFile = result;
+        _steps.reset(result);
         dataSourceMode = DataSourceMode.uploadedFile;
         analysisData = null;
         aiReport = null;
@@ -1194,6 +1223,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     setState(() {
       chatHistory.clear();
       uploadedFile = null;
+      _steps.reset(null);
       dataSourceMode = DataSourceMode.excel;
       analysisData = null;
       aiReport = null;
@@ -2475,6 +2505,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
             aiReport = null;
             reportText = null;
             reportError = null;
+            _steps.add("Categorize", uploadedFile!);
             _applyHeadersFromRows(localMatrix);
           });
           await analyzeData();
@@ -5891,6 +5922,7 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
         aiReport = null;
         reportText = null;
         reportError = null;
+        _steps.add(deduplicate ? "Pipeline · remove duplicates" : "Pipeline · filter", uploadedFile!);
         _applyHeadersFromRows(localResult.rows);
         showNotification(
           'LOCAL PIPELINE COMPLETE: ${localResult.processedRows} rows · ${localResult.targetName}',
@@ -7116,6 +7148,17 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
                       )
                     else
                       NavigationTabs(state: this),
+                    if (!isManagedDatasetSession && dataSourceMode == DataSourceMode.uploadedFile &&
+                        uploadedFile?.headers.isNotEmpty == true)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.history),
+                          label: const Text('Applied steps'),
+                          onPressed: isLoading || pipelineProcessing || isGeneratingReport ||
+                              isUploadingFile || isDetailAnalysisLoading ? null : _openSteps,
+                        ),
+                      ),
                     if (requiresExcelScanPrivacy)
                       ExcelScanPrivacyPanel(
                         status: excelScanPrivacy,
