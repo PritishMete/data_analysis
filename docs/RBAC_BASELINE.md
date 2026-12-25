@@ -83,3 +83,9 @@ Flutter classifications below cover the identifiers above. No application design
 | system_status_widget | 1 | Existing confirmed compilation defect in the test target. LiquidGlassSettings resolves through two import paths at management_shell.dart. Compare release build separately. |
 
 The combined backend run skipped 33 DATABASE_URL cases rerun separately, nine RTDB emulator tests, one external student runtime test, one live learning bridge and one generated standalone Flutter output check. Classify these skips as environment-dependent. Never point the database fixtures at a hosted database.
+
+## Phase 3 remediation at 8e056c5294b4d58742e3d41736c8c6f4e15fa57b
+
+Historical failures above are preserved. The three database suites passed 33/33 after migration preparation. Tests now supply verified identity and profile attributes, use the nested branch_head principal, model current invitation delivery with an offline transport, use migration 0031's data_analyst successor, seed sibling branches independently and verify scope via persisted assignment IDs. Migration 0033 permits multiple managers. Repeated assignment must be idempotent and ambiguous replacement must fail. A real reporting update lacked the org bind. The fix uses the actor's organization and a fresh session verifies the persisted reporting line. Delegation exercises an assigned lead and selected dataset and rejects dataset.share.
+
+Chat widgets now use the existing flatGlassSettings instead of workspace settings. Package imports resolve a duplicate Dart type. Test expectations follow the AuthGate refresh path, configured redirect, current session stream, current background painters and preview table with empty cell padding. The row-limit assertion runs the byte parser. Source contracts alone do not demonstrate runtime OAuth success. No authentication provider or policy changed.

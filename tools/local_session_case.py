@@ -100,6 +100,36 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
         return {"Authorization": "Bearer " + session["access_token"],
                 "X-InsightFlow-Workspace-ID": "workspace-a"}
 
+    def pending_mailbox():
+        recipient = signup()
+        path = "/v1/authz/invitations/pending"
+        with postgres_engine.begin() as db:
+            db.execute(text("""INSERT INTO invitations
+                (invitation_id,organization_id,email,role_id,location_id,status,expires_at)
+                VALUES ('mail-live','org-a',:email,'manager','branch-a','invited',now()+interval '1 hour'),
+                       ('mail-old','org-a',:email,'manager','branch-a','invited',now()-interval '1 hour')
+            """), {"email": recipient["user"]["email"]})
+
+        def snapshot():
+            with postgres_engine.connect() as db:
+                return [db.execute(text(f"SELECT to_jsonb(t)::text FROM {table} t ORDER BY 1")).scalars().all()
+                        for table in ("invitations", "organization_members", "audit_events")]
+
+        before = snapshot()
+        assert api.get(path).status_code == 401
+        for user, expected in ((owner, []), (member, []), (recipient, ["mail-live"])):
+            response = api.get(path, headers=headers(user))
+            assert response.status_code == 200
+            assert [r["invitation_id"] for r in response.json()["invitations"]] == expected
+        assert before == snapshot()
+        with postgres_engine.begin() as db:
+            db.execute(text("UPDATE invitations SET status='revoked' WHERE invitation_id='mail-live'"))
+        before = snapshot()
+        response = api.get(path, headers=headers(recipient))
+        assert response.status_code == 200 and response.json()["invitations"] == []
+        assert before == snapshot()
+        print("CHECK invitation mailbox complete")
+
     def self_reads(session, status):
         for route in ("me", "membership"):
             path = "/v1/authz/" + route
@@ -665,6 +695,7 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
             member = refresh(member)
             check(member, 200)
             monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+            pending_mailbox()
             self_reads(member, "active")
             analytics_workflows()
             viewer = dataset_workflows()

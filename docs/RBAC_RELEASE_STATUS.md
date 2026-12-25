@@ -2,6 +2,10 @@
 
 **Release blocked.** This review made no production changes or deployment, sent no support request and used no hosted accounts. The PR remains a draft.
 
+## Phase 3 — NO-GO
+
+One additional mailbox workflow has partial evidence. No completed 20-route batch or fully verified protected route. Re-run the inventory and disposable Auth suite for additional batches. See [fixture and Flutter remediation](RBAC_BASELINE.md) and [approval-only recovery](AUTHORIZATION_RECONCILIATION.md). Tests on this draft use the Phase 2 base. Main advanced separately to d05a091314346306b2961cd3e26028ec8ca9e02e. A combined revision still needs verification. Production is unchanged.
+
 ## Phase 2
 
 Merged main cffd3b11d30058ee8f9bb21f628d07d32ca90736 into the draft in 81938362. Two self-service routes now have partial evidence from 18 local HTTP assertions across active, suspended and removed states. No protected endpoint is fully verified. See the [role review](RBAC_REVIEW.md), [baseline classifications](RBAC_BASELINE.md) and [local privilege results](AUTHORIZATION_RECONCILIATION.md). The PR description records the exact tested head. Hosted evidence, provider intervention and historical provenance remain outstanding.
@@ -15,8 +19,8 @@ Merge 50af6b8a brought main b67f57b5b1bd893e1f74625b92f779c3cb1aa9d5 into f18268
 | Classification | Routes | Scope |
 |---|---:|---|
 | Verified | 5 | Intentional public health, ping, root and build contracts. Anonymous responses have the expected fields. |
-| Partially verified | 90 | Selected handler or service assertions only. No protected route has a full release certification. |
-| Unverified | 88 | No mapped workflow proof. Each still needs a real operational control, denials and state checks. |
+| Partially verified | 91 | Selected handler or service assertions only. No protected route has a full release certification. |
+| Unverified | 87 | No mapped workflow proof. Each still needs a real operational control, denials and state checks. |
 | Total | 183 | See the [inventory](HTTP_AUTHORIZATION_INVENTORY.md). |
 
 The serial pytest run observed 76 templates. This count overlaps the workflow rows and excludes the separate Docker suite. Registration, 183 dispatch decisions and 360 checks against an inert downstream cannot certify protected operations. Remaining checks in each row are additive to the common role and effect checks in the inventory.
@@ -64,7 +68,7 @@ Complete the remaining per-row cases, especially concurrent uploads, physical an
 |---|---:|---|
 | dataset_storage.routes | 2 | Use an isolated storage account or approved local equivalent for upload reservation and completion. |
 | firebase_authz.management_routes | 13 | Seed assigned and unassigned staff, manager changes, pending requests and delegated copies. Compare target relations and event history after each operation. |
-| firebase_authz.routes | 18 | Exercise registration, profile, invitation, resource, role and cleanup workflows with disposable identities and captured delivery effects. |
+| firebase_authz.routes | 17 | Exercise registration, profile, invitation, resource, role and cleanup workflows with disposable identities and captured delivery effects. |
 | main and ai_routes | 43 | Use local workbook, session and analysis fixtures with isolated output directories and disabled remote execution. Establish the authorized output for each alias. |
 | secure_excel.routes | 6 | Run workbook analysis and assistant metadata controls with separate local sessions and verify state snapshots. |
 | firebase_authz.admin_diagnostics | 2 | Prove session issuance and authenticated event attribution with persisted records. |
