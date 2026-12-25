@@ -15,6 +15,13 @@ unlocked. Use **Lock now** when you step away.
 A new code replaces the prior unlock. The service allows one email per minute,
 five per hour per account and five verification attempts per challenge.
 
+The website calendar starts on your Supabase account creation date in your
+device’s local time. In the first month, the sheet shows the signup date,
+disables **Previous month** and accepts entries from that day onward.
+Earlier entries stay saved and are excluded from the website’s monthly
+list, totals and CSV. The separate all-months Slice balance still includes
+the full saved history. Future budgets and Telegram previews are unchanged.
+
 Use **Add entry** for income or spending. Enter amounts in INR with up to
 two decimals. Tap an entry to edit or delete it. Use the month arrows and
 **Set budget** for monthly limits. Saving a CSV creates a local copy outside

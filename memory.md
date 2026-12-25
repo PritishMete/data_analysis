@@ -18,6 +18,11 @@ are unchanged. See docs/telegram.md for scope and limitations.
 
 ### Personal expenses
 
+The website uses the signed-in Supabase user's local signup date as the
+first available expense day. The month arrows, editor, monthly summaries
+and CSV respect this boundary. Historical records and the all-months Slice
+balance are preserved. This is a website display and entry rule only.
+
 The expense form advertises variable-length support on every request.
 The server chooses 6, 8 or 10 digits with no identical neighbors and sends
 the actual length with the challenge. Unversioned clients receive eight

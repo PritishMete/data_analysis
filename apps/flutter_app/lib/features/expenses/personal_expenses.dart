@@ -25,12 +25,13 @@ class ExpensesButton extends StatelessWidget {
   final bool labelled;
   static void open(BuildContext context) {
     if (!kIsWeb || isRunningInsideOffice) return;
-    final owner = InsightFlowSupabaseAuthService.currentSupabaseUser?.id;
-    if (owner == null) return;
+    final user = InsightFlowSupabaseAuthService.currentSupabaseUser;
+    if (user == null) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (ctx) => PersonalExpensesScreen(
-          owner: owner,
+          owner: user.id,
+          accountCreatedAt: user.createdAt,
           onExit: () => Navigator.pop(ctx),
         ),
       ),
@@ -55,11 +56,13 @@ class PersonalExpensesScreen extends StatefulWidget {
   const PersonalExpensesScreen({
     super.key,
     required this.owner,
+    required this.accountCreatedAt,
     required this.onExit,
     this.call,
     this.now,
   });
   final String owner;
+  final String? accountCreatedAt;
   final VoidCallback onExit;
   final ExpenseCall? call;
   final DateTime Function()? now;
@@ -76,7 +79,9 @@ class _SheetState extends State<PersonalExpensesScreen>
   late final VoidCallback _stopWatching;
   bool _foreground = true, _renewing = false, _renewable = false;
   DateTime? _deadline;
-  DateTime _month = DateUtils.addMonthsToMonthDate(DateTime.now(), 0);
+  late final DateTime? _firstDate;
+  late DateTime _month;
+  bool get _firstMonth => DateUtils.isSameMonth(_month, _firstDate);
   Ledger? _ledger;
   Fields? _editing;
   bool _budget = false, _busy = false;
@@ -93,6 +98,14 @@ class _SheetState extends State<PersonalExpensesScreen>
   @override
   void initState() {
     super.initState();
+    // Match the local calendar used for expense dates, including near midnight.
+    final created = DateTime.tryParse(widget.accountCreatedAt ?? '')?.toLocal();
+    _firstDate = created == null ? null : DateUtils.dateOnly(created);
+    final today = _now;
+    _month = DateUtils.addMonthsToMonthDate(
+      created != null && created.isAfter(today) ? created : today,
+      0,
+    );
     WidgetsBinding.instance.addObserver(this);
     _stopWatching = watchExpenseExit(() {
       if (mounted && (_grant != null || _busy || _challenge != null)) {
@@ -199,6 +212,11 @@ class _SheetState extends State<PersonalExpensesScreen>
     }
     final generation = _generation;
     final month = target ?? _month;
+    final firstDate = _firstDate;
+    if (firstDate == null ||
+        month.isBefore(DateTime(firstDate.year, firstDate.month))) {
+      return;
+    }
     final start = _now;
     setState(() {
       _busy = true;
@@ -271,9 +289,11 @@ class _SheetState extends State<PersonalExpensesScreen>
           await _run({'action': 'list'});
         default:
           final rows = (response['entries'] as List).cast<Fields>();
-          _ledger = Ledger(
+          _ledger = Ledger.forMonth(
             rows,
             response['budget'] as int,
+            month: month,
+            firstDate: firstDate,
             slicePaise: response['slice_paise'] as int?,
           );
           _editing = null;
@@ -678,12 +698,20 @@ class _SheetState extends State<PersonalExpensesScreen>
                         style: const TextStyle(color: _peach),
                       ),
                     ),
-                  if (!open)
+                  if (_firstDate == null)
+                    _panel(
+                      const Text(
+                        'Your account creation date is unavailable. Sign in again to open My expenses.',
+                      ),
+                    )
+                  else if (!open)
                     _unlock()
                   else if (_editing != null)
                     _panel(
                       EntryEditor(
                         month: _month,
+                        firstDay: _firstMonth ? _firstDate.day : 1,
+                        today: _now,
                         item: _editing!,
                         budget: _budget,
                         busy: _busy,
@@ -699,7 +727,7 @@ class _SheetState extends State<PersonalExpensesScreen>
                       children: [
                         IconButton(
                           tooltip: 'Previous month',
-                          onPressed: _busy || monthOf(_month) == '2000-01'
+                          onPressed: _busy || _firstMonth
                               ? null
                               : () => _run(
                                   {'action': 'list'},
@@ -742,6 +770,12 @@ class _SheetState extends State<PersonalExpensesScreen>
                         ),
                       ],
                     ),
+                    if (_firstMonth)
+                      Text(
+                        'Account opened ${DateFormat('d MMMM yyyy', 'en_US').format(_firstDate)}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: _muted, fontSize: 13),
+                      ),
                     const SizedBox(height: 14),
                     if (_ledger != null) _sheet(_ledger!, width),
                   ],

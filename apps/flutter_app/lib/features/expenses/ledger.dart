@@ -56,6 +56,30 @@ String dateOf(DateTime date) => DateFormat('yyyy-MM-dd', 'en_US').format(date);
 
 class Ledger {
   Ledger(this.rows, this.budget, {this.slicePaise});
+
+  // Keep the list, monthly totals and CSV on the same calendar interval.
+  // The server's all-months Slice balance remains independent of this view.
+  factory Ledger.forMonth(
+    List<Fields> rows,
+    int budget, {
+    required DateTime month,
+    required DateTime firstDate,
+    int? slicePaise,
+  }) {
+    final prefix = '${monthOf(month)}-';
+    final start = dateOf(firstDate);
+    return Ledger(
+      rows
+          .where((row) {
+            final date = row['date'] as String;
+            return date.startsWith(prefix) && date.compareTo(start) >= 0;
+          })
+          .toList(growable: false),
+      budget,
+      slicePaise: slicePaise,
+    );
+  }
+
   final List<Fields> rows;
   final int budget;
   final int? slicePaise;
