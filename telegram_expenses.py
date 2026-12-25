@@ -85,7 +85,7 @@ def _reset(db):
     db.execute(
         text("""
         UPDATE personal_finance.telegram_access SET code_hash=NULL,
-        grant_expires=0, draft=NULL, active_ledger=NULL WHERE singleton
+        grant_expires=0, draft=NULL, query_context=NULL, active_ledger=NULL WHERE singleton
     """),
     )
 
@@ -111,7 +111,7 @@ def _issue(db, row, now, challenge):
         text("""
         UPDATE personal_finance.telegram_access
         SET sent_at=:now, window_start=:start, sends=:sends, attempts=0, active_ledger=NULL,
-          code_hash=:digest, grant_expires=0, draft=NULL WHERE singleton
+          code_hash=:digest, grant_expires=0, query_context=NULL, draft=NULL WHERE singleton
     """),
         {
             "now": now,
@@ -626,7 +626,7 @@ def _summary(db, row):
 
 
 def _select(db, row, name):
-    db.execute(text("""UPDATE personal_finance.telegram_access SET active_ledger=:book
+    db.execute(text("""UPDATE personal_finance.telegram_access SET active_ledger=:book, query_context=NULL
                        WHERE singleton AND owner_id=:owner"""), {"book": name, "owner": row.owner_id})
     return _access(db)
 
@@ -703,7 +703,11 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
                 from telegram_questions import answer
 
                 reply = answer(db, row, raw)
-                _renew_chat(db, row, now, schedule)
+                refreshed = int(time.time())
+                if refreshed >= row.grant_expires:
+                    _reset(db)
+                    return _LOCKED
+                _renew_chat(db, row, refreshed, schedule)
                 return reply
             if row.draft and command not in ("/cancel", "/topics", "/save"):
                 pending = _read_draft(row)
@@ -820,10 +824,11 @@ def expense_intent(msg):
     if raw.casefold() in ("open my expenses", "my expenses"):
         raw = "/expenses"
     command = raw.split(maxsplit=1)[0].lower()
+    from telegram_context import follow
     from telegram_questions import question
 
     export = export_command(raw)
-    if not export and not (msg.get("reply_to_message") or {}).get("document") and question(raw):
+    if not export and not (msg.get("reply_to_message") or {}).get("document") and (question(raw) or follow(raw)):
         return raw, "ledger_question"
     if not export:
         named = route_ledger(raw)

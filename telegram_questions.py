@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from sqlalchemy import text
 
+import telegram_context as memory
 from expense_ledgers import LEDGER_SQL, balances
 from slice_notes import money
 
@@ -126,6 +127,19 @@ def reconcile(rows):
 
 def answer(db, row, raw):
     q = re.sub(r"(?<=\d),(?=\d)", "", raw.lower().replace("–", "-").replace("—", "-"))
+    history = memory.read(row)
+    if q in {"forget context", "clear context", "/forget"}:
+        memory.write(db, row, [])
+        return "Question memory cleared. Saved entries unchanged."
+    back = q in {"undo filter", "go back"}
+    if back:
+        if len(history) < 2:
+            return "No previous filter in this session."
+        history.pop()
+    continuing = back or "FOLLOW_UP" in memory.signals(q)
+    prev = history[-1] if continuing and history else {}
+    if not prev and continuing and not set(memory.signals(q)) & {"INFLOW", "OUTFLOW"}:
+        return "Ask a ledger question first, for example: Show my debits under 500."
     books = list(balances(db, row.owner_id))
     named = [
         b for b in books if re.search(r"(?<!\w)" + re.escape(b.lower()) + r"(?!\w)", q)
@@ -133,10 +147,14 @@ def answer(db, row, raw):
     book = (
         named[0]
         if len(named) == 1
-        else row.active_ledger or (books[0] if len(books) == 1 else None)
+        else prev.get("book")
+        or row.active_ledger
+        or (books[0] if len(books) == 1 else None)
     )
     if not book or len(named) > 1 or ("slice" in q and book.lower() != "slice"):
         return "Choose one saved ledger with /ledgers first."
+    if book not in books or (prev and prev["book"] != book):
+        return "Start a new question for that ledger."
     # A conversational example after a complete filter is not a second date filter.
     scope_text = re.split(r"\b(?:like|for example|exclude|excluding)\b", q, maxsplit=1)[
         0
@@ -173,6 +191,38 @@ def answer(db, row, raw):
     credit = bool(re.search(r"\bcredits?\b|credited", scope_text)) and not re.search(
         r"debit|deduct|spent|expense", q
     )
+    cues = memory.signals(q)
+    credit = "INFLOW" in cues and "OUTFLOW" not in cues or credit
+    excluded = list(prev.get("excluded", []))
+    description_filter = None
+    if prev:
+        if not start and prev["start"]:
+            start, end = (
+                date.fromisoformat(prev["start"]),
+                date.fromisoformat(prev["end"]),
+            )
+        if high is None:
+            low, high = prev["low"], prev["high"]
+        if not {"INFLOW", "OUTFLOW"}.intersection(cues):
+            credit = prev["credit"]
+        pending = (prev["pending"] or "UNMATCHED" in cues) and not credit
+        if "REMOVE" in cues:
+            value = re.search(
+                r"(?:without|remove|exclude|excluding|leave out|skip|ignore)\s+(?:the\s+)?"
+                + _NUM,
+                q,
+            )
+            if len(excluded) >= 12:
+                return "Start a fresh question to change more filters."
+            if value:
+                excluded.append(int(Decimal(value[1]) * 100))
+            else:
+                description_filter = re.split(
+                    r"\b(?:without|remove|exclude|excluding|leave out|skip|ignore)\s+(?:the\s+)?",
+                    q,
+                )[-1].strip(" .?!")
+                if not description_filter or len(description_filter) > 60:
+                    return "Which amount should I exclude?"
     if credit and pending:
         return _HINT
     dates = "AND occurred BETWEEN :start AND :end" if start else ""
@@ -207,12 +257,52 @@ def answer(db, row, raw):
         and low <= r.paise
         and (high is None or r.paise <= high)
     ]
+    for amount in excluded:
+        matches = [r for r in selected if r.paise == amount]
+        if not matches:
+            return "That amount isn't in the current selection. Filters unchanged."
+        selected.remove(matches[0])
+    if description_filter:
+        matches = [r for r in selected if description_filter in r.description.lower()]
+        if len(matches) != 1 or sum(r.paise == matches[0].paise for r in selected) != 1:
+            return "I couldn't identify one unique amount. Try: What if I exclude 75?"
+        selected.remove(matches[0])
+        excluded.append(matches[0].paise)
+    op = prev["op"] if back else memory.operation(raw)
+    filters = {
+        "book": book,
+        "start": str(start) if start else None,
+        "end": str(end) if end else None,
+        "low": low,
+        "high": high,
+        "credit": credit,
+        "pending": pending,
+        "excluded": excluded,
+        "op": op,
+    }
+    if not back:
+        if not continuing:
+            history = []
+        history.append(filters)
+    memory.write(db, row, history)
     scope = f"{start:%d %b} to {end:%d %b %Y}" if start else "all saved dates"
     label = "credits" if credit else "debits"
     lines = [
         f"{book} · {scope}",
         f"{len(selected)} {label} · Total {money(sum(r.paise for r in selected))}",
     ]
+    if excluded:
+        lines.append(
+            "Excluded one per amount: " + ", ".join(money(x) for x in excluded)
+        )
+    if op in ("MAX", "MIN", "MEAN") and selected:
+        amounts = [x.paise for x in selected]
+        value = {
+            "MAX": max(amounts),
+            "MIN": min(amounts),
+            "MEAN": (sum(amounts) + len(amounts) // 2) // len(amounts),
+        }[op]
+        lines.append(op.title() + " " + money(value))
     if high is not None:
         lines.append(f"Range {money(low)} to {money(high)}")
     if pending:

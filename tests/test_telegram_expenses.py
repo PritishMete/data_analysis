@@ -129,6 +129,7 @@ def chat(monkeypatch):
                 " REFERENCES auth.users(id) ON DELETE CASCADE", ""
             )
         )
+        conn.exec_driver_sql("ALTER TABLE personal_finance.telegram_access ADD COLUMN query_context text")
         conn.exec_driver_sql(
             "ALTER TABLE personal_finance.telegram_access ADD COLUMN active_ledger text"
         )
@@ -1514,3 +1515,56 @@ def test_private_ledger_question(chat):
     send("/cancel")
     assert "602.00" in send("List Slice debits between 0-400 for 1-23 March 2025")
     assert "975.00" in send("How much was credited in Slice for March 2025?")
+
+
+def test_encrypted_chat_filters(chat, monkeypatch):
+    import httpx
+    from telegram_context import read
+    from types import SimpleNamespace
+
+    app, mail, db, owner = chat
+    send = app.chat
+    calls = []
+
+    def nim(url, **opts):
+        calls.append(opts["json"]["messages"][-1]["content"])
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={
+                "choices": [
+                    {"message": {"content": "MAX" if "MAX" in calls[-1] else "LIST"}}
+                ]
+            },
+        )
+
+    monkeypatch.setattr(httpx, "post", nim)
+    monkeypatch.setenv("NVIDIA_API_KEY", "test")
+    unlock(send, mail)
+    with db.begin() as conn:
+        bot._save(
+            conn, owner, parse_note("-73 coffee\n-112 ride\n-803 book", date.today())[0]
+        )
+    assert "185.00" in send("Show Slice debits under 250 for private-name")
+    assert "112.00" in send("What if I exclude 73?")
+    assert "Max " in send("Now show the highest of those")
+    assert "112.00" in send("undo filter")
+    assert "185.00" in send("undo filter")
+    assert "112.00" in send("What if I exclude the coffee?")
+    assert calls == [
+        "OUTFLOW UPPER_BOUND LIST",
+        "FOLLOW_UP REMOVE",
+        "FOLLOW_UP MAX LIST",
+        "FOLLOW_UP REMOVE",
+    ]
+    assert "cleared" in send("/forget")
+    assert "first" in send("What if I exclude 73?")
+    send("Show Slice debits under 250")
+    with db.begin() as conn:
+        row = bot._access(conn)
+        assert row.query_context and "Slice" not in row.query_context
+        assert not read(SimpleNamespace(**{**row._mapping, "owner_id": str(uuid4())}))
+        assert not read(SimpleNamespace(**{**row._mapping, "grant_expires": 0}))
+    send("/lock")
+    with db.begin() as conn:
+        assert bot._access(conn).query_context is None
