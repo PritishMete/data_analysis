@@ -945,6 +945,11 @@ def test_management_api_uses_current_scope_and_expiring_shares(postgres_engine, 
     with postgres_engine.begin() as db:
         db.execute(text("UPDATE organizational_assignments SET location_id='branch-a' WHERE principal_id='person-b'"))
     assert client.post(root + "/membership/status", json=status, headers=headers).status_code == 200
+    with postgres_engine.connect() as db:
+        events = db.execute(text("""SELECT organization_id, actor_principal_id, metadata
+            FROM audit_events WHERE action='membership.status' AND outcome='succeeded'""")).all()
+        assert events == [("org-a", "person-a", {"workspace_id": "workspace-a",
+                          "target_principal_id": "person-b", "status": "suspended"})]
     with pytest.raises(provider.AuthzError):
         view()
 
@@ -1145,3 +1150,59 @@ def test_inherited_privilege_aborts_without_changing_parent_role(postgres_engine
                     db.exec_driver_sql(sql)
             assert db.scalar(text("SELECT has_table_privilege('fixture_parent_412','public.locations','TRUNCATE')"))
             transaction.rollback()
+
+
+def test_invitation_role_and_organization_boundaries(postgres_engine, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import routes, supabase_provider as provider
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessionmaker(bind=postgres_engine))
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+    monkeypatch.setattr(routes, "verify_id_token", lambda uid: {
+        "provider": "supabase", "sub": uid, "uid": uid, "email_verified": True,
+    })
+    app = FastAPI()
+    app.include_router(routes.router)
+    client = TestClient(app)
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+              VALUES ('supabase','actor','person-a');
+            INSERT INTO sections(section_id,organization_id,location_id,name)
+              VALUES ('section-a','org-a','branch-a','A');
+            INSERT INTO organizations(organization_id,name,created_by_principal_id)
+              VALUES ('org-b','Second','person-b');
+            INSERT INTO locations(location_id,organization_id,name,branch_identifier)
+              VALUES ('branch-b','org-b','Second','SECOND-B');
+            INSERT INTO invitations(invitation_id,organization_id,email,employee_id,role_id,location_id)
+              VALUES ('same','org-a','first@example.test','EMP-X','manager','branch-a'),
+                     ('other','org-b','second@example.test','EMP-Y','manager','branch-b');
+        """))
+
+    def revoke(org, invite, authenticated=True):
+        return client.post("/v1/authz/invitations/revoke",
+                           headers={"Authorization": "Bearer actor"} if authenticated else {},
+                           json={"workspace_id": org, "invitation_id": invite}).status_code
+
+    assert revoke("org-a", "same", False) == 401
+    for role in ("manager", "team_lead", "data_analyst", "data_engineer", "business_analyst",
+                 "external_viewer", "organization_owner"):
+        with postgres_engine.begin() as db:
+            db.execute(text("DELETE FROM member_roles WHERE principal_id='person-a'"))
+            db.execute(text("""INSERT INTO member_roles(organization_id,principal_id,role_id)
+                VALUES ('org-a','person-a',:role)"""), {"role": role})
+            db.execute(text("""UPDATE organizational_assignments SET role_id=:role,
+                section_id=CASE WHEN :role='team_lead' THEN 'section-a' ELSE NULL END,
+                location_id=CASE WHEN :role='organization_owner' THEN NULL ELSE 'branch-a' END
+                WHERE assignment_id='assignment-a'"""), {"role": role})
+        assert revoke("org-b", "other") == 403
+        assert revoke("org-a", "other") == 403
+        assert revoke("org-a", "same") == (200 if role == "organization_owner" else 403)
+    with postgres_engine.connect() as db:
+        assert db.scalar(text("SELECT status FROM invitations WHERE invitation_id='other'")) == "invited"
+        assert db.scalar(text("SELECT count(*) FROM audit_events WHERE action='invitation.revoke'")) == 1

@@ -1,0 +1,122 @@
+"""Private test case for local_session_check.py. No external provider calls."""
+import os
+import secrets
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import sessionmaker
+
+if os.environ.get("IF_DISPOSABLE_AUTH_CHECK") != "1":
+    raise RuntimeError("Use tools/local_session_check.py with disposable containers")
+
+sys.path.insert(0, str(Path("tests").resolve()))
+from test_authz_assignment_index_postgres import postgres_engine, _seed_manager_assignments, runner
+
+
+def test_session(postgres_engine, monkeypatch):
+    from firebase_authz import routes, supabase_provider as provider, management_domain
+
+    origin = os.environ["SUPABASE_URL"]
+    assert urlparse(origin).hostname == "127.0.0.1"
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    sessions = sessionmaker(bind=postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessions)
+    monkeypatch.setattr(management_domain, "SessionLocal", sessions)
+    print("CHECK local fixture migrated")
+
+    # Standalone Auth has no gateway. Strip only the gateway prefix. Forward the
+    # actual status and body unchanged to the application's normal verifier.
+    class Gateway(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            assert self.path in ("/auth/v1/user", "/auth/v1/.well-known/jwks.json")
+            with httpx.Client(trust_env=False) as client:
+                response = client.get(origin + self.path.removeprefix("/auth/v1"),
+                                      headers={"Authorization": self.headers.get("Authorization", "")})
+            self.send_response(response.status_code)
+            self.end_headers()
+            self.wfile.write(response.content)
+
+    def token(path, payload):
+        with httpx.Client(trust_env=False) as client:
+            response = client.post(origin + path, json=payload)
+        print("CHECK auth", path.split("?")[0], response.status_code)
+        response.raise_for_status()
+        return response.json()
+
+    def signup():
+        return token("/signup", {"email": secrets.token_hex(8) + "@example.com",
+                                 "password": secrets.token_urlsafe(32)})
+
+    def refresh(session):
+        result = token("/token?grant_type=refresh_token", {"refresh_token": session["refresh_token"]})
+        assert result["refresh_token"] != session["refresh_token"]
+        assert result["user"]["id"] == session["user"]["id"]
+        return result
+
+    head, member = signup(), signup()
+    with postgres_engine.begin() as db:
+        db.execute(text("""INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+            VALUES ('supabase',:head,'person-a'),('supabase',:member,'person-b')"""),
+            {"head": head["user"]["id"], "member": member["user"]["id"]})
+        db.execute(text("""INSERT INTO member_roles(organization_id,principal_id,role_id)
+            VALUES ('org-a','person-a','branch_head'), ('org-a','person-b','manager');
+            UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+        """))
+    app = FastAPI()
+    app.include_router(routes.router)
+    api = TestClient(app)
+
+    def headers(session):
+        return {"Authorization": "Bearer " + session["access_token"],
+                "X-InsightFlow-Workspace-ID": "workspace-a"}
+
+    def check(session, expected):
+        response = api.get("/v1/authz/management", headers=headers(session))
+        print("CHECK management", response.status_code)
+        assert response.status_code == expected
+        if expected == 200:
+            assert "delegations" in response.json()
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Gateway) as server:
+        monkeypatch.setenv("SUPABASE_URL", f"http://127.0.0.1:{server.server_port}")
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            check(head, 200)
+            check(member, 200)
+            member = refresh(member)
+            check(member, 200)
+            response = api.post("/v1/authz/membership/status", headers=headers(head),
+                                json={"workspace_id": "workspace-a", "target_uid": member["user"]["id"],
+                                      "status": "suspended"})
+            print("CHECK suspension", response.status_code)
+            assert response.status_code == 200 and response.json()["success"]
+            check(member, 403)
+            renewed = refresh(member)
+            check(renewed, 403)
+            # Separate provider logout control. A membership change alone
+            # should not be mistaken for global identity revocation.
+            with httpx.Client(trust_env=False) as auth:
+                logout = auth.post(origin + "/logout", headers={
+                    "Authorization": "Bearer " + renewed["access_token"]})
+                print("CHECK provider logout", logout.status_code)
+                assert logout.is_success
+                after = auth.post(origin + "/token?grant_type=refresh_token",
+                                  json={"refresh_token": renewed["refresh_token"]})
+                print("CHECK refresh after logout", after.status_code)
+                assert after.status_code in (400, 401, 403)
+                assert "access_token" not in after.json()
+            check(head, 200)
+            check(refresh(head), 200)
+        finally:
+            server.shutdown()

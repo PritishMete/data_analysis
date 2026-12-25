@@ -1,0 +1,50 @@
+-- Read only. The same ten objects as migration 0046. Missing objects stay visible.
+WITH targets(name) AS (VALUES
+ ('identity_bindings'), ('organization_members'), ('member_roles'),
+ ('organizational_assignments'), ('dataset_authorization'), ('resource_grants'),
+ ('working_copy_authorization'), ('working_copy_assignments'),
+ ('manager_dataset_upload_grants'), ('dataset_change_proposals'))
+SELECT t.name, c.oid IS NOT NULL AS present,
+       pg_get_userbyid(c.relowner) AS owner,
+       EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee=0 AND a.privilege_type='TRUNCATE') AS public_truncate,
+       has_table_privilege('anon',c.oid,'TRUNCATE') AS anon_truncate,
+       has_table_privilege('authenticated',c.oid,'TRUNCATE') AS authenticated_truncate,
+       has_table_privilege('service_role',c.oid,'TRUNCATE') AS service_truncate
+FROM targets t LEFT JOIN pg_class c ON c.relnamespace='public'::regnamespace
+ AND c.relname=t.name AND c.relkind IN ('r','p') ORDER BY 1;
+
+-- Default ACLs are keyed to the actual creator, not just the schema owner.
+-- Include global built-in defaults, especially PUBLIC EXECUTE on functions.
+WITH creators AS (
+    SELECT oid, rolname FROM pg_roles WHERE rolname IN (current_user,'postgres','supabase_admin')
+), kinds(kind) AS (VALUES ('r'::"char"),('S'::"char"),('f'::"char")),
+scope(ns) AS (VALUES (0::oid),('public'::regnamespace::oid))
+SELECT r.rolname AS creator, pg_get_userbyid(a.grantor) AS grantor,
+       CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS grantee,
+       CASE WHEN s.ns=0 THEN 'global' ELSE 'public' END AS scope,
+       k.kind, pg_has_role(current_user,r.oid,'MEMBER') AS member,
+       array_agg(a.privilege_type ORDER BY a.privilege_type) AS privileges
+FROM creators r CROSS JOIN kinds k CROSS JOIN scope s
+LEFT JOIN pg_default_acl d ON d.defaclrole=r.oid AND d.defaclnamespace=s.ns AND d.defaclobjtype=k.kind
+CROSS JOIN LATERAL aclexplode(coalesce(d.defaclacl,CASE WHEN s.ns=0 THEN
+    acldefault(CASE WHEN k.kind='S' THEN 's'::"char" ELSE k.kind END,r.oid) END)) a
+WHERE a.grantee<>r.oid
+GROUP BY 1,2,3,4,5,6 ORDER BY 1,4,5,3;
+
+-- Effective object checks for staging. For a disposable canary use the names
+-- if_acl_probe, if_acl_probe_id_seq and if_acl_probe() in public.
+WITH clients AS (
+    SELECT rolname FROM pg_roles WHERE rolname IN
+        ('anon','authenticated','service_role','insightflow_dataset_worker')
+)
+SELECT current_user AS operator, rolname,
+       has_table_privilege(rolname,to_regclass('public.if_acl_probe'),
+         CASE WHEN current_setting('server_version_num')::integer >= 170000
+              THEN 'TRUNCATE,TRIGGER,REFERENCES,MAINTAIN'
+              ELSE 'TRUNCATE,TRIGGER,REFERENCES' END) AS has_any_admin,
+       has_sequence_privilege(rolname,to_regclass('public.if_acl_probe_id_seq'),
+         'SELECT,UPDATE,USAGE') AS has_any_sequence,
+       has_function_privilege(rolname,to_regprocedure('public.if_acl_probe()'),
+         'EXECUTE') AS can_execute
+FROM clients ORDER BY rolname;
+-- NULL means the object was absent. It must not be recorded as a pass.

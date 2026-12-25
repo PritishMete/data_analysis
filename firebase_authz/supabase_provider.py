@@ -955,10 +955,21 @@ def set_membership_status(claims: dict[str, Any], workspace_id: str, target_uid:
             if target_scope is None:
                 raise AuthzError("The target member is outside your branch.")
 
-        db.execute(text("""
+        updated = db.execute(text("""
             UPDATE organization_members SET status=:status
             WHERE organization_id=:org AND workspace_id=:workspace AND principal_id=:principal
-        """), {"status": status, "workspace": workspace_id, "org": org, "principal": target["principal_id"]})
+            RETURNING principal_id
+        """), {"status": status, "workspace": workspace_id, "org": org,
+               "principal": target["principal_id"]}).scalar_one_or_none()
+        if updated is None:
+            raise AuthzError("Workspace authorization denied.")
+        db.execute(text("""
+            INSERT INTO audit_events
+                (event_id, organization_id, actor_principal_id, action, outcome, metadata)
+            VALUES (:event, :org, :actor, 'membership.status', 'succeeded', CAST(:metadata AS jsonb))
+        """), {"event": _id("evt"), "org": org, "actor": actor["principal_id"],
+               "metadata": json.dumps({"workspace_id": workspace_id, "target_principal_id": updated,
+                                       "status": status})})
     return True
 
 def _principal_for_uid(db, uid: str, organization_id: str):
