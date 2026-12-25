@@ -1012,3 +1012,136 @@ def test_privilege_reconciliation_and_future_defaults(postgres_engine):
             """), {"role":role})
         assert conn.scalar(text("SELECT has_table_privilege('authenticated','public.datasets','SELECT')"))
         assert conn.scalar(text("SELECT has_table_privilege('service_role','public.roles','SELECT')"))
+
+
+def test_current_membership_on_invitation_execution(postgres_engine, monkeypatch):
+    """Exercise actual JWT verification with local keys, never a production session."""
+    import time
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from firebase_authz import routes, supabase_auth, supabase_provider as provider
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessionmaker(bind=postgres_engine))
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+    monkeypatch.setenv("SUPABASE_URL", "https://fixture.invalid")
+    monkeypatch.setenv("SUPABASE_AUTH_ISSUER", "https://fixture.invalid/auth/v1")
+    monkeypatch.setenv("SUPABASE_AUTH_AUDIENCE", "authenticated")
+    key = ec.generate_private_key(ec.SECP256R1())
+    jwks = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=key.public_key()))
+    monkeypatch.setattr(supabase_auth, "_jwks_client", lambda _: jwks)
+    monkeypatch.setattr(supabase_auth, "_fetch_supabase_user", lambda token, subject: {
+        "id": subject, "email_confirmed_at": "2026-01-01T00:00:00Z",
+    })
+    app = FastAPI()
+    app.include_router(routes.router)
+    client = TestClient(app)
+    session = str(uuid4())
+
+    def issue():
+        now = int(time.time())
+        return jwt.encode({
+            "sub": "head", "session_id": session, "jti": str(uuid4()), "iat": now,
+            "exp": now + 600, "iss": "https://fixture.invalid/auth/v1",
+            "aud": "authenticated", "role": "authenticated",
+        }, key, algorithm="ES256")
+
+    def revoke(token):
+        return client.post("/v1/authz/invitations/revoke",
+                           json={"workspace_id": "org-a", "invitation_id": "pending"},
+                           headers={"Authorization": "Bearer " + token}).status_code
+
+    def change(sql):
+        with postgres_engine.begin() as db:
+            db.execute(text(sql))
+
+    change("""
+        INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+            VALUES ('supabase','head','person-a');
+        INSERT INTO member_roles(organization_id,principal_id,role_id)
+            VALUES ('org-a','person-a','branch_head');
+        UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+        INSERT INTO locations(location_id,organization_id,name,branch_identifier)
+            VALUES ('branch-b','org-a','Branch B','BRANCH-B');
+        INSERT INTO invitations(invitation_id,organization_id,email,employee_id,role_id,location_id)
+            VALUES ('pending','org-a','pending@example.test','EMP-C','manager','branch-a');
+    """)
+    current = issue()
+    changes = [
+        ("organization_members", "status='suspended'", "status='active'"),
+        ("organization_members", "status='removed'", "status='active'"),
+        ("organization_members", "status='revoked'", "status='active'"),
+        ("organizational_assignments", "status='inactive'", "status='active'"),
+        ("organizational_assignments", "location_id='branch-b'", "location_id='branch-a'"),
+        ("member_roles", "role_id='manager'", "role_id='branch_head'"),
+        ("identity_bindings", "status='inactive'", "status='active'"),
+    ]
+    for table, disable, restore in changes:
+        change(f"UPDATE {table} SET {disable} WHERE principal_id='person-a'")
+        assert revoke(current) == 403, (table, disable)
+        assert revoke(issue()) == 403, (table, disable)
+        change(f"UPDATE {table} SET {restore} WHERE principal_id='person-a'")
+    with postgres_engine.connect() as db:
+        assert db.scalar(text("SELECT status FROM invitations WHERE invitation_id='pending'")) == "invited"
+        assert db.scalar(text("SELECT count(*) FROM audit_events WHERE action='invitation.revoke'")) == 0
+    assert revoke(current) == 200
+    assert revoke(issue()) == 403
+    with postgres_engine.connect() as db:
+        assert db.scalar(text("SELECT status FROM invitations WHERE invitation_id='pending'")) == "revoked"
+        assert db.scalar(text("""SELECT count(*) FROM audit_events WHERE action='invitation.revoke'
+            AND actor_principal_id='person-a' AND organization_id='org-a' AND outcome='succeeded'""")) == 1
+
+
+def test_direct_reapplication_preserves_scope_and_role_privileges(postgres_engine):
+    engine = postgres_engine
+    runner.apply_pending(engine)
+    _seed_manager_assignments(engine)
+    with engine.begin() as db:
+        db.execute(text("GRANT SELECT, INSERT, UPDATE, DELETE ON public.locations TO service_role"))
+        db.execute(text("CREATE TABLE IF NOT EXISTS public.query_history (id bigserial PRIMARY KEY)"))
+        db.execute(text("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role"))
+        db.execute(text("GRANT TRUNCATE ON public.locations TO PUBLIC,service_role"))
+        for _ in range(2):
+            for version in ("0049", "0050"):
+                db.exec_driver_sql(next(p for p in runner.migration_files()
+                                        if p.stem.startswith(version)).read_text(encoding="utf-8"))
+            assert db.scalar(text("SELECT count(*) FROM public.locations WHERE location_id='branch-a'")) == 1
+            for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                assert db.scalar(text("SELECT has_table_privilege('service_role','public.locations',:p)"),
+                                 {"p": privilege})
+            assert not db.scalar(text("""SELECT has_table_privilege('service_role','public.locations','TRUNCATE')
+                OR has_table_privilege('anon','public.locations','TRUNCATE')"""))
+            assert db.scalar(text("""SELECT count(*) FROM pg_policies
+                WHERE (schemaname,tablename,policyname) IN
+                (('public','resource_grants','current_resource_grant'),
+                 ('storage','objects','managed_archive_backend_only'))
+                AND permissive='RESTRICTIVE'""")) == 2
+            assert db.scalar(text("""SELECT has_sequence_privilege('service_role',
+                pg_get_serial_sequence('public.query_history','id'),'USAGE')"""))
+
+
+def test_inherited_privilege_aborts_without_changing_parent_role(postgres_engine):
+    from sqlalchemy.exc import DBAPIError
+
+    runner.apply_pending(postgres_engine)
+    sql = next(p for p in runner.migration_files() if p.stem.startswith("0050")).read_text(encoding="utf-8")
+    # All role changes are transaction-local to this disposable cluster.
+    with postgres_engine.connect() as db:
+        with db.begin() as transaction:
+            db.execute(text("CREATE ROLE fixture_parent_412 NOLOGIN"))
+            db.execute(text("GRANT fixture_parent_412 TO authenticated"))
+            db.execute(text("GRANT TRUNCATE ON public.locations TO fixture_parent_412"))
+            with pytest.raises(DBAPIError, match="Review inherited administrative privileges"):
+                with db.begin_nested():
+                    db.exec_driver_sql(sql)
+            assert db.scalar(text("SELECT has_table_privilege('fixture_parent_412','public.locations','TRUNCATE')"))
+            transaction.rollback()
