@@ -24,7 +24,7 @@ _HELP = (
     "Send a CSV or XLSX file (up to 5 MB) with your question as its caption, "
     "or reply to your own file with a question. Send a file alone for a profile. "
     "Only send data you can share with Telegram. Questions and masked field names "
-    "may go to the AI planner."
+    "may go to the AI planner. Send a Slice PDF alone for a read-only statement."
 )
 
 
@@ -347,7 +347,7 @@ def _download(doc):
     if not isinstance(result, dict) or info.get("ok") is not True:
         raise RuntimeError("File metadata unavailable")
     path = result.get("file_path", "")
-    if not re.fullmatch(r"documents/[a-zA-Z0-9_-]+\.(csv|xlsx)", path, re.IGNORECASE):
+    if not re.fullmatch(r"documents/[a-zA-Z0-9_-]+\.(csv|xlsx|pdf)", path, re.IGNORECASE):
         raise ValueError("Unsupported document path")
     if result.get("file_size") != doc["file_size"]:
         raise ValueError("Mismatched file metadata")
@@ -376,12 +376,17 @@ def _answer(message, owner):
         return "File analysis is disabled."
     suffix = "." + str(doc.get("file_name", "")).rsplit(".", 1)[-1].lower()
     if (
-        suffix not in (".csv", ".xlsx")
+        suffix not in (".csv", ".xlsx", ".pdf")
         or type(doc.get("file_size")) is not int
         or not 0 < doc["file_size"] <= MAX_BYTES
         or not re.fullmatch(r"[\w-]{1,512}", doc.get("file_id", ""), re.ASCII)
     ):
         return _HELP
+    if suffix == ".pdf":
+        from telegram_slice_pdf import preview_pdf
+        if doc["file_size"] > 2_000_000:
+            return "Send a Slice PDF up to 2 MB. Nothing saved."
+        return preview_pdf(_download(doc))
     from telegram_analysis import analyze, read_file
 
     frame = read_file(_download(doc), suffix)
