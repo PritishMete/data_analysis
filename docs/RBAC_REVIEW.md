@@ -88,3 +88,9 @@ The platform support grant in insightflow_company_admins is independent of tenan
 | test_cancel_http_requires_matching_claim_and_preserves_other_transactions | Matching transaction capability changes only its pending transaction | Mismatched capability gets the same 204 and leaves both records unchanged. A later claim on a cancelled record fails. |
 
 The diagnostic handler test uses an identity fixture with real PostgreSQL policy resolution. The test caught a PostgreSQL parameter typing error when no branch filter was selected. The six affected queries now cast the optional filter to text for the NULL check. The predicates, tenant checks and role requirements remain unchanged. Positive organization-wide cases and denied requests run against the same handlers.
+
+## Publication and copy evidence at 65198cd27c58af58fdb4456fe89f11a4e7e2fefa
+
+Run `python tools/local_session_check.py` for test_session and verify_publication. The local Auth run completed with cleanup. The assigned branch head published two versions. A granted manager submitted two proposals. The head rejected one and approved the next. Both the manager and same-organization owner received 403 on both decisions. These are observed workflow restrictions requiring policy review. Retained rejected rows now reserve their version numbers. Concurrent writers remain untested.
+
+The head read the approved value through both copy endpoints. Anonymous and unshared external viewer reads were denied. Denials compare membership, assignments, grants, copies, proposals, audit events, registry, physical rows and local CSV bytes. Injected failure before archive removal preserved the snapshot. Retry cleared the archive and marked the dataset deleted. Real PostgreSQL and Supabase Auth ran locally. The temporary filesystem substituted for the Storage SDK transport. Partial multi-object failure, hosted Storage policies and cross-tenant copy transfers still need independent evidence.

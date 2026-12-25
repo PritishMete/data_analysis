@@ -1,6 +1,8 @@
 # Matched baseline for PR 412
 
-Final comparison point for the database suites is main fd8709cedd792b5243cc5567a98241ef8758773b and PR e70768b6f4b97bbfef350daacf2a7067822f06ea. Main cf7b4982918b482d353b47940c716283d5af146e and PR 5978698ffbabbbeaf3b102924554c37c39da60fc also produced these results. The same comparison against main 9e773945ad72b25cf5e20defd06e74bca5f533b3 had the same failing IDs. Later Docker tests and documentation do not change the Flutter app or these database files.
+Main b67f57b5b1bd893e1f74625b92f779c3cb1aa9d5 with python -m pytest tests -q -rs --tb=short had 1245 passes, 45 skips and eight passing subtests. Database preparation passed, then 8 passed and 25 failed. Flutter had 459 passes and 11 failures. See PR #412 for the matching revision run.
+
+Previous comparison point for the database suites is main fd8709cedd792b5243cc5567a98241ef8758773b and PR e70768b6f4b97bbfef350daacf2a7067822f06ea. Main cf7b4982918b482d353b47940c716283d5af146e and PR 5978698ffbabbbeaf3b102924554c37c39da60fc also produced these results. The same comparison against main 9e773945ad72b25cf5e20defd06e74bca5f533b3 had the same failing IDs. Later Docker tests and documentation do not change the Flutter app or these database files.
 
 Run each checkout from the repository root with disposable PostgreSQL 16. Set AUTHZ_TEST_DATABASE_URL to the loopback insightflow_authz_test database. Leave DATABASE_URL unset for preparation, then point it at that same disposable database for the second command. The preparation fixture resets its schemas. Never use a hosted database.
 

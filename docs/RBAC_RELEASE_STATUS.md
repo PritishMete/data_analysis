@@ -4,24 +4,31 @@
 
 ## Revisions
 
-The fetched PR head was 68297be48f5ac8b246df20384731bd0f0ff0c101. The branch was one commit behind main at 9e773945ad72b25cf5e20defd06e74bca5f533b3. Merge 343b56988c8bccced39b48ee873d686bb2457288 integrated the Telegram menu update. Main advanced during verification. Merge ecaa50b52d9a122b41dabdf52c13013c03f95aee integrated the mixed Telegram purchase change at 2ab92d6b1dfaa82fa16b46781b88b79a050fd8aa. Merge 5978698ffbabbbeaf3b102924554c37c39da60fc then integrated cf7b4982918b482d353b47940c716283d5af146e, the Telegram PDF preview. Merge e70768b6f4b97bbfef350daacf2a7067822f06ea integrated fd8709cedd792b5243cc5567a98241ef8758773b, the owner Telegram test-mode daily cutoff update. None of the incoming changes touched numbered migrations, Flutter or the authorization model. All four merges preserved the PR history. The comparison was zero behind after reconciliation.
+Merge 50af6b8a brought main b67f57b5b1bd893e1f74625b92f779c3cb1aa9d5 into f1826871dc6ec8dd35d1451e79bfe3ac04819a1c without rewriting history. The following earlier comparisons are historical. The fetched PR head was 68297be48f5ac8b246df20384731bd0f0ff0c101. The branch was one commit behind main at 9e773945ad72b25cf5e20defd06e74bca5f533b3. Merge 343b56988c8bccced39b48ee873d686bb2457288 integrated the Telegram menu update. Main advanced during verification. Merge ecaa50b52d9a122b41dabdf52c13013c03f95aee integrated the mixed Telegram purchase change at 2ab92d6b1dfaa82fa16b46781b88b79a050fd8aa. Merge 5978698ffbabbbeaf3b102924554c37c39da60fc then integrated cf7b4982918b482d353b47940c716283d5af146e, the Telegram PDF preview. Merge e70768b6f4b97bbfef350daacf2a7067822f06ea integrated fd8709cedd792b5243cc5567a98241ef8758773b, the owner Telegram test-mode daily cutoff update. None of the incoming changes touched numbered migrations, Flutter or the authorization model. All four merges preserved the PR history. The comparison was zero behind after reconciliation.
 
 ## Evidence by disposition
 
 | Classification | Routes | Scope |
 |---|---:|---|
 | Verified | 5 | Intentional public health, ping, root and build contracts. Anonymous responses have the expected fields. |
-| Partially verified | 86 | Selected handler or service assertions only. No protected route has a full release certification. |
-| Unverified | 92 | No mapped workflow proof. Each still needs a real operational control, denials and state checks. |
+| Partially verified | 88 | Selected handler or service assertions only. No protected route has a full release certification. |
+| Unverified | 90 | No mapped workflow proof. Each still needs a real operational control, denials and state checks. |
 | Total | 183 | See the [inventory](HTTP_AUTHORIZATION_INVENTORY.md). |
 
 The serial pytest run observed 76 templates. This count overlaps the workflow rows and excludes the separate Docker suite. Registration, 183 dispatch decisions and 360 checks against an inert downstream cannot certify protected operations. Remaining checks in each row are additive to the common role and effect checks in the inventory.
 
 - 81e4da24dd27c65542e86ee16318f51478463f2f adds test_public_contract, test_cancel_http_requires_matching_claim_and_preserves_other_transactions and test_diagnostic_owner_http_scope_and_export. The PostgreSQL test reproduced an untyped nullable branch parameter on authorized admin reads. A text cast resolved it. Tenant and internal support controls are detailed in the [role review](RBAC_REVIEW.md).
 - a97e5cd94933a68bf5a0589808497602f38b7a1b adds test_session analytics, conversation, manager grant and dataset checks in tools/local_session_case.py. An initial download fixture lacked the physical table. After adding the table, the export still contained literal backslash line endings. Using CSV record terminators made the authorized response match the physical column and row. Shared viewers can read during the grant and lose access on expiry or withdrawal in this fixture.
-- b2d3d98e5bb028ce5ca07d2b350e0b2caf4fe459 adds the upload controls described in the inventory. Successful publication and real pending decisions remain unverified. A nonexistent proposal ID used for early role rejection does not establish safe transitions on pending records.
+- b2d3d98e5bb028ce5ca07d2b350e0b2caf4fe459 adds the upload controls described in the inventory. See the follow-up below for publication and pending decisions. A nonexistent proposal ID used for early role rejection does not establish safe transitions on pending records.
 
-## Commands and results
+
+## Publication and copy evidence at 65198cd27c58af58fdb4456fe89f11a4e7e2fefa
+
+Run `python tools/local_session_check.py` for test_session and verify_publication. The local Auth run completed with cleanup. The assigned branch head published two versions. A granted manager submitted two proposals. The head rejected one and approved the next. Both the manager and same-organization owner received 403 on both decisions. These are observed workflow restrictions requiring policy review. Retained rejected rows now reserve their version numbers. Concurrent writers remain untested.
+
+The head read the approved value through both copy endpoints. Anonymous and unshared external viewer reads were denied. Denials compare membership, assignments, grants, copies, proposals, audit events, registry, physical rows and local CSV bytes. Injected failure before archive removal preserved the snapshot. Retry cleared the archive and marked the dataset deleted. Real PostgreSQL and Supabase Auth ran locally. The temporary filesystem substituted for the Storage SDK transport. Partial multi-object failure, hosted Storage policies and cross-tenant copy transfers still need independent evidence.
+
+## Historical commands and results
 
 Run from the repository root using the isolated environment in [the baseline comparison](RBAC_BASELINE.md). For the combined suite unset DATABASE_URL, set both AUTHZ_TEST_DATABASE_URL and INSIGHTFLOW_TEST_POSTGRES_URL to the loopback PostgreSQL 16 insightflow_authz_test database, and EXCEL_HANDOFF_TEST_DATABASE_URL to excel_handoff_test. The local test setup recreates disposable schemas.
 
@@ -45,13 +52,13 @@ psql -h 127.0.0.1 -p 56349 -U postgres -d insightflow_authz_test -X -v ON_ERROR_
 
 ## Remaining application work
 
-Complete the remaining per-row cases, especially real successful uploads, version publication, physical and archived storage failures, copy and proposal transitions, administration, additional professional roles, and ownership checks across conversation and analytics resources. Use independent fixtures for both sides of each boundary and verify denied requests leave the expected database, object and audit state intact. No unverified operation is exempt from these requirements.
+Complete the remaining per-row cases, especially concurrent uploads, physical and archived storage failures, copy and proposal transitions, administration, additional professional roles, and ownership checks across conversation and analytics resources. Use independent fixtures for both sides of each boundary and verify denied requests leave the expected database, object and audit state intact. No unverified operation is exempt from these requirements.
 
 ### Unverified route families
 
 | Modules | Entries | Required fixture or action |
 |---|---:|---|
-| dataset_storage.routes | 4 | Real copy profile and row fixtures with separate recipients. Use an isolated storage account or approved local equivalent for upload reservation and completion. |
+| dataset_storage.routes | 2 | Use an isolated storage account or approved local equivalent for upload reservation and completion. |
 | firebase_authz.management_routes | 13 | Seed assigned and unassigned staff, manager changes, pending requests and delegated copies. Compare target relations and event history after each operation. |
 | firebase_authz.routes | 20 | Exercise registration, profile, invitation, resource, role and cleanup workflows with disposable identities and captured delivery effects. |
 | main and ai_routes | 43 | Use local workbook, session and analysis fixtures with isolated output directories and disabled remote execution. Establish the authorized output for each alias. |
