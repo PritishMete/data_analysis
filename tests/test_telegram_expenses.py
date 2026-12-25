@@ -1475,3 +1475,42 @@ def test_import_slice_requires_unlock_and_empty_ledger(chat, monkeypatch):
         assert bot.slice_state(conn, owner) == (11850, True)
         rows = conn.execute(text("SELECT description FROM personal_finance.entries ORDER BY entry_id")).scalars().all()
         assert rows == ["Opening balance", "Add money", "Interest", "Transfer to savings"]
+
+
+def test_private_ledger_question(chat):
+    app, mail, db, owner = chat
+    send = app.chat
+    prompt = "Show my Slice debits from 1-23 March 2025 up to Rs 400 not added back"
+    assert "locked" in send(prompt)
+    unlock(send, mail)
+    with db.begin() as conn:
+
+        def put(day, value, desc="Transfer to savings", who=owner):
+            bot._save(
+                conn,
+                who,
+                [
+                    dict(
+                        occurred=f"2025-03-{day:02}",
+                        paise=value * 100,
+                        description=desc,
+                        category="Transfer",
+                    )
+                ],
+            )
+
+        put(1, -52)
+        put(2, -52, who=str(uuid4()))
+        put(3, -400)
+        put(4, -75)
+        put(6, -75)
+        put(6, -900)
+        put(7, 975, "Add money")
+        put(24, -210)
+    send("-35 coffee")
+    result = send(prompt)
+    assert "527.00" in result and "3 debits" in result, result
+    assert "coffee" in send("/ledger")
+    send("/cancel")
+    assert "602.00" in send("List Slice debits between 0-400 for 1-23 March 2025")
+    assert "975.00" in send("How much was credited in Slice for March 2025?")

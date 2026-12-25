@@ -699,6 +699,12 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
             # A delayed update from before this unlock cannot read or write.
             if msg["date"] < (test_start or row.grant_expires - _WINDOW):
                 return "That message was delayed. Send it again."
+            if command == "ledger_question":
+                from telegram_questions import answer
+
+                reply = answer(db, row, raw)
+                _renew_chat(db, row, now, schedule)
+                return reply
             if row.draft and command not in ("/cancel", "/topics", "/save"):
                 pending = _read_draft(row)
                 if pending.get("split_states"):
@@ -814,7 +820,11 @@ def expense_intent(msg):
     if raw.casefold() in ("open my expenses", "my expenses"):
         raw = "/expenses"
     command = raw.split(maxsplit=1)[0].lower()
+    from telegram_questions import question
+
     export = export_command(raw)
+    if not export and not (msg.get("reply_to_message") or {}).get("document") and question(raw):
+        return raw, "ledger_question"
     if not export:
         named = route_ledger(raw)
         if named:
