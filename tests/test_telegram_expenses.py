@@ -1452,3 +1452,26 @@ def test_owner_test_mode_preserves_replay_and_lock(chat, monkeypatch, mode):
         assert "CSV" in send("/start")
     assert ("CSV" if mode == "all" else "limit reached") in send("/start")
     assert "locked" in send("/lock")
+
+
+def test_import_slice_requires_unlock_and_empty_ledger(chat, monkeypatch):
+    import telegram_slice_pdf as pdf
+    from tests.test_telegram_slice_pdf import LINES
+    app, mail, db, owner = chat
+    send = app.chat
+    monkeypatch.setenv("TELEGRAM_ALLOW_FILES", "1")
+    monkeypatch.setattr(telegram_private, "_download", lambda doc: b"test")
+    monkeypatch.setattr(pdf, "preview_pdf", lambda data, records: pdf._statement(LINES, records=records))
+    def upload():
+        return send("", caption="Import Slice", document=dict(file_name="test.pdf", file_id="abc", file_size=4))
+    assert "Unlock" in upload()
+    unlock(send, mail)
+    send("-40 test")
+    assert "pending" in upload()
+    send("/cancel")
+    assert "Imported 3" in upload()
+    assert "already contains" in upload()
+    with db.begin() as conn:
+        assert bot.slice_state(conn, owner) == (11850, True)
+        rows = conn.execute(text("SELECT description FROM personal_finance.entries ORDER BY entry_id")).scalars().all()
+        assert rows == ["Opening balance", "Add money", "Interest", "Transfer to savings"]

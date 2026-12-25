@@ -6,6 +6,26 @@ import 'package:liquid_glass_widgets/features/expenses/ledger.dart';
 import 'package:liquid_glass_widgets/features/expenses/personal_expenses.dart';
 
 void main() {
+  test('Imported statement keeps pre-signup dates and transaction order', () {
+    final rows = <Fields>[
+      for (final i in [2, 0, 1])
+        {
+          'id': '11111111-1111-8111-8111-11111111111$i',
+          'ledger': 'Slice',
+          'date': '2026-01-01',
+          'paise': [10000, 2500, 10][i],
+          'kind': i == 1 ? 'expense' : 'income',
+        },
+    ];
+    final sheet = Ledger.forMonth(
+      rows,
+      0,
+      month: DateTime(2026, 1),
+      firstDate: DateTime(2026, 1, 13),
+    );
+    expect(sheet.statement.map((e) => e['balance']), [10000, 7500, 7510]);
+  });
+
   testWidgets('Only owned topics are listed and new topics can be empty', (
     tester,
   ) async {
@@ -24,7 +44,8 @@ void main() {
         'entries': <Fields>[],
         'budget': 0,
         'topics': {...topics},
-        if (data['action'] == 'create_topic') 'selected_topic': 'Travel Expense',
+        if (data['action'] == 'create_topic')
+          'selected_topic': 'Travel Expense',
       };
     }
 

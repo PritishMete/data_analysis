@@ -72,12 +72,33 @@ class Ledger {
       rows
           .where((row) {
             final date = row['date'] as String;
-            return date.startsWith(prefix) && date.compareTo(start) >= 0;
+            return date.startsWith(prefix) &&
+                (date.compareTo(start) >= 0 || isStatement(row));
           })
           .toList(growable: false),
       budget,
       slicePaise: slicePaise,
     );
+  }
+
+  // Slice imports use ordered UUIDv8 IDs. Normal app entries use UUIDv4.
+  static bool isStatement(Fields row) {
+    final id = row['id'] as String? ?? '';
+    return book(row) == 'Slice' && id.length == 36 && id[14] == '8';
+  }
+
+  List<Fields> get statement {
+    final items = rows.where(isStatement).toList()
+      ..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
+    var balance = 0;
+    return [
+      for (final item in items)
+        {
+          ...item,
+          'balance': balance +=
+              (item['kind'] == 'income' ? 1 : -1) * (item['paise'] as int),
+        },
+    ];
   }
 
   static String book(Fields row) =>
