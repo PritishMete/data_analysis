@@ -17,7 +17,7 @@ from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
 from core.db import engine
-from expense_ledgers import LEDGER_SQL, balances, ledger_name
+from expense_ledgers import LEDGER_SQL, balances, ensure_topic, ledger_name, topics
 from firebase_authz.oracle_email import send_email
 from firebase_authz.supabase_auth import (
     AuthenticationRequired,
@@ -196,7 +196,11 @@ def _sheet(db, owner, data):
     action = data["action"]
     start, end = _month(data)
     args = {"owner": owner, "start": start, "end": end}
-    if action == "budget":
+    selected = {}
+    if action == "create_topic":
+        name, _ = ensure_topic(db, owner, data["ledger"])
+        selected["selected_topic"] = name
+    elif action == "budget":
         db.execute(
             text("""
             INSERT INTO personal_finance.budgets (owner_id,month,paise) VALUES(:owner,:start,:paise)
@@ -254,6 +258,8 @@ def _sheet(db, owner, data):
                 )
         if result.rowcount != 1:
             return _response(409, error="refresh")
+        if action == "add":
+            ensure_topic(db, owner, args["ledger"])
     elif action != "list":
         raise ValueError
     budget = db.execute(
@@ -285,7 +291,9 @@ def _sheet(db, owner, data):
         raise OverflowError
     totals = balances(db, owner)
     balance = totals.get("Slice")
+    shortcuts = {name: "/" + slug for name, slug in topics(db, owner, totals).items()}
     return _response(200, budget=budget or 0, entries=entries, balances=totals,
+                     topics=shortcuts, **selected,
                      **({"slice_paise": balance} if balance is not None else {}))
 
 

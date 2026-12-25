@@ -177,6 +177,7 @@ def handle(event, engine, *, schedule=None):
     if type(stamp) is not int or not -30 <= time.time() - stamp <= 600:
         return _reply()
     from telegram_expenses import expense_command, expense_intent
+    from telegram_ledger_routes import route_ledger
 
     intent = expense_intent(msg)
     expense = intent is not None
@@ -200,15 +201,16 @@ def handle(event, engine, *, schedule=None):
                 "Hi, I'm InsightFlow, your private data analyst.\n\n"
                 + _HELP
                 + "\n\nSend /expenses to unlock expenses by email here in chat. "
-                "Choose /bank, /slice, /personal or /use Picnic. List with /ledgers. Use /ledger, /sheet, /pdf or /image while unlocked. Telegram keeps message history. Use /lock before switching chats "
+                "Name your own topic with /use followed by its name. See your shortcuts with /ledgers. Use /ledger, /sheet, /pdf or /image while unlocked. Telegram keeps message history. Use /lock before switching chats "
                 "or I normally lock after 5 minutes without an expense command.",
                 expenses=True,
             )
         caption = str(msg.get("caption") or "").strip()
         if msg.get("document") and (
             export_command(caption)
+            or route_ledger(caption)
             or re.match(
-                r"^(?:/(?:verify|unlock|slice|bank|personal|picnic|ledgers|use|save|income|expenses?|balance|lock|cancel|sheet|pdf|image|ledger)\b|\d{6,10}$)",
+                r"^(?:/(?:verify|unlock|ledgers|use|save|income|expenses?|balance|lock|cancel|sheet|pdf|image|ledger)\b|\d{6,10}$)",
                 caption, re.I
             )
         ):

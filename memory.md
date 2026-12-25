@@ -2,6 +2,14 @@
 
 ## Current verified state
 
+### Private topic shortcuts
+
+My Expenses lists only a user's own topic names and existing ledgers.
+The paired chat accepts names ending in Expense or /use Name. /ledgers
+shows private shortcuts, including topics with no entries. The optional
+expense_topics_v1 migration follows expense_ledgers_v1. No global bot
+commands or new Telegram identities are registered.
+
 ### Named personal ledgers
 
 My Expenses filters monthly rows and CSV by ledger. The paired chat uses

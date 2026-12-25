@@ -31,14 +31,14 @@ def export_command(raw):
         return "sheet"
     if re.fullmatch(
         r"(?:/|(?:(?:show|send|give)(?: me)? )?(?:(?:the|my) )?)"
-        r"(?:statement|bank statement|day[ -]end (?:balance|statement)|daily balances?|closing balances?)",
+        r"(?:statement|day[ -]end (?:balance|statement)|daily balances?|closing balances?)",
         query,
     ):
         return "ledger"
     match = re.fullmatch(
         r"(?:/|(?:please )?(?:(?:i want|i need|can i get|could i get|would you|can you|could you) )?"
         r"(?:(?:show|send|give|create|make|get|generate|export|open|download|share)(?: me)? )?"
-        r"(?:(?:the|a|an|my|this) )?(?:expense |slice )?(?:ledger |sheet )?(?:(?:as|in) (?:an? )?)?)"
+        r"(?:(?:the|a|an|my|this) )?(?:expense )?(?:ledger |sheet )?(?:(?:as|in) (?:an? )?)?)"
         r"(ledger|table|sheet|seat|pdf|image|photo|picture|png)(?: file)?(?: of (?:the |my )?ledger)?(?: please)?",
         query,
     )

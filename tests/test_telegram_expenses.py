@@ -1031,7 +1031,7 @@ def test_named_ledgers_scope_chat_and_website(chat, monkeypatch):
         assert "locked" in send(command)
     unlock(send, mail)
     for book, command, opening, note in [
-        ("Slice", "/slice", 1000, "-20 snack"),
+        ("Slice", "/use Slice", 1000, "-20 snack"),
         ("Bank", "Bank statement", 2000, "+10 salary"),
         ("Picnic", "for picnic", 3000, "-50 taxi"),
         ("Weekend Trip", "/use weekend trip", 4000, "-40 food"),
@@ -1169,3 +1169,61 @@ def test_test_grant_is_owner_only_revocable_and_manually_lockable(chat, monkeypa
         monkeypatch.delenv("INSIGHTFLOW_TELEGRAM_TEST")
     now += 301
     assert "locked" in send("/balance")
+
+
+def test_private_topic_shortcuts_saved_before_first_charge_and_restored_after_lock(chat, monkeypatch):
+    app, mail, db, owner = chat
+    send = app.chat
+    monkeypatch.setattr(telegram_private, "_answer", lambda *_: pytest.fail("planner"))
+    assert "locked" in send("Travel Expense")
+    assert "locked" in send("/travel")
+    unlock(send, mail)
+    assert "/travel" not in send("/ledgers")
+    assert "/travel" in send("Travel Expense")
+    assert "/car_fuel" in send("Car Fuel Expense")
+    assert "/music_lessons" in send("Create a topic called Music Lessons")
+    assert "/music_lessons" in send("Create a Music Lessons ledger")
+    assert "Car Fuel Expense" in send("/car_fuel")
+    assert "Travel Expense" in send("/travel")
+    with db.begin() as conn:
+        sheet = json.loads(personal_expenses._sheet(conn, owner, {"action": "list", "month": "2026-12"}).body)
+        assert sheet["topics"] == {"Travel Expense": "/travel", "Car Fuel Expense": "/car_fuel",
+                                   "Music Lessons": "/music_lessons"}
+        assert not sheet["entries"]
+    assert "locked" in send("/lock")
+    assert "locked" in send("/travel")
+    now = int(time.time()) + 61
+    monkeypatch.setattr(time, "time", lambda: now)
+    unlock(send, mail)
+    reply = send("/travel -55 bus")
+    assert "Travel Expense" in reply and "Pending" in send("/car_fuel")
+    assert "Saved" in send(save_cmd(reply))
+    assert "Saved" in send(save_cmd(send("Car Fuel Expense: -125 diesel")))
+    assert "bus" in send("travel statement")
+    assert "diesel" not in send("/travel ledger")
+    assert "diesel" in send("/car_fuel ledger")
+    assert "/travel" in send("/topics")
+    assert "No such shortcut" in send("/missing -10 taxi")
+    assert "No such shortcut" in send("/missing")
+    assert "Missing" not in send("/ledgers")
+
+
+def test_private_shortcuts_resolve_only_the_paired_owners_topics(chat):
+    from expense_ledgers import ensure_topic, topics
+
+    app, mail, db, owner = chat
+    other = str(uuid4())
+    with db.begin() as conn:
+        assert ensure_topic(conn, other, "Lessons Expense")[1] == "lessons"
+        assert topics(conn, owner) == {}
+    unlock(app.chat, mail)
+    assert "No such shortcut" in app.chat("/lessons")
+    assert "Lessons" not in app.chat("/ledgers")
+    assert "/lessons" in app.chat("/use Lessons")
+    assert "/lessons_2" in app.chat("/use Lessons Expense")
+    assert "Using Lessons." in app.chat("/lessons")
+    assert "Using Lessons Expense." in app.chat("/lessons_2")
+    assert "/lock_ledger" in app.chat("/use Lock")
+    assert "locked" in app.chat("/lock")
+    with db.begin() as conn:
+        assert topics(conn, other) == {"Lessons Expense": "lessons"}

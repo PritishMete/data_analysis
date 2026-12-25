@@ -26,11 +26,18 @@ notification previews. Avoid sharing card details, bank codes or PINs.
 
 ## Choose a private ledger
 
-Use /ledgers to see each saved balance. Send /bank, /slice, /personal,
-or /use Picnic to select a ledger until you switch or lock. A new session
-defaults to Personal for new notes. For a custom ledger use /use Weekend Trip.
-Start with a letter and use at most 24 letters, digits, spaces or hyphens.
-The ledger appears in your balances after you save its first entry.
+After verifying, send a topic name ending in Expense, or use /use followed
+by any name. For example, Travel Expense creates /travel and Car Fuel
+Expense creates /car_fuel. A topic is visible even before its first entry.
+Use /ledgers to see your own shortcuts and balances. A shortcut selects
+the topic until you switch or lock. Try /travel -80 bus for a preview.
+New unlabelled notes default to Personal if no topic is selected.
+
+Names start with a letter and allow up to 24 English letters, digits,
+spaces or hyphens. Matching ignores capitalization and repeated spaces.
+Colliding shortcuts get a numeric suffix. Reserved commands such as /lock
+always keep their behavior. A shortcut works only in this verified account.
+The bot does not register topic names in Telegram's public command menu.
 
 Try “Picnic: -80 lunch” for a preview, “show my Bank statement” for saved
 Bank rows, or /pdf Picnic for a document. A named request selects that

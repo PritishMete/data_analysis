@@ -48,7 +48,12 @@ two decimals. Tap an entry to edit or delete it. Use the month arrows and
 the unlock protection. This feature records amounts only. Never enter payment
 credentials, bank account numbers or card details.
 
-Use **Ledger** to filter monthly entries and the CSV or choose **All ledgers**
+Choose **New topic** to create a private ledger with or without transactions.
+Topics belong to the signed-in user. Existing ledger names remain available.
+Each topic shows its shortcut for use in a paired chat. Creating a topic
+does not pair a Telegram account or give anyone access to the bot.
+
+Use **Topic** to filter monthly entries and the CSV or choose **All ledgers**
 for the combined view and monthly budget. **Add entry** uses the selected
 ledger, defaulting to Personal in the combined view. Editing a category
 does not move a record. The optional [private Telegram bot](telegram.md)
@@ -79,6 +84,13 @@ deletion cascades to the records. The database stores integer paise.
 There is a limit of 5,000 entries per calendar month per user.
 
 ## Deployment and rollback
+
+After expense_ledgers_v1, inspect the migration history and use the reviewed
+runner with `--expense-topics-only --confirm-production` to add the private
+topic registry before updating Lambda. The owner and shortcut form a unique
+pair. No client grants are added. Roll back to the previous named-ledger
+release by keeping the registry in place. Empty topics and shortcuts will
+be hidden until the new backend and client are restored.
 
 For an installation with both personal finance and Telegram enabled, inspect
 the existing schema history, then run the approved optional migration with

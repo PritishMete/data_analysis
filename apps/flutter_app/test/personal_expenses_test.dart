@@ -6,6 +6,60 @@ import 'package:liquid_glass_widgets/features/expenses/ledger.dart';
 import 'package:liquid_glass_widgets/features/expenses/personal_expenses.dart';
 
 void main() {
+  testWidgets('Only owned topics are listed and new topics can be empty', (
+    tester,
+  ) async {
+    final topics = <String, String>{};
+    Future<Fields> server(Fields data) async {
+      if (data['action'] == 'request') {
+        return {'testing': true, 'grant': 'test', 'seconds': 3600};
+      }
+      if (data['action'] == 'create_topic') {
+        expect(data['ledger'], 'Travel Expense');
+        expect(data['grant'], 'test');
+        expect(data.containsKey('owner_id'), isFalse);
+        topics['Travel Expense'] = '/travel';
+      }
+      return {
+        'entries': <Fields>[],
+        'budget': 0,
+        'topics': {...topics},
+        if (data['action'] == 'create_topic') 'selected_topic': 'Travel Expense',
+      };
+    }
+
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalExpensesScreen(
+          owner: 'test',
+          accountCreatedAt: '2026-12-01',
+          onExit: () {},
+          call: server,
+          now: () => DateTime(2026, 12, 20),
+        ),
+      ),
+    );
+    await tap(find.text('Open sheet'));
+    for (final label in ['Slice', 'Personal', 'Bank', 'Picnic']) {
+      expect(find.text(label, skipOffstage: false), findsNothing);
+    }
+    await tap(find.text('New topic'));
+    await tester.enterText(find.byType(TextField), 'Travel Expense');
+    await tap(find.text('Create topic'));
+    expect(find.text('Travel Expense'), findsOneWidget);
+    expect(find.text('/travel'), findsOneWidget);
+    expect(find.text('Add entry'), findsOneWidget);
+    await tap(find.byTooltip('Lock now'));
+    expect(find.text('Travel Expense', skipOffstage: false), findsNothing);
+    expect(find.text('/travel', skipOffstage: false), findsNothing);
+  });
+
   testWidgets('A ledger filters the CSV and new entries follow the selection', (
     tester,
   ) async {
