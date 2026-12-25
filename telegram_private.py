@@ -24,7 +24,7 @@ _HELP = (
     "Send a CSV or XLSX file (up to 5 MB) with your question as its caption, "
     "or reply to your own file with a question. Send a file alone for a profile. "
     "Only send data you can share with Telegram. Questions and masked field names "
-    "may go to the AI planner. Send a Slice PDF alone for a read-only statement."
+    "may go to the AI planner. Send a Slice PDF alone for a read-only statement. Caption Import Slice to add it to an unlocked empty Slice ledger."
 )
 
 
@@ -216,6 +216,10 @@ def handle(event, engine, *, schedule=None):
                 expenses=True,
             )
         caption = str(msg.get("caption") or "").strip()
+        if msg.get("document") and caption.casefold() == "import slice":
+            from telegram_slice_pdf import import_statement
+
+            return _reply(200, owner, import_statement(engine, msg, schedule), expenses=True)
         if msg.get("document") and (
             export_command(caption)
             or route_ledger(caption)
