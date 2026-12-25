@@ -81,3 +81,15 @@ GROUP BY 1,2,3;
 
 - Have Supabase review supabase_admin as creator and grantor separately from postgres. Request before and after effective grants for new tables, sequences and functions, including PUBLIC and inherited rights. Include existing provider-owned objects in its review. The query above omits routines and internal schemas.
 - Require staging evidence of Auth signup, refresh, Storage access under RLS and internal maintenance after any provider change. Retain the prior ACL snapshot for provider rollback. Restrict application changes to controlled creators and reviewed objects. Keep provider changes blocked until support supplies evidence.
+
+## Follow-up after reconciling main e7f9714b
+
+The GitHub path history for 0046 returned only 1fa1952138a160dbd376bc1ac31ceea0e06b8d25. At that SHA GitHub returned six successful CI runs, zero deployment records and no artifacts for [backend CI](https://github.com/PritishMete/data_analysis/actions/runs/47756142504). A CI run does not establish target database DDL. No additional deployment archive was available. The tracked 0047 through 0050 SQL files contain no subsequent broad GRANT ALL or GRANT TRUNCATE restoring these privileges. Optional expense migrations from main have independent entry points. Operator actions and provider changes remain unknown.
+
+The catalog and two-ledger observations above come from the prior read-only session. The Supabase connector was unavailable for the follow-up. No newly attested target snapshot or isolated hosted staging project was available. Retain the historical blocker until an operator supplies dated preflight results and a matching deployment record or accepts the provenance exception. No replacement migration is proposed. The existing 0046 already checks the required effective result.
+
+### Support request for the authorized project administrator
+
+1. Supply redacted before and after outputs of tools/verify_0046_and_defaults.sql and tools/verify_application_privileges.sql, including the new membership and routine owner/grantor summaries. Preserve separate global and public rows. Record the operator, PostgreSQL major version and capture time privately.
+2. Confirm which roles create application objects and whether provider defaults can be narrowed under the requirements above. Report provider-managed exceptions with affected services and required rights. The application team only handles its own migrations and grants.
+3. Return transaction-scoped staging canary results for each creator, plus Auth and Storage smoke tests and a rollback plan. Require a separate review for PUBLIC function EXECUTE across schemas. No support request was sent and no ownership change is authorized.

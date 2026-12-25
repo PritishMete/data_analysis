@@ -727,6 +727,29 @@ def test_dataset_control_table_migration_removes_only_client_truncate(postgres_e
     )
     migration = (MIGRATIONS / "0046_restrict_dataset_control_table_privileges.sql").read_text(encoding="utf-8")
     with postgres_engine.begin() as conn:
+        # Rehearse the observed nine-of-ten effective permission pattern.
+        exposed = set(tables) - {"manager_dataset_upload_grants"}
+        for name in sorted(exposed):
+            conn.exec_driver_sql(f"GRANT TRUNCATE ON public.{name} TO anon, authenticated")
+
+        def check_effective(expected):
+            for role in ("anon", "authenticated"):
+                actual = set(conn.scalars(text("""
+                    SELECT relname FROM pg_class
+                    WHERE relnamespace='public'::regnamespace AND relname=ANY(:names)
+                      AND has_table_privilege(:role, oid, 'TRUNCATE')
+                """), {"names": list(tables), "role": role}))
+                assert actual == expected
+
+        check_effective(exposed)
+        rehearsal = conn.begin_nested()
+        conn.exec_driver_sql(migration)
+        check_effective(set())
+        conn.exec_driver_sql(migration)
+        check_effective(set())
+        rehearsal.rollback()
+        check_effective(exposed)
+
         # Recreate broad historical grants on these disposable, migrated tables.
         for name in tables:
             conn.exec_driver_sql(f"GRANT TRUNCATE ON public.{name} TO PUBLIC, anon, authenticated, service_role")
@@ -1283,7 +1306,13 @@ def test_directory_http_role_transitions_and_scope(postgres_engine, monkeypatch)
           VALUES ('org-a','person-a','manager'), ('org-a','person-b','manager');
         UPDATE organizational_assignments SET location_id='branch-b' WHERE assignment_id='assignment-b';
     """)
-    routes = ("locations", "sections", "assignments")
+    execute("""
+        INSERT INTO audit_events(event_id,organization_id,actor_principal_id,action,outcome,metadata)
+        VALUES ('ea','org-a','person-a','fixture','success','{"location_id":"branch-a"}'),
+               ('eb','org-a','person-b','fixture','success','{"location_id":"branch-b"}'),
+               ('ez','org-z','person-b','fixture','success','{"location_id":"branch-z"}')
+    """)
+    routes = ("locations", "sections", "assignments", "people", "audit", "overview")
     for route in routes:
         assert client.get(prefix + route).status_code == 401
 
@@ -1301,6 +1330,7 @@ def test_directory_http_role_transitions_and_scope(postgres_engine, monkeypatch)
         for route, column, expected in (
             ("locations", "location_id", locations),
             ("sections", "section_id", sections),
+            ("people", "employee_id", {"EMP-A", "EMP-B"} if role == "organization_owner" else {"EMP-A"}),
             ("assignments", "assignment_id", {"assignment-a", "assignment-b"}
              if role == "organization_owner" else {"assignment-a"}),
         ):
@@ -1310,9 +1340,68 @@ def test_directory_http_role_transitions_and_scope(postgres_engine, monkeypatch)
             foreign = {**headers, "X-InsightFlow-Workspace-ID": "workspace-z"}
             assert client.get(prefix + route, headers=foreign).status_code == 403
 
+        for route in ("overview", "audit"):
+            assert client.get(prefix + route, headers=foreign).status_code == 403
+        overview = client.get(prefix + "overview", headers=headers)
+        assert overview.status_code == 200
+        payload = overview.json()
+        assert payload["actor"]["role_id"] == role
+        assert payload["summary"]["location_count"] == len(locations)
+        assert {row["location_id"] for row in payload["locations"]} == locations
+        audit = client.get(prefix + "audit", headers=headers)
+        if role in {"organization_owner", "branch_head"}:
+            assert audit.status_code == 200
+            expected_events = {"ea", "eb"} if role == "organization_owner" else {"ea"}
+            assert {row["event_id"] for row in audit.json()["audit"]} == expected_events
+        else:
+            assert audit.status_code == 403
+
     execute("UPDATE organizational_assignments SET section_id='a2' WHERE assignment_id='assignment-a'")
     assert [s["section_id"] for s in client.get(prefix+"sections", headers=headers).json()["sections"]] == ["a2"]
     for status in ("suspended", "removed", "revoked"):
         execute("UPDATE organization_members SET status=:status WHERE principal_id='person-a'", status=status)
         for route in routes:
             assert client.get(prefix + route, headers=headers).status_code == 403
+
+    def location_state():
+        with postgres_engine.connect() as db:
+            return (
+                dict(db.execute(text("SELECT location_id, name FROM locations")).all()),
+                db.scalar(text("SELECT count(*) FROM audit_events")),
+            )
+
+    def write(method, suffix, expected_status, context):
+        before, events = location_state()
+        body = {"name": "Updated " + str(events)}
+        if method == "POST":
+            body["branch_identifier"] = "BRANCH-NEW"
+        response = client.request(method, prefix + "locations" + suffix, headers=context, json=body)
+        assert response.status_code == expected_status, (method, suffix, response.status_code)
+        after, updated_events = location_state()
+        if expected_status == 200:
+            expected = {**before, response.json()["location_id"]: body["name"]}
+            assert after == expected and updated_events == events + 1
+            if suffix:
+                assert response.json()["location_id"] == suffix[1:]
+            else:
+                assert len(after) == len(before) + 1
+        else:
+            assert (after, updated_events) == (before, events)
+
+    for method, suffix in (("POST", ""), ("PATCH", "/branch-a")):
+        write(method, suffix, 401, {})
+        write(method, suffix, 403, headers)  # revoked
+    execute("UPDATE organization_members SET status='active' WHERE principal_id='person-a'")
+    for role in ("data_analyst", "external_viewer", "team_lead", "manager", "branch_head", "organization_owner"):
+        execute("""UPDATE organizational_assignments SET role_id=:role,
+                     location_id=CASE WHEN :role='organization_owner' THEN NULL ELSE 'branch-a' END,
+                     section_id=CASE WHEN :role='team_lead' THEN 'a1' ELSE NULL END
+                     WHERE assignment_id='assignment-a';
+        """, role=role)
+        execute("UPDATE member_roles SET role_id=:role WHERE principal_id='person-a'", role=role)
+        write("POST", "", 403, foreign)
+        write("PATCH", "/branch-z", 403, headers)
+        write("PATCH", "/branch-a", 403, foreign)
+        write("PATCH", "/branch-b", 200 if role == "organization_owner" else 403, headers)
+        write("PATCH", "/branch-a", 200 if role in {"organization_owner", "branch_head"} else 403, headers)
+        write("POST", "", 200 if role == "organization_owner" else 403, headers)

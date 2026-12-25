@@ -48,3 +48,24 @@ SELECT current_user AS operator, rolname,
          'EXECUTE') AS can_execute
 FROM clients ORDER BY rolname;
 -- NULL means the object was absent. It must not be recorded as a pass.
+
+-- Provider handoff. Capture inherited memberships even with nested role grants.
+SELECT client.rolname AS client, parent.rolname AS parent_role,
+       pg_has_role(client.oid, parent.oid, 'USAGE') AS effective_without_set_role
+FROM pg_roles client CROSS JOIN pg_roles parent
+WHERE client.rolname IN ('anon','authenticated','service_role')
+  AND client.oid <> parent.oid AND pg_has_role(client.oid, parent.oid, 'MEMBER')
+ORDER BY 1,2;
+
+-- A global PUBLIC default may apply even when the function ACL is NULL.
+-- Aggregate by owner and grantor. Keep provider internals out of reports.
+SELECT pg_get_userbyid(p.proowner) AS routine_owner,
+       pg_get_userbyid(a.grantor) AS grantor,
+       CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS grantee,
+       count(DISTINCT p.oid) AS executable_routines
+FROM pg_proc p
+CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f',p.proowner))) a
+WHERE p.pronamespace='public'::regnamespace AND a.privilege_type='EXECUTE'
+  AND (a.grantee=0 OR a.grantee IN
+       (SELECT oid FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role')))
+GROUP BY 1,2,3 ORDER BY 1,2,3;
