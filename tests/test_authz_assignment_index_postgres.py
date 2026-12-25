@@ -971,3 +971,44 @@ def test_management_api_uses_current_scope_and_expiring_shares(postgres_engine, 
                    {"id": result.json()["delegation_id"]})
     with pytest.raises(provider.AuthzError):
         provider.authorize_dataset(viewer, "workspace-a", "dataset-a", "dataset.create_working_copy")
+
+
+def test_privilege_reconciliation_and_future_defaults(postgres_engine):
+    engine = postgres_engine
+    with engine.begin() as conn:
+        conn.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role"))
+        conn.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated"))
+    runner.apply_pending(engine)
+    with engine.begin() as conn:
+        # Simulate the separate ledgers, preserving all existing objects.
+        conn.execute(text("DELETE FROM public.insightflow_schema_migrations WHERE left(version,4) BETWEEN '0042' AND '0047' OR left(version,4)='0050'"))
+        conn.execute(text("GRANT TRUNCATE ON public.roles, public.member_roles TO anon, authenticated, service_role"))
+        conn.execute(text("GRANT TRUNCATE ON public.audit_events TO PUBLIC"))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS public.query_history (id bigserial PRIMARY KEY)"))
+        conn.execute(text("GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated"))
+        before = conn.scalar(text("SELECT 'public.diagnostic_sessions'::regclass::oid"))
+        assert conn.scalar(text("SELECT has_table_privilege('anon','public.roles','TRUNCATE')"))
+    applied, _ = runner.apply_pending(engine)
+    assert [v[:4] for v in applied] == ["0042","0043","0044","0045","0046","0047","0050"]
+    assert runner.apply_pending(engine)[0] == []
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT 'public.diagnostic_sessions'::regclass::oid")) == before
+        conn.execute(text("CREATE TABLE public.future_test (id bigserial PRIMARY KEY)"))
+        for role in ("anon", "authenticated", "service_role"):
+            assert not conn.scalar(text("""
+                SELECT count(*) FROM pg_class
+                WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p')
+                  AND has_table_privilege(:role,oid,'TRUNCATE, TRIGGER, REFERENCES')
+            """), {"role":role})
+        for role in ("anon","authenticated"):
+            assert not conn.scalar(text("""
+                SELECT count(*) FROM pg_class
+                WHERE relnamespace='public'::regnamespace AND relkind='S'
+                  AND CASE WHEN relkind='S' THEN has_sequence_privilege(:role,oid,'SELECT, USAGE, UPDATE') ELSE false END
+            """), {"role":role})
+            assert not conn.scalar(text("""
+                SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace
+                AND prosecdef AND has_function_privilege(:role,oid,'EXECUTE')
+            """), {"role":role})
+        assert conn.scalar(text("SELECT has_table_privilege('authenticated','public.datasets','SELECT')"))
+        assert conn.scalar(text("SELECT has_table_privilege('service_role','public.roles','SELECT')"))
