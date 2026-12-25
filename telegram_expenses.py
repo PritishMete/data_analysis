@@ -15,6 +15,7 @@ from cryptography.fernet import Fernet
 from sqlalchemy import text
 
 from expense_ledgers import balances, ensure_topic, saved_category, topics
+from telegram_expense_menu import guide, review, topic_menu
 from telegram_ledger_routes import route_ledger
 from slice_ledger import Table, export_command, from_draft, saved
 from slice_notes import OPENING, SPENDING, NoteError, money, parse_note, preview, slice_state
@@ -206,9 +207,13 @@ def _cipher(row):
     return Fernet(base64.urlsafe_b64encode(_mac("draft", row.binding)))
 
 
+def _read_draft(row):
+    return json.loads(_cipher(row).decrypt(row.draft.encode())) if row.draft else None
+
+
 def current_view(db, row):
     if row.draft:
-        return from_draft(json.loads(_cipher(row).decrypt(row.draft.encode())))
+        return from_draft(_read_draft(row))
     if row.active_ledger:
         return saved(db, row.owner_id, row.active_ledger)
     books = list(balances(db, row.owner_id))
@@ -235,8 +240,10 @@ def _ledger(db, row, command, note, sent, *, chat=False):
         )
     book = row.active_ledger or ("Personal" if chat else "Slice")
     if command in ("/balance", "/save"):
-        draft = json.loads(_cipher(row).decrypt(row.draft.encode())) if row.draft else None
+        draft = _read_draft(row)
         if chat and not row.active_ledger and draft and draft.get("auto"):
+            if draft.get("needs_choice") and command == "/balance":
+                return "Choose a topic with /topics before checking its balance."
             book = draft["ledger"]
         balance, has_opening = slice_state(db, owner, book)
     if command == "/balance":
@@ -251,6 +258,8 @@ def _ledger(db, row, command, note, sent, *, chat=False):
             return "No pending preview. Nothing added."
         if draft.get("ledger", "Slice") != book:
             return "Ledger changed. Nothing added. Review the note again."
+        if draft.get("needs_choice"):
+            return "Choose a topic before saving. Use /topics or /cancel."
         if draft.get("read_only"):
             return "Read-only preview. Nothing added. Use /cancel to see saved entries."
         if not hmac.compare_digest(draft["id"].encode(), note.upper().encode()):
@@ -290,16 +299,18 @@ def _ledger(db, row, command, note, sent, *, chat=False):
     automatic = (chat and not row.active_ledger and total is None and len(entries) == 1
                  and entries[0]["category"] == SPENDING and entries[0]["paise"] < 0)
     intro = ""
+    choices = []
     if automatic:
         from expense_classifier import suggest
 
-        proposed = suggest(db, owner, entries[0]["description"])
+        proposed, choices = suggest(db, owner, entries[0]["description"])
         book = proposed or "Personal"
         intro = "Suggested topic" if proposed else "Topic unclear. Default"
-    return _preview(db, row, book, entries, total, chat=chat, intro=intro)
+    return _preview(db, row, book, entries, total, chat=chat, intro=intro,
+                    choices=choices, needs_choice=len(choices) > 1)
 
 
-def _preview(db, row, book, entries, total, *, chat, intro=""):
+def _preview(db, row, book, entries, total, *, chat, intro="", choices=(), needs_choice=False):
     balance, has_opening = slice_state(db, row.owner_id, book)
     read_only = entries[0]["category"] == OPENING and balance is not None
     if read_only and not chat:
@@ -311,6 +322,8 @@ def _preview(db, row, book, entries, total, *, chat, intro=""):
         "id": ref,
         "ledger": book,
         "auto": bool(intro),
+        "choices": list(choices),
+        "needs_choice": needs_choice,
         "entries": entries,
         "balance": balance,
         "opening": has_opening,
@@ -324,6 +337,13 @@ def _preview(db, row, book, entries, total, *, chat, intro=""):
         ),
         {"draft": draft},
     )
+    if needs_choice:
+        entry = entries[0]
+        message = (f"Topic unclear · {money(abs(entry['paise']))} for {entry['description']}\n"
+                   + "Choose one topic for the full amount · " + " or ".join(choices)
+                   + "\nFor a split, /cancel and send each amount separately."
+                   + "\n/topics for other options. Nothing saved yet.")
+        return {"message": review(message, details)}
     if chat and (len(entries) > 1 or read_only):
         table = from_draft(details).table()
         if read_only:
@@ -338,8 +358,11 @@ def _preview(db, row, book, entries, total, *, chat, intro=""):
         }
     message = preview(entries, total, balance, book=book)
     if intro:
-        message = f"{intro} · {message}\nSend /use Name to change this entry’s topic."
-    return {"message": message, "confirmation": ref}
+        message = f"{intro} · {message}"
+        if choices:
+            message += "\nOther options · " + " or ".join(choices)
+        message += "\n/topics for your list or /use Name to change this topic."
+    return {"message": message, "confirmation": ref, "choices": details["choices"]}
 
 
 def _command(db, row, raw, now, *, chat=False):
@@ -432,6 +455,7 @@ def panel_action(engine, data):
 
 _LOCKED = "Expenses locked. Send /expenses for a new email code."
 _CHAT_HELP = (
+    "See /help for commands and /topics for your topics. "
     "Send -80 lunch for a topic suggestion. Use /use Name to choose a topic, "
     "/use alone to resume suggestions or /ledgers for balances. Review before saving. "
     "Use /ledger for daily balances, /sheet for a temporary link or /pdf and /image for copies that stay in chat. "
@@ -548,11 +572,16 @@ def _chat_reply(result):
     reply = result["message"]
     if "confirmation" in result:
         reply += f"\n\nSend /save {result['confirmation']} or /cancel. Nothing saved yet."
+    if result.get("choices"):
+        return review(reply, result)
     return Table(reply) if isinstance(result["message"], Table) else reply
 
 
 def _pending(row):
-    name = row.active_ledger or json.loads(_cipher(row).decrypt(row.draft.encode()))["ledger"]
+    draft = _read_draft(row)
+    if draft.get("needs_choice"):
+        return "Choose a topic with /topics or /cancel before switching."
+    name = row.active_ledger or draft["ledger"]
     return f"Pending {name} preview. Save it or /cancel before switching ledgers."
 
 
@@ -607,6 +636,17 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
             # A delayed update from before this unlock cannot read or write.
             if msg["date"] < (test_start or row.grant_expires - _WINDOW):
                 return "That message was delayed. Send it again."
+            if command == "/topics":
+                draft = _read_draft(row)
+                page = int(raw.split()[1]) if " " in raw else 1
+                _renew_chat(db, row, now, schedule)
+                return topic_menu(topics(db, row.owner_id), row.active_ledger, draft, page)
+            if command == "choose_topic":
+                draft = _read_draft(row)
+                book = raw.split(" ", 1)[1]
+                if not draft or not draft.get("auto") or book not in draft.get("choices", []):
+                    return "That option is unavailable. See /topics for the current choices."
+                command = "/use"
             if command == "invalid_ledger":
                 return "Send /use followed by your topic. Names start with a letter and allow up to 24 letters, numbers, spaces or hyphens."
             if command == "resume_auto":
@@ -622,6 +662,8 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
                     slug = book[1:]
                     book = aliases.get(slug)
                     if not book:
+                        if slug in {"menu", "commands", "triggers"} and raw == "/use":
+                            return guide()
                         if row.draft:
                             return _pending(row)
                         # Unknown shortcuts must never post to the previous topic.
@@ -635,7 +677,7 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
             if book and book != row.active_ledger:
                 if row.draft:
                     if command == "/use" and not row.active_ledger:
-                        draft = json.loads(_cipher(row).decrypt(row.draft.encode()))
+                        draft = _read_draft(row)
                         if draft.get("auto"):
                             # A correction is a new review, never an implicit save or pin.
                             result = _preview(db, row, book, draft["entries"], None,
@@ -649,6 +691,8 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
                 _, slug = ensure_topic(db, row.owner_id, book)
                 return f"Using {book}. Your shortcut is /{slug}. Send a note, /balance or /ledger."
             if command in exports:
+                if row.draft and _read_draft(row).get("needs_choice"):
+                    return "Choose a topic with /topics before exporting this preview."
                 view = current_view(db, row)
                 if not view:
                     _renew_chat(db, row, now, schedule)

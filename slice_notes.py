@@ -192,7 +192,15 @@ def parse_note(note, today):
             r"^(?:today,? )?(?:i )?(paid|spent) (?=(?:₹|\d|INR |Rs\.? ?\d))",
             r"I \1 ", lines[0], flags=re.I,
         )
-    if len(lines) == 1 and _PROSE.search(lines[0]):
+    # A spoken debit can mention two items sharing a single amount. Leave
+    # multi-amount notes to the original clause parser.
+    combined = len(lines) == 1 and re.fullmatch(
+        rf"i (?:paid|spent) ({_MONEY}) (?:for |on )?({_LABEL} and {_LABEL})[.!?]?",
+        lines[0], re.I | re.ASCII,
+    )
+    if combined:
+        lines = [f"-{combined[1]} {combined[2]}"]
+    elif len(lines) == 1 and _PROSE.search(lines[0]):
         lines = _spoken_lines(lines[0])
     elif (
         len(lines) > 1
