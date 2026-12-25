@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from slice_ledger import Table, export_command
+from telegram_expense_menu import HOME, Menu, guide
 
 PATH = "/webhooks/telegram"
 MAX_BYTES = 5 * 1024 * 1024
@@ -46,7 +47,7 @@ def _reply(status=200, owner=None, message=None, *, expenses=False):
                 **(
                     {
                         "reply_markup": {
-                            "keyboard": [["/expenses", "/balance"], ["/ledgers", "/ledger"], ["/cancel", "/lock"]],
+                            "keyboard": message.keys if isinstance(message, Menu) else HOME,
                             "resize_keyboard": True,
                             "is_persistent": True,
                         }
@@ -194,6 +195,10 @@ def handle(event, engine, *, schedule=None):
         return _reply(200, owner, f"Daily {scope} limit reached. Try again after midnight UTC.")
     command = str(msg.get("text") or "").strip().casefold()
     try:
+        if not msg.get("document") and command in {
+            "/help", "help", "menu", "commands", "triggers", "show commands", "show all triggers"
+        }:
+            return _reply(200, owner, guide(), expenses=True)
         if not msg.get("document") and command == "/start":
             return _reply(
                 200,
@@ -201,7 +206,8 @@ def handle(event, engine, *, schedule=None):
                 "Hi, I'm InsightFlow, your private data analyst.\n\n"
                 + _HELP
                 + "\n\nSend /expenses to unlock expenses by email here in chat. "
-                "Name your own topic with /use followed by its name. See your shortcuts with /ledgers. Use /ledger, /sheet, /pdf or /image while unlocked. Telegram keeps message history. Use /lock before switching chats "
+                "See /help for all commands and /topics for your private shortcuts. "
+                "Telegram keeps message history. Use /lock before switching chats "
                 "or I normally lock after 5 minutes without an expense command.",
                 expenses=True,
             )
@@ -210,7 +216,7 @@ def handle(event, engine, *, schedule=None):
             export_command(caption)
             or route_ledger(caption)
             or re.match(
-                r"^(?:/(?:verify|unlock|ledgers|use|save|income|expenses?|balance|lock|cancel|sheet|pdf|image|ledger)\b|\d{6,10}$)",
+                r"^(?:/(?:help|verify|unlock|ledgers|use|save|income|expenses?|balance|lock|cancel|sheet|pdf|image|ledger)\b|\d{6,10}$)",
                 caption, re.I
             )
         ):

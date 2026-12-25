@@ -11,6 +11,12 @@ def route_ledger(raw):
     """Return a named request before the generic expense or file planner."""
     line = raw.strip().rstrip(".?!").strip()
     flags = re.I
+    if re.fullmatch(r"/topics(?: \d{1,6})?", line, flags):
+        return line, "/topics", None
+    if re.fullmatch(r"(?:(?:show|send|give) (?:me )?)?(?:(?:my|the|all) )?(?:topics|categories)", line, flags):
+        return "/topics", "/topics", None
+    if re.fullmatch(r"Choose .{1,24}", line, flags):
+        return line, "choose_topic", None
     if line.lower() == "/use":
         return "/use", "resume_auto", None
     if re.fullmatch(r"/ledgers|(?:show (?:me )?)?(?:my |all )?(?:ledgers|balances)", line, flags):
@@ -87,8 +93,6 @@ def route_ledger(raw):
     )
     if match and match[2].lower() not in {"ledger", "statement", "expenses", "sheet"}:
         return target(match[2], match[1])
-    if re.fullmatch(r"(?:/|(?:show |send |give )?(?:my |the )?)topics", line, flags):
-        return "/ledgers", "/ledgers", None
     # A colon or an explicit topic header separates the name from a note.
     # Preserve unlabelled date ranges and "Opening balance" in multiline notes.
     header = re.fullmatch(r"(for )?([a-z][a-z0-9 -]*?)(:|\n)\s*(.*)", raw, flags | re.S)
