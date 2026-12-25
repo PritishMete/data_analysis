@@ -219,6 +219,40 @@ void main() {
     expect(find.text('Navigation'), findsNothing);
   });
 
+  testWidgets(
+    'edge hover reuses the preloaded drawer without a visible first frame',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: ManagementDrawerScaffold(
+            drawer: Drawer(width: 216, child: Text('Navigation')),
+            body: SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Navigation'), findsNothing);
+      final prepared = tester.element(
+        find.text('Navigation', skipOffstage: false),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(300, 300));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(4, 400));
+      await tester.pumpAndSettle();
+      expect(find.text('Navigation'), findsNothing);
+      await mouse.moveTo(const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(tester.element(find.text('Navigation')), same(prepared));
+      await mouse.moveTo(const Offset(300, 400));
+      await tester.pumpAndSettle();
+      expect(find.text('Navigation'), findsNothing);
+      await mouse.moveTo(const Offset(1, 550));
+      await tester.pumpAndSettle();
+      expect(find.text('Navigation'), findsOneWidget);
+    },
+  );
+
   for (final size in const [
     Size(216, 560),
     Size(72, 560),

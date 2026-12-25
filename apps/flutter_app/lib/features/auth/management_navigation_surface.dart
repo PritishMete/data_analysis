@@ -107,6 +107,22 @@ class ManagementDrawerScaffold extends StatefulWidget {
 
 class _ManagementDrawerScaffoldState extends State<ManagementDrawerScaffold> {
   bool _open = false;
+  bool _preparing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Scaffold normally waits until the opening frame to mount the menu.
+    // Prepare it after the workspace paints, then move the same keyed subtree
+    // into the drawer on first use. Keep it inert while hidden.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_open && widget.drawer != null) {
+        setState(() => _preparing = true);
+      }
+    });
+  }
+
+  Widget _navigation() => RepaintBoundary(key: _panel, child: widget.drawer);
   final _scaffold = GlobalKey<ScaffoldState>();
   final _panel = GlobalKey();
   static final _blur = ui.ImageFilter.blur(
@@ -141,7 +157,16 @@ class _ManagementDrawerScaffoldState extends State<ManagementDrawerScaffold> {
 
   @override
   Widget build(BuildContext context) => MouseRegion(
-    onHover: (e) => _closeOutside(e.kind, e.position),
+    onHover: (e) {
+      if (_open) {
+        _closeOutside(e.kind, e.position);
+      } else if (widget.drawer != null &&
+          e.kind == ui.PointerDeviceKind.mouse &&
+          e.buttons == 0 &&
+          e.localPosition.dx < 3) {
+        _scaffold.currentState?.openDrawer();
+      }
+    },
     onExit: (e) {
       if (e.kind == ui.PointerDeviceKind.mouse && _open) {
         _closeOutside(e.kind, e.position);
@@ -149,31 +174,42 @@ class _ManagementDrawerScaffoldState extends State<ManagementDrawerScaffold> {
     },
     child: Scaffold(
       key: _scaffold,
-      drawer: widget.drawer == null
-          ? null
-          : RepaintBoundary(key: _panel, child: widget.drawer),
+      drawer: widget.drawer == null ? null : _navigation(),
       drawerEnableOpenDragGesture: false,
       drawerScrimColor: Colors.black.withValues(alpha: .18),
-      onDrawerChanged: (open) => setState(() => _open = open),
-      body: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: _open && widget.drawer != null ? 1 : 0),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 165),
-        curve: Curves.easeOutCubic,
-        // The preloaded dataset panel is offstage and reports the minimum
-        // size. Keep it from shrinking the visible, positioned workspace.
-        child: SizedBox.expand(child: widget.body),
-        builder: (context, progress, child) => _DrawerScale(
-          scale: 1 - .02 * progress,
-          child: ImageFiltered(
-            enabled: progress > 0,
-            // Reuse the filter while the page recedes instead of animating a
-            // full-screen blur radius on every frame.
-            imageFilter: _blur,
-            child: child,
+      onDrawerChanged: (open) => setState(() {
+        _open = open;
+        if (open) _preparing = false;
+      }),
+      body: Stack(
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: _open && widget.drawer != null ? 1 : 0),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 165),
+            curve: Curves.easeOutCubic,
+            // The preloaded dataset panel is offstage and reports the minimum
+            // size. Keep it from shrinking the visible, positioned workspace.
+            child: SizedBox.expand(child: widget.body),
+            builder: (context, progress, child) => _DrawerScale(
+              scale: 1 - .02 * progress,
+              child: ImageFiltered(
+                enabled: progress > 0,
+                // Reuse the filter while the page recedes instead of animating a
+                // full-screen blur radius on every frame.
+                imageFilter: _blur,
+                child: child,
+              ),
+            ),
           ),
-        ),
+          if (_preparing && widget.drawer != null)
+            Offstage(
+              child: ExcludeFocus(
+                child: TickerMode(enabled: false, child: _navigation()),
+              ),
+            ),
+        ],
       ),
     ),
   );
