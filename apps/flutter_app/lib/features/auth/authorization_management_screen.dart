@@ -1,3 +1,4 @@
+import 'hold_to_delete_button.dart';
 import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -197,9 +198,10 @@ class _AuthorizationManagementScreenState
                   child: const Text('Reactivate'),
                 ),
               if (status != 'removed')
-                TextButton(
-                  onPressed: () => _setMemberStatus(uid, 'removed'),
-                  child: const Text('Remove'),
+                HoldToDeleteButton(
+                  key: ValueKey('remove member-$uid'),
+                  label: 'Hold to remove member',
+                  onConfirmed: () => _setMemberStatus(uid, 'removed'),
                 ),
               if (!memberRoles.contains('team_lead'))
                 TextButton(
@@ -207,14 +209,16 @@ class _AuthorizationManagementScreenState
                   child: const Text('Promote Team Lead'),
                 ),
               if (memberRoles.contains('team_lead'))
-                TextButton(
-                  onPressed: () => _setRole(uid, 'team_lead', false),
-                  child: const Text('Remove Team Lead'),
+                HoldToDeleteButton(
+                  key: ValueKey('remove Team Lead-$uid'),
+                  label: 'Hold to remove Team Lead',
+                  onConfirmed: () => _setRole(uid, 'team_lead', false),
                 ),
               if (owner && memberRoles.contains('manager'))
-                TextButton(
-                  onPressed: () => _setRole(uid, 'manager', false),
-                  child: const Text('Remove Manager'),
+                HoldToDeleteButton(
+                  key: ValueKey('remove Manager-$uid'),
+                  label: 'Hold to remove Manager',
+                  onConfirmed: () => _setRole(uid, 'manager', false),
                 ),
             ],
           ),
@@ -666,9 +670,10 @@ class _AuthorizationManagementScreenState
                 child: const Text('Upload New Version'),
               ),
             if (canManage && status != 'processing')
-              TextButton(
-                onPressed: () => _deleteManagedDataset(id),
-                child: const Text('Delete'),
+              HoldToDeleteButton(
+                key: ValueKey(id),
+                label: 'Hold to delete dataset',
+                onConfirmed: () => _deleteManagedDataset(id),
               ),
           ],
         ),

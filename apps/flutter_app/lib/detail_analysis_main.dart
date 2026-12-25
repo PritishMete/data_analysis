@@ -1,3 +1,4 @@
+import 'web_page_interactions.dart';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
@@ -66,7 +67,7 @@ class DetailAnalysisApp extends StatelessWidget {
         builder: (context, child) => applyDetailAnalysisTestMotionMode(
           context,
           enabled: testMode,
-          child: child ?? const SizedBox.shrink(),
+          child: WebPageInteractions(child: child ?? const SizedBox.shrink()),
         ),
         theme: ThemeData(
           brightness: Brightness.dark,

@@ -35,8 +35,10 @@ class ManagedDatasetAccessWorkspace extends StatefulWidget {
     this.memberView = false,
     this.background = false,
     this.onCoreReady,
+    this.onNotice,
   });
 
+  final ValueChanged<String>? onNotice;
   /// External viewers can inspect explicitly authorized resources only.
   final bool readOnly;
   final bool canRunAnalysis;
@@ -64,6 +66,7 @@ class ManagedDatasetAccessSkeleton extends StatelessWidget {
 
   Widget _panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(14)}) =>
       ManagementDashboardCard(
+        placeholder: true,
         padding: padding,
         radius: 14,
         child: child,
@@ -247,6 +250,7 @@ class FigmaDatasetLoadingSkeleton extends StatelessWidget {
       ManagementShimmerBlock(width: width, height: height, radius: radius);
 
   Widget _panel(Widget child, {double? width, double? height}) => ManagementDashboardCard(
+        placeholder: true,
     width: width,
     height: height,
     radius: 16,
@@ -2331,6 +2335,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       if (datasetResult['content_unchanged'] == true) {
         _snack('Identical CSV already exists. The existing dataset was kept; no duplicate data was uploaded.', GlassToastType.info);
       } else {
+        showParticleFeedback(context);
         _snack(
           datasetId == null
               ? 'Managed dataset imported. Verified in dataset list.'
@@ -2380,7 +2385,6 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
       setState(() { selected = null; profile = null; rows = []; offset = 0; });
       await _load();
       _snack('Dataset deleted.');
-      showParticleFeedback(context);
     } catch (e) {
       _snack(e, GlassToastType.error);
     } finally {
@@ -2422,6 +2426,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
 
   void _snack(Object message, [GlassToastType? type]) {
     if (mounted) {
+      if (message is String && type == null && !widget.background) widget.onNotice?.call(message);
       showAppToast(context, message, type ??
           (message is String ? GlassToastType.success : GlassToastType.error));
     }
@@ -3068,7 +3073,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
-          child: _buildManagedAccessControls(),
+          child: SkeletonReveal(loading: loading, child: _buildManagedAccessControls()),
         ),
       );
     }
@@ -3084,15 +3089,17 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
           ],
         ),
         const SizedBox(height: 20),
-        if (!_showAccessControls && error == null)
-          loading
+        SkeletonReveal(
+          loading: loading,
+          child: !_showAccessControls && error == null
+            ? loading
               ? ManagementShimmer(
                   label: 'Loading dataset upload and preview',
                   child: const FigmaDatasetLoadingSkeleton(access: false),
                 )
               : _buildFigmaDatasetUpload()
-        else
-          _buildManagedAccessControls(),
+            : _buildManagedAccessControls(),
+        ),
       ],
     );
   }
@@ -3371,6 +3378,7 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
             _action('SUBMIT PROPOSAL', Icons.rate_review_outlined, () => _submitProposal(d['dataset_id']?.toString() ?? ''), active: true),
           if (canDelete)
             HoldToDeleteButton(
+              key: ValueKey(selected?['dataset_id']),
               label: 'Hold to delete dataset',
               enabled: !_deletingDataset,
               onConfirmed: _deleteDataset,

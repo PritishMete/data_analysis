@@ -1,3 +1,4 @@
+import '../auth/hold_to_delete_button.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'ledger.dart';
@@ -158,26 +159,20 @@ class _EntryEditorState extends State<EntryEditor> {
             onPressed: widget.busy ? null : widget.onCancel,
             child: const Text('Cancel'),
           ),
-          if (edit)
-            TextButton.icon(
-              onPressed: widget.busy
-                  ? null
-                  : () {
-                      if (!confirm) {
-                        setState(() => confirm = true);
-                        return;
-                      }
-                      widget.onSubmit({
-                        'action': 'remove',
-                        'id': id,
-                        'revision': initial['revision'],
-                      });
-                    },
-              icon: const Icon(Icons.delete_outline),
-              label: Text(confirm ? 'Confirm deletion' : 'Delete entry'),
-              style: TextButton.styleFrom(
-                foregroundColor: const Color(0xffffa599),
-              ),
+          if (edit && !confirm)
+            HoldToDeleteButton(
+              label: 'Hold to delete entry',
+              enabled: !widget.busy,
+              onConfirmed: () => setState(() => confirm = true),
+            ),
+          if (edit && confirm)
+            TextButton(
+              onPressed: widget.busy ? null : () => widget.onSubmit({
+                'action': 'remove',
+                'id': id,
+                'revision': initial['revision'],
+              }),
+              child: const Text('Confirm deletion', style: TextStyle(color: Color(0xffffa599))),
             ),
         ],
       ),

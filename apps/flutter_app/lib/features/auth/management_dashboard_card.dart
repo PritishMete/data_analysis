@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:liquid_glass_widgets/theme/flat_glass_settings.dart';
 
+import 'management_shimmer.dart';
+
 class ManagementDashboardCard extends StatelessWidget {
   const ManagementDashboardCard({
     super.key,
@@ -12,6 +14,7 @@ class ManagementDashboardCard extends StatelessWidget {
     this.radius = 16,
     this.padding = EdgeInsets.zero,
     this.accent,
+    this.placeholder = false,
   });
 
   final Widget child;
@@ -21,29 +24,39 @@ class ManagementDashboardCard extends StatelessWidget {
   final double radius;
   final EdgeInsetsGeometry padding;
   final Color? accent;
+  final bool placeholder;
 
   @override
   Widget build(BuildContext context) => Container(
     width: width,
     height: height,
     constraints: constraints,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: AdaptiveGlass(
-        settings: flatGlassSettings,
-        quality: GlassQuality.standard,
-        allowElevation: false,
-        shape: LiquidRoundedRectangle(borderRadius: radius),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: accent?.withValues(alpha: .08),
+    child: placeholder || ManagementShimmer.contains(context)
+        ? Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: const Color(0xFF191E28),
+              borderRadius: BorderRadius.circular(radius),
+            ),
+            child: child,
+          )
+        : ClipRRect(
             borderRadius: BorderRadius.circular(radius),
+            child: AdaptiveGlass(
+              settings: flatGlassSettings,
+              quality: GlassQuality.standard,
+              allowElevation: false,
+              shape: LiquidRoundedRectangle(borderRadius: radius),
+              child: Container(
+                padding: padding,
+                decoration: BoxDecoration(
+                  color: accent?.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+                child: child,
+              ),
+            ),
           ),
-          child: child,
-        ),
-      ),
-    ),
   );
 }
 
