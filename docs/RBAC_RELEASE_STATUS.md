@@ -1,31 +1,62 @@
-# PR 412 release assessment
+# PR 412 release decision
 
-**Release remains blocked.** Starting head 9d543199a6a5fce9b40e9e39b01ee7bfcd1a7343 was three commits behind main. Merge d74adc68035732161a37cb776d70e67521e0805a incorporated main e7f9714b55ef702daf7ea6c6f7e6fb8428b4769d into this draft branch only.
+**Release blocked.** This review made no production changes or deployment, sent no support request and used no hosted accounts. The PR remains a draft.
 
-| Area | Status | Evidence or next action |
-|---|---|---|
-| Route inventory | Verified locally | All 183 pairs matched the registry. test_all_registered_routes_have_a_review_record and test_dispatch_contract at 56ae27d25d75f066b01a0875a372abf677e0204c were rerun after reconciliation. |
-| Handler authorization | Partially verified | 61 inventory rows recorded responses in the serial suite with the final directory rerun. 27 have selected workflow evidence including Docker. The other 156 have no mapped workflow proof. These groups overlap. No endpoint has been certified for every applicable scenario. |
-| Management | Partially verified | f54ec6a592c5e515e09b17e4f8ee97f13b45e773 adds directory and location tests. See the [role matrix](RBAC_REVIEW.md) for exact actor and state assertions. |
-| Auth transitions and dataset denial | Partially verified | 33e4e2f0a78edcb7b9eca20ce8a820f7b9d9ab37, tools/local_session_case.py test_session. See [local evidence](AUTHORIZATION_RECONCILIATION.md). Hosted staging remains unverified. |
-| 0046 | Partially verified | f54ec6a592c5e515e09b17e4f8ee97f13b45e773, test_dataset_control_table_migration_removes_only_client_truncate. Local replay and savepoint rollback passed. Retrieve archival DDL evidence or approve a provenance exception. Require fresh target preflight and a change window before any forward action. |
-| Supabase defaults | Blocked by external intervention | Provider response and staging canaries required. [Support checklist](AUTHORIZATION_RECONCILIATION.md) prepared. |
+## Revisions
 
-## Reproduction
+The fetched PR head was 68297be48f5ac8b246df20384731bd0f0ff0c101. The branch was one commit behind main at 9e773945ad72b25cf5e20defd06e74bca5f533b3. Merge 343b56988c8bccced39b48ee873d686bb2457288 integrated the Telegram menu update. Main advanced during verification. Merge ecaa50b52d9a122b41dabdf52c13013c03f95aee integrated the mixed Telegram purchase change at 2ab92d6b1dfaa82fa16b46781b88b79a050fd8aa. Merge 5978698ffbabbbeaf3b102924554c37c39da60fc then integrated cf7b4982918b482d353b47940c716283d5af146e, the Telegram PDF preview. Merge e70768b6f4b97bbfef350daacf2a7067822f06ea integrated fd8709cedd792b5243cc5567a98241ef8758773b, the owner Telegram test-mode daily cutoff update. None of the incoming changes touched numbered migrations, Flutter or the authorization model. All four merges preserved the PR history. The comparison was zero behind after reconciliation.
 
-Run from the repository root with the existing disposable database fixtures. The serial suite used PostgreSQL 16 with AUTHZ_TEST_DATABASE_URL and INSIGHTFLOW_TEST_POSTGRES_URL pointing to insightflow_authz_test, and EXCEL_HANDOFF_TEST_DATABASE_URL pointing to excel_handoff_test. Never use a hosted database for these tests.
+## Evidence by disposition
+
+| Classification | Routes | Scope |
+|---|---:|---|
+| Verified | 5 | Intentional public health, ping, root and build contracts. Anonymous responses have the expected fields. |
+| Partially verified | 86 | Selected handler or service assertions only. No protected route has a full release certification. |
+| Unverified | 92 | No mapped workflow proof. Each still needs a real operational control, denials and state checks. |
+| Total | 183 | See the [inventory](HTTP_AUTHORIZATION_INVENTORY.md). |
+
+The serial pytest run observed 76 templates. This count overlaps the workflow rows and excludes the separate Docker suite. Registration, 183 dispatch decisions and 360 checks against an inert downstream cannot certify protected operations. Remaining checks in each row are additive to the common role and effect checks in the inventory.
+
+- 81e4da24dd27c65542e86ee16318f51478463f2f adds test_public_contract, test_cancel_http_requires_matching_claim_and_preserves_other_transactions and test_diagnostic_owner_http_scope_and_export. The PostgreSQL test reproduced an untyped nullable branch parameter on authorized admin reads. A text cast resolved it. Tenant and internal support controls are detailed in the [role review](RBAC_REVIEW.md).
+- a97e5cd94933a68bf5a0589808497602f38b7a1b adds test_session analytics, conversation, manager grant and dataset checks in tools/local_session_case.py. An initial download fixture lacked the physical table. After adding the table, the export still contained literal backslash line endings. Using CSV record terminators made the authorized response match the physical column and row. Shared viewers can read during the grant and lose access on expiry or withdrawal in this fixture.
+- b2d3d98e5bb028ce5ca07d2b350e0b2caf4fe459 adds the upload controls described in the inventory. Successful publication and real pending decisions remain unverified. A nonexistent proposal ID used for early role rejection does not establish safe transitions on pending records.
+
+## Commands and results
+
+Run from the repository root using the isolated environment in [the baseline comparison](RBAC_BASELINE.md). For the combined suite unset DATABASE_URL, set both AUTHZ_TEST_DATABASE_URL and INSIGHTFLOW_TEST_POSTGRES_URL to the loopback PostgreSQL 16 insightflow_authz_test database, and EXCEL_HANDOFF_TEST_DATABASE_URL to excel_handoff_test. The local test setup recreates disposable schemas.
 
 ~~~text
 python -m pytest -p tools.observe_http_tests tests -q -rs --tb=short
-python -m pytest -p tools.observe_http_tests tests/test_authz_assignment_index_postgres.py -q -k "directory_http or dataset_control_table or reapplication or inherited_privilege" --tb=short
-psql -h 127.0.0.1 -p 56349 -U postgres -d insightflow_authz_test -X -v ON_ERROR_STOP=1 -f tools/verify_0046_and_defaults.sql
+python -m pytest tests/test_telegram_expenses.py tests/test_telegram_private.py tests/test_http_authorization_inventory.py -q --tb=short
 python tools/local_session_check.py
+psql -h 127.0.0.1 -p 56349 -U postgres -d insightflow_authz_test -X -v ON_ERROR_STOP=1 -f tools/verify_0046_and_defaults.sql
 ~~~
 
-- Combined run before final location write additions and rollback extension had 1,422 passes, 45 skips, eight passing subtests and 532 warnings. The final focused run had four passes and 16 deselected. Do not add these results together. The SQL script exited successfully locally.
-- The first location write fixture failed because the active head assignment lacked a matching member role. The corrected positive fixture matches the two current records. The directory read case still covers stale role rows. The original downgrade fixture referenced the role removed in migration 0031. The current test uses its mapped data_analyst role.
-- The previous comparison against 4fb7bfba recorded 25 of 33 additional database cases failing and 11 Flutter failures, also reproduced on that main. Those suites were not rebaselined against e7f9714b. They remain open limitations. No tests were removed.
+- Backend on 5978698ffbabbbeaf3b102924554c37c39da60fc had 1,443 passes, 45 skips, 586 warnings and eight passing subtests. The disposable Auth test ran separately, with real Auth and PostgreSQL 17, no hosted credentials and cleanup reported. Its checks are not added to pytest counts.
+- After the last Telegram-only merge, the targeted Telegram and inventory rerun had 323 passes, zero skips and 379 warnings. The counts overlap the earlier suite. The full suite was not rerun locally after that merge.
+- The read-only SQL file ran successfully on local PostgreSQL 16. The combined suite includes 0046 replay, idempotency and rollback tests. They cannot establish production history.
+- See [exact failure IDs and commands](RBAC_BASELINE.md). Compare the 33 additionally enabled database tests separately from the combined skips. CI check links and the final documentation commit are recorded on [PR 412](https://github.com/PritishMete/data_analysis/pull/412/checks). No production workflow was manually dispatched.
 
-## Outstanding operations
+## External blockers
 
-Use the [inventory](HTTP_AUTHORIZATION_INVENTORY.md) row by row. The remaining work includes positive storage fixtures and failure rollback for original versions, copies, approvals, downloads and deletion, branch and section decisions for grants and bulk exports, conversation and cache lifecycle, SQL and memory operations, diagnostics administration, handoff transitions, and all remaining eligible and ineligible roles. Keep checks of database, audit and actual storage state separate. HTTP observations alone and inert middleware checks do not satisfy this requirement.
+1. **0046 provenance.** Prior read-only evidence found nine affected relations with client TRUNCATE and no matching ledger entry. No current hosted catalog access was available. Retrieve dated SQL execution and subsequent grant records, or obtain a formal provenance exception. Require fresh preflight and separately approved forward recovery. No new migration is warranted by the available evidence.
+2. **Provider defaults.** The project owner must obtain Supabase confirmation of global and schema defaults, effective inherited access and future-object checks. The [handoff](AUTHORIZATION_RECONCILIATION.md) includes expected results and rollback requirements.
+3. **Hosted staging.** No identified isolated hosted project was available. Supply the non-resetting staging API, isolated data and account cleanup capability described in the handoff. Local refresh success after suspension is compatible with denied tenant access. Explicit logout is a separate test.
+
+## Remaining application work
+
+Complete the remaining per-row cases, especially real successful uploads, version publication, physical and archived storage failures, copy and proposal transitions, administration, additional professional roles, and ownership checks across conversation and analytics resources. Use independent fixtures for both sides of each boundary and verify denied requests leave the expected database, object and audit state intact. No unverified operation is exempt from these requirements.
+
+### Unverified route families
+
+| Modules | Entries | Required fixture or action |
+|---|---:|---|
+| dataset_storage.routes | 4 | Real copy profile and row fixtures with separate recipients. Use an isolated storage account or approved local equivalent for upload reservation and completion. |
+| firebase_authz.management_routes | 13 | Seed assigned and unassigned staff, manager changes, pending requests and delegated copies. Compare target relations and event history after each operation. |
+| firebase_authz.routes | 20 | Exercise registration, profile, invitation, resource, role and cleanup workflows with disposable identities and captured delivery effects. |
+| main and ai_routes | 43 | Use local workbook, session and analysis fixtures with isolated output directories and disabled remote execution. Establish the authorized output for each alias. |
+| secure_excel.routes | 6 | Run workbook analysis and assistant metadata controls with separate local sessions and verify state snapshots. |
+| firebase_authz.admin_diagnostics | 2 | Prove session issuance and authenticated event attribution with persisted records. |
+| email_unsubscribe, captcha and personal_expenses | 4 | Use isolated proof and consent fixtures and a private expense ledger. Verify provider and delivery effects separately. |
+
+These are missing cases, not findings of unauthorized access. The inventory gives each route's expected gate and scope. No blanket exemption or substitute status code was used.

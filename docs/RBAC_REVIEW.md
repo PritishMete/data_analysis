@@ -75,3 +75,16 @@ At f54ec6a592c5e515e09b17e4f8ee97f13b45e773 test_directory_http_role_transitions
 POST locations produced one success, one anonymous rejection and 12 forbidden responses. PATCH locations produced three successes, one anonymous rejection and 22 forbidden responses. Each write checked branch names by ID and audit counts. Foreign workspace and foreign target cases were denied. The read fixture retains the stale manager row. The write fixture synchronizes the member role with each active assignment. The initial write fixture left the manager row unchanged and correctly lacked the permission for the positive branch head case. No runtime policy was changed.
 
 The original employee role remains retired under migration 0031. Other professional roles, storage integration and generalization to all other endpoints remain unverified by these tests.
+
+## PR 412 follow-up against 9e773945
+
+The platform support grant in insightflow_company_admins is independent of tenant roles. Assigning it in a disposable fixture tests a separate, existing authorization path. It is never inferred from management permissions or Flutter visibility.
+
+| Evidence | Allowed control | Denied control and effects |
+|---|---|---|
+| test_diagnostic_owner_http_scope_and_export | Organization owner sees tenant events, user directory, timeline, search, audit and JSON/CSV exports | Anonymous 401, manager 403 and absent organization membership 409. Denied reads preserve diagnostic events and audit rows. |
+| Same PostgreSQL test, company routes | Explicit active company administrator sees both fixture organizations and records one audit per call | Tenant owner, ordinary manager and revoked company grant 403. Anonymous 401. Platform audit and tenant records remain unchanged. |
+| test_session.manager_upload_lifecycle | Owner issues and withdraws a manager grant. Manager location and personal grant lists change immediately. | Manager cannot issue or revoke. Denials preserve grants, proposals and audit count. No file upload is implied. |
+| test_cancel_http_requires_matching_claim_and_preserves_other_transactions | Matching transaction capability changes only its pending transaction | Mismatched capability gets the same 204 and leaves both records unchanged. A later claim on a cancelled record fails. |
+
+The diagnostic handler test uses an identity fixture with real PostgreSQL policy resolution. The test caught a PostgreSQL parameter typing error when no branch filter was selected. The six affected queries now cast the optional filter to text for the NULL check. The predicates, tenant checks and role requirements remain unchanged. Positive organization-wide cases and denied requests run against the same handlers.
