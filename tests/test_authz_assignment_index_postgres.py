@@ -783,3 +783,191 @@ def test_invitation_swipes(postgres_engine, monkeypatch):
     with pytest.raises(provider.AuthzError):
         act("here", False)
     assert sent == ["a@example.test"]
+
+
+def test_copy_delegation_requires_live_issuer_and_recipient_scope(postgres_engine):
+    from firebase_authz import supabase_provider as provider
+    from firebase_authz.management_domain import _permissions
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO sections(section_id,organization_id,location_id,name)
+            VALUES ('team-a','org-a','branch-a','A'), ('team-b','org-a','branch-a','B');
+            INSERT INTO member_roles(organization_id,principal_id,role_id)
+            VALUES ('org-a','person-a','branch_head'), ('org-a','person-b','team_lead');
+            UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+            UPDATE organizational_assignments SET role_id='team_lead',section_id='team-a'
+            WHERE assignment_id='assignment-b';
+            INSERT INTO authorization_resources(organization_id,resource_id,resource_type,owner_principal_id)
+            VALUES ('org-a','dataset-a','dataset','person-a');
+            INSERT INTO dataset_authorization(organization_id,dataset_id,owner_principal_id,location_id)
+            VALUES ('org-a','dataset-a','person-a','branch-a');
+            INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+            VALUES ('supabase','person-a','person-a');
+            INSERT INTO delegations(delegation_id,organization_id,workspace_id,team_lead_principal_id,
+                issuer_principal_id,issuer_assignment_id,lead_assignment_id,scope_location_id,scope_section_id,dataset_ids,permissions)
+            VALUES ('d','org-a','workspace-a','person-b','person-a','assignment-a','assignment-b','branch-a','team-a',
+                    '["dataset-a"]','["dataset.create_working_copy"]');
+        """))
+        for role in ("anon", "authenticated"):
+            assert not db.execute(text("""
+                SELECT has_table_privilege(:role, 'delegations', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            """), {"role": role}).scalar_one()
+        assert db.execute(text("SELECT relrowsecurity FROM pg_class WHERE oid='delegations'::regclass")).scalar_one()
+
+        # Simulate a second permissive bucket policy in the disposable fixture.
+        db.execute(text("""
+            INSERT INTO storage.objects(bucket_id, name) VALUES ('managed-datasets','a'), ('other','b');
+            CREATE POLICY test_other_buckets ON storage.objects FOR SELECT TO authenticated USING (true);
+            SET LOCAL ROLE authenticated;
+        """))
+        assert db.execute(text("SELECT bucket_id FROM storage.objects")).scalars().all() == ["other"]
+        db.execute(text("RESET ROLE"))
+
+        def allowed(org="org-a", workspace="workspace-a", dataset="dataset-a"):
+            return provider._active_copy_delegation(db, org, workspace, "person-b", dataset)
+
+        assert allowed()
+        assert not allowed(org="other")
+        assert not allowed(workspace="other")
+        assert not allowed(dataset="other")
+        for change in (
+            "UPDATE delegations SET status='revoked'",
+            "UPDATE delegations SET expires_at=now()",
+            "UPDATE delegations SET issuer_assignment_id=NULL",
+            "UPDATE identity_bindings SET status='inactive'",
+            "DELETE FROM role_permissions WHERE permission_id='delegation.manage'",
+            "UPDATE organization_members SET status='suspended' WHERE principal_id='person-a'",
+            "UPDATE organization_members SET status='suspended' WHERE principal_id='person-b'",
+            "UPDATE organizational_assignments SET section_id='team-b' WHERE role_id='team_lead'",
+            "UPDATE organizational_assignments SET status='inactive' WHERE role_id='branch_head'",
+            "UPDATE dataset_authorization SET location_id=NULL",
+            "DELETE FROM member_roles WHERE role_id='branch_head'",
+        ):
+            savepoint = db.begin_nested()
+            db.execute(text(change))
+            assert not allowed(), change
+            savepoint.rollback()
+
+        db.execute(text("""
+            UPDATE organizational_assignments SET role_id='manager' WHERE assignment_id='assignment-a';
+            INSERT INTO member_roles(organization_id,principal_id,role_id) VALUES ('org-a','person-a','manager');
+            INSERT INTO role_permissions(role_id,permission_id) VALUES ('manager','users.manage')
+            ON CONFLICT DO NOTHING;
+        """))
+        permissions = _permissions(db, 'org-a', 'person-a')
+        assert 'users.manage' not in permissions
+        assert 'team_lead.request' in permissions
+
+
+def test_management_api_uses_current_scope_and_expiring_shares(postgres_engine, monkeypatch):
+    import time
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import routes, supabase_provider as provider, management_domain
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    sessions = sessionmaker(bind=postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessions)
+    monkeypatch.setattr(management_domain, "SessionLocal", sessions)
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+
+    def claims(subject):
+        return {"provider": "supabase", "uid": subject, "sub": subject, "email_verified": True}
+
+    monkeypatch.setattr(routes, "verify_id_token", claims)
+    app = FastAPI()
+    app.include_router(routes.router)
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer person-a", "X-InsightFlow-Workspace-ID": "workspace-a"}
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+            VALUES ('supabase','person-a','person-a'), ('supabase','person-b','person-b');
+            INSERT INTO member_roles(organization_id,principal_id,role_id)
+            VALUES ('org-a','person-a','manager'), ('org-a','person-b','external_viewer');
+            UPDATE organizational_assignments SET role_id='external_viewer' WHERE assignment_id='assignment-b';
+            INSERT INTO authorization_resources(organization_id,resource_id,resource_type,owner_principal_id)
+            VALUES ('org-a','dataset-a','dataset','person-a');
+            INSERT INTO dataset_authorization(organization_id,dataset_id,owner_principal_id,location_id)
+            VALUES ('org-a','dataset-a','person-a','branch-a');
+        """))
+    root = "/v1/authz"
+    status = {"workspace_id": "workspace-a", "target_uid": "person-b", "status": "suspended"}
+    assert client.post(root + "/membership/status", json=status).status_code == 401
+    assert client.post(root + "/membership/status", json=status, headers=headers).status_code == 403
+    approve = {"workspace_id": "workspace-a", "target_uid": "person-b", "employee_id": "EMP-B"}
+    assert client.post(root + "/approved-employees", json=approve, headers=headers).status_code == 403
+
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+            UPDATE member_roles SET role_id='branch_head' WHERE principal_id='person-a';
+            INSERT INTO locations(location_id,organization_id,name,branch_identifier)
+            VALUES ('branch-b','org-a','Branch B','BRANCH-B');
+            INSERT INTO delegations(delegation_id,organization_id,workspace_id,scope_location_id,team_lead_principal_id)
+            VALUES ('other','org-a','workspace-a','branch-b','person-b');
+        """))
+    snapshot = client.get(root + "/management", headers=headers)
+    assert snapshot.status_code == 200
+    assert snapshot.json()["delegations"] == []
+    assert management_domain.management_overview(claims("person-a"), "workspace-a")["actor"]["role_id"] == "branch_head"
+
+    viewer = claims("person-b")
+    def view():
+        return provider.authorize_dataset(viewer, "workspace-a", "dataset-a", "dataset.view_original")
+
+    with pytest.raises(provider.AuthzError):
+        view()
+    grant = {"workspace_id": "workspace-a", "resource_id": "dataset-a", "target_uid": "person-b",
+             "permissions": ["dataset.view_original"], "expires_at": int(time.time()*1000)+60000}
+    assert client.post(root + "/resource-grants", json=grant, headers=headers).status_code == 200
+    assert view()["authorized"]
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE resource_grants SET expires_at=now()"))
+    with pytest.raises(provider.AuthzError):
+        view()
+    assert client.post(root + "/resource-grants", json=grant, headers=headers).status_code == 200
+    assert client.post(root + "/resource-grants", json={**grant, "permissions": [], "expires_at": None},
+                       headers=headers).status_code == 200
+    with pytest.raises(provider.AuthzError):
+        view()
+    assert client.post(root + "/resource-grants", json=grant, headers=headers).status_code == 200
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE organizational_assignments SET location_id='branch-b' WHERE principal_id='person-b'"))
+    assert client.post(root + "/approved-employees", json=approve, headers=headers).status_code == 403
+    assert client.post(root + "/membership/status", json=status, headers=headers).status_code == 403
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE organizational_assignments SET location_id='branch-a' WHERE principal_id='person-b'"))
+    assert client.post(root + "/membership/status", json=status, headers=headers).status_code == 200
+    with pytest.raises(provider.AuthzError):
+        view()
+
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO sections(section_id,organization_id,location_id,name)
+            VALUES ('team-a','org-a','branch-a','A');
+            UPDATE organization_members SET status='active' WHERE principal_id='person-b';
+            UPDATE member_roles SET role_id='team_lead' WHERE principal_id='person-b';
+            UPDATE organizational_assignments SET role_id='team_lead', section_id='team-a'
+              WHERE principal_id='person-b';
+        """))
+    delegate = {"workspace_id": "workspace-a", "team_lead_uid": "person-b", "member_ids": [],
+                "dataset_ids": ["dataset-a"], "permissions": ["dataset.create_working_copy"]}
+    assert client.post(root + "/delegations", json={**delegate, "section_id": "other"},
+                       headers=headers).status_code == 403
+    result = client.post(root + "/delegations", json=delegate, headers=headers)
+    assert result.status_code == 200
+    assert provider.authorize_dataset(viewer, "workspace-a", "dataset-a", "dataset.create_working_copy")["authorized"]
+    assert client.post(root + "/delegations", json=delegate,
+                       headers={"Authorization": "Bearer person-b"}).status_code == 403
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE delegations SET status='revoked' WHERE delegation_id=:id"),
+                   {"id": result.json()["delegation_id"]})
+    with pytest.raises(provider.AuthzError):
+        provider.authorize_dataset(viewer, "workspace-a", "dataset-a", "dataset.create_working_copy")
