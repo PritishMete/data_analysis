@@ -87,3 +87,37 @@ def test_dispatch_contract(method, path, module, gate, monkeypatch):
         assert not reached
         assert response.status_code == 401
         assert b"Supabase authentication required" in response.body
+
+
+@pytest.mark.parametrize("path", ["/", "/ping", "/powerbi/ping", "/health", "/v1/build-info"])
+def test_public_contract(path, monkeypatch):
+    """Only these five status and release metadata contracts are intentionally public."""
+    import main
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+    monkeypatch.setenv("BUILD_GIT_SHA", "local-build")
+    client = TestClient(main.app)
+    expected = {
+        "/": {"status": "ONLINE", "engine": "NEURAL DATA ANALYSIS CORE"},
+        "/ping": {"status": "awake"},
+        "/powerbi/ping": {"status": "ok", "powerbi": "unmodified"},
+        "/health": {"status": "ok", "service": "data-analysis-api", "database_ready": True},
+    }
+    assert {p for _, p, _, gate in _rows() if gate == "public"} == set(expected) | {"/v1/build-info"}
+    if path == "/health":
+        monkeypatch.setattr(main, "_PRODUCTION_READY", False)
+        unavailable = client.get(path)
+        assert unavailable.status_code == 503
+        assert unavailable.json() == {"detail": "Required database initialization is not ready."}
+        monkeypatch.setattr(main, "_PRODUCTION_READY", True)
+    response = client.get(path)
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    if path == "/v1/build-info":
+        data = response.json()
+        assert set(data) == {"backend_commit", "backend_git_sha", "frontend_build_id", "build_timestamp"}
+        assert data["backend_commit"] == data["backend_git_sha"] == "local-build"
+        assert isinstance(data["frontend_build_id"], str)
+    else:
+        assert response.json() == expected[path]

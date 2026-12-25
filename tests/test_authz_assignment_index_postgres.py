@@ -1405,3 +1405,131 @@ def test_directory_http_role_transitions_and_scope(postgres_engine, monkeypatch)
         write("PATCH", "/branch-b", 200 if role == "organization_owner" else 403, headers)
         write("PATCH", "/branch-a", 200 if role in {"organization_owner", "branch_head"} else 403, headers)
         write("POST", "", 200 if role == "organization_owner" else 403, headers)
+
+
+def test_diagnostic_owner_http_scope_and_export(postgres_engine, monkeypatch):
+    import csv
+    import io
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import admin_diagnostics as diagnostics
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(diagnostics, "SessionLocal", sessionmaker(bind=postgres_engine))
+
+    def identity(token, require_email_verified):
+        assert require_email_verified and token in {"owner", "manager"}
+        return {"sub": token, "email_verified": True}
+
+    monkeypatch.setattr(diagnostics, "verify_supabase_access_token", identity)
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email TEXT;
+            UPDATE organizational_assignments SET role_id='organization_owner', location_id=NULL
+              WHERE assignment_id='assignment-a';
+            INSERT INTO member_roles(organization_id,principal_id,role_id)
+              VALUES ('org-a','person-a','organization_owner'),('org-a','person-b','manager');
+            INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+              VALUES ('supabase','owner','person-a'),('supabase','manager','person-b');
+            INSERT INTO organizations(organization_id,name,created_by_principal_id)
+              VALUES ('org-z','Other','person-b');
+            INSERT INTO diagnostic_sessions(session_id,claimed_at,expires_at)
+              VALUES ('local',now(),now()+interval '1 hour'),('other',now(),now()+interval '1 hour');
+            INSERT INTO diagnostic_events(event_id,session_id,organization_id,user_principal_id,
+              branch_id,correlation_id,category,status)
+              VALUES ('ea','local','org-a','person-b','branch-a','reference-a','stage','started'),
+                     ('ez','other','org-z','person-b','branch-z','reference-z','stage','started');
+        """))
+
+    app = FastAPI()
+    app.include_router(diagnostics.router)
+    client = TestClient(app)
+    owner = {"Authorization": "Bearer owner"}
+    manager = {"Authorization": "Bearer manager"}
+    paths = ("overview", "users", "users/person-b/timeline", "support/search?q=reference",
+             "export", "export?format=csv", "audit")
+
+    def records():
+        with postgres_engine.connect() as db:
+            return tuple(db.execute(text("SELECT * FROM audit_events ORDER BY event_id")).all()), tuple(
+                db.execute(text("SELECT * FROM diagnostic_events ORDER BY event_id")).all())
+
+    def denied(path, headers, status):
+        before = records()
+        response = client.get("/v1/admin/" + path, headers=headers)
+        assert response.status_code == status, (path, response.status_code)
+        assert records() == before
+        assert "reference-a" not in response.text and "reference-z" not in response.text
+
+    for path in paths:
+        denied(path, {}, 401)
+        denied(path, manager, 403)
+        denied(path + ("&" if "?" in path else "?") + "organization_id=org-z", owner, 409)
+        response = client.get("/v1/admin/" + path, headers=owner)
+        assert response.status_code == 200
+        assert "reference-z" not in response.text
+        if path == "overview":
+            assert response.json() == {"organization_id": "org-a", "total_events": 1, "users": 1}
+        elif path == "users":
+            assert {r["principal_id"] for r in response.json()["users"]} == {"person-a", "person-b"}
+        elif path == "audit":
+            assert "diagnostic.report.exported" in {r["action"] for r in response.json()["audit"]}
+        else:
+            if path == "export?format=csv":
+                rows = list(csv.DictReader(io.StringIO(response.text)))
+            elif path == "export":
+                rows = response.json()
+            else:
+                rows = response.json()["events" if path.startswith("users/") else "references"]
+            assert [row["event_id"] for row in rows] == ["ea"]
+
+    from firebase_authz import company_admin_diagnostics as company
+    monkeypatch.setattr(company, "SessionLocal", sessionmaker(bind=postgres_engine))
+    app.include_router(company.router)
+    internal = ("overview", "users", "users/person-b/timeline", "events/search?q=reference",
+                "companies", "backend-requests", "audit")
+
+    def company_audit():
+        with postgres_engine.connect() as db:
+            return db.execute(text("SELECT * FROM insightflow_company_admin_audit ORDER BY audit_id")).all()
+
+    def company_denials():
+        before = records(), company_audit()
+        for suffix in internal:
+            path = "/v1/company-admin/" + suffix
+            assert client.get(path).status_code == 401
+            for actor in (owner, manager):
+                assert client.get(path, headers=actor).status_code == 403
+                assert (records(), company_audit()) == before
+
+    company_denials()
+    with postgres_engine.begin() as db:
+        db.execute(text("INSERT INTO insightflow_company_admins(principal_id) VALUES ('person-b')"))
+    for suffix in internal:
+        size = len(company_audit())
+        response = client.get("/v1/company-admin/" + suffix, headers=manager)
+        assert response.status_code == 200
+        data = response.json()
+        assert len(company_audit()) == size + 1
+        if suffix == "overview":
+            assert data["organizations"] == data["total_events"] == 2
+        elif suffix == "companies":
+            assert {r["organization_id"] for r in data["companies"]} == {"org-a", "org-z"}
+        elif suffix == "users":
+            assert {r["principal_id"] for r in data["users"]} == {"person-a", "person-b"}
+        elif suffix == "backend-requests":
+            assert data["requests"] == []
+        elif suffix == "audit":
+            assert data["audit"]
+        else:
+            assert {r["event_id"] for r in data["events"]} == {"ea", "ez"}
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE insightflow_company_admins SET active=false, revoked_at=now()"))
+    company_denials()
+
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE organization_members SET status='removed' WHERE principal_id='person-a'"))
+    for path in paths:
+        denied(path, owner, 409)
