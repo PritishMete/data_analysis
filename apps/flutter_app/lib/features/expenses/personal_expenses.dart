@@ -31,6 +31,7 @@ class ExpensesButton extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (ctx) => PersonalExpensesScreen(
+          key: ValueKey(user.id),
           owner: user.id,
           accountCreatedAt: user.createdAt,
           onExit: () => Navigator.pop(ctx),
@@ -42,14 +43,21 @@ class ExpensesButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!kIsWeb || isRunningInsideOffice) return const SizedBox.shrink();
-    final icon = Icon(Icons.account_balance_wallet_outlined, color: iconColor ?? _blue);
+    final icon = Icon(
+      Icons.account_balance_wallet_outlined,
+      color: iconColor ?? _blue,
+    );
     return labelled
         ? TextButton.icon(
             onPressed: () => open(context),
             icon: icon,
             label: const Text('My expenses'),
           )
-        : IconButton(tooltip: 'My expenses', onPressed: () => open(context), icon: icon);
+        : IconButton(
+            tooltip: 'My expenses',
+            onPressed: () => open(context),
+            icon: icon,
+          );
   }
 }
 
@@ -85,6 +93,12 @@ class _SheetState extends State<PersonalExpensesScreen>
   late DateTime _month;
   bool get _firstMonth => DateUtils.isSameMonth(_month, _firstDate);
   Ledger? _ledger;
+  String? _selectedBook;
+  Map<String, String> _topics = {};
+  final _topicName = TextEditingController();
+  bool _addingTopic = false;
+  Map<String, int> _balances = {};
+  Ledger? get _view => _ledger?.forLedger(_selectedBook);
   Fields? _editing;
   bool _budget = false, _busy = false;
   int _generation = 0;
@@ -190,6 +204,7 @@ class _SheetState extends State<PersonalExpensesScreen>
     _stopWatching();
     _timer?.cancel();
     _revoke(_grant);
+    _topicName.dispose();
     _code.dispose();
     super.dispose();
   }
@@ -205,6 +220,11 @@ class _SheetState extends State<PersonalExpensesScreen>
       _challenge = _grant = null;
       _deadline = null;
       _ledger = null;
+      _topics = {};
+      _topicName.clear();
+      _addingTopic = false;
+      _selectedBook = null;
+      _balances = {};
       _editing = null;
       _busy = false;
       _error = reason;
@@ -262,6 +282,9 @@ class _SheetState extends State<PersonalExpensesScreen>
               'month_full': 'This month already has 5,000 entries.',
             }[error] ??
             'Service unavailable. Try again shortly.';
+        if (error == 'invalid' && input['action'] == 'create_topic') {
+          _error = 'Choose another name using up to 24 letters, numbers or hyphens.';
+        }
         if (error == 'refresh') _editing = null;
         return;
       }
@@ -298,6 +321,18 @@ class _SheetState extends State<PersonalExpensesScreen>
           await _run({'action': 'list'});
         default:
           final rows = (response['entries'] as List).cast<Fields>();
+          _balances = (response['balances'] as Map? ?? {}).cast<String, int>();
+          _topics = (response['topics'] as Map? ?? {}).cast<String, String>();
+          if (input['action'] == 'create_topic') {
+            final selected = response['selected_topic'];
+            if (selected is! String || !_topics.containsKey(selected)) {
+              _error = 'Could not confirm this topic. Refresh the month to check.';
+              return;
+            }
+            _selectedBook = selected;
+            _addingTopic = false;
+            _topicName.clear();
+          }
           _ledger = Ledger.forMonth(
             rows,
             response['budget'] as int,
@@ -409,7 +444,7 @@ class _SheetState extends State<PersonalExpensesScreen>
     try {
       await FilePicker.platform.saveFile(
         fileName: 'expenses-${monthOf(_month)}.csv',
-        bytes: _ledger!.csv(),
+        bytes: _view!.csv(),
       );
     } catch (_) {
       if (mounted && _grant != null) {
@@ -436,6 +471,113 @@ class _SheetState extends State<PersonalExpensesScreen>
       ),
     ],
   );
+
+  Future<void> _createTopic() async {
+    final name = _topicName.text.trim().replaceAll(RegExp(r' +'), ' ');
+    if (!RegExp(r'^[A-Za-z][A-Za-z0-9 -]{0,23}$').hasMatch(name)) {
+      setState(() {
+        _error = 'Start with a letter. Use up to 24 letters, digits, spaces or hyphens.';
+      });
+      return;
+    }
+    await _run({'action': 'create_topic', 'ledger': name});
+  }
+
+  Widget _topicControls() {
+    final shortcut = _topics[_selectedBook];
+    if (!_addingTopic) {
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              shortcut ?? 'Only your topics appear here.',
+              style: const TextStyle(color: _muted, fontSize: 13),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: _busy ? null : () => setState(() => _addingTopic = true),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('New topic'),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _topicName,
+          enabled: !_busy,
+          autofocus: true,
+          maxLength: 24,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (_) => _createTopic(),
+          decoration: const InputDecoration(
+            labelText: 'Topic name',
+            helperText: 'Private to your account',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          children: [
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _addingTopic = false;
+                      _topicName.clear();
+                      _error = null;
+                    }),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: _busy ? null : _createTopic,
+              child: const Text('Create topic'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  Widget _bookPicker() {
+    final names = <String>{
+      ..._topics.keys,
+      ..._balances.keys,
+      ..._ledger!.rows.map(Ledger.book),
+      ?_selectedBook,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: DropdownButtonFormField<String>(
+        key: ValueKey(_selectedBook ?? ''),
+        initialValue: _selectedBook ?? '',
+        dropdownColor: const Color(0xff182338),
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Topic',
+          prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+          border: OutlineInputBorder(),
+        ),
+        items: [
+          const DropdownMenuItem(value: '', child: Text('All ledgers')),
+          for (final name in names)
+            DropdownMenuItem(
+              value: name,
+              child: Text(name, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: _busy
+            ? null
+            : (name) => setState(() {
+                _selectedBook = name == '' ? null : name;
+              }),
+      ),
+    );
+  }
 
   List<Widget> _overview(Ledger sheet) {
     final spent = sheet.spent, income = sheet.income, budget = sheet.budget;
@@ -477,47 +619,76 @@ class _SheetState extends State<PersonalExpensesScreen>
                 ],
               ),
             ],
-            if (sheet.slicePaise != null) ...[
+            if (_selectedBook != null ||
+                (_balances.isEmpty && sheet.slicePaise != null)) ...[
               const Divider(height: 32),
-              _amount('Slice balance · all months', sheet.slicePaise!, _blue),
+              _amount(
+                '${_selectedBook ?? 'Slice'} balance · all months',
+                _balances[_selectedBook] ?? sheet.slicePaise ?? 0,
+                _blue,
+              ),
               const SizedBox(height: 6),
               const Text(
                 'From saved entries. Opening balances and transfers are excluded from monthly income and spending.',
                 style: TextStyle(color: _muted, fontSize: 13, height: 1.4),
               ),
             ],
-            const Divider(height: 32),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    budget == 0
-                        ? 'Monthly budget'
-                        : spent > budget
-                        ? 'Over budget'
-                        : 'Left to spend',
-                    style: const TextStyle(color: _muted),
+            if (_selectedBook == null && _balances.isNotEmpty) ...[
+              const Divider(height: 32),
+              const Text(
+                'Ledger balances · all months',
+                style: TextStyle(color: _muted),
+              ),
+              for (final item in _balances.entries)
+                Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(item.key),
+                    trailing: Text(
+                      rupees(item.value),
+                      style: const TextStyle(color: _blue),
+                    ),
+                    onTap: _busy
+                        ? null
+                        : () => setState(() => _selectedBook = item.key),
                   ),
                 ),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _edit({
-                          if (budget > 0) 'paise': budget,
-                        }, budget: true),
-                  child: Text(budget > 0 ? 'Edit budget' : 'Set budget'),
+            ],
+            if (_selectedBook == null) ...[
+              const Divider(height: 32),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      budget == 0
+                          ? 'Monthly budget'
+                          : spent > budget
+                          ? 'Over budget'
+                          : 'Left to spend',
+                      style: const TextStyle(color: _muted),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _edit({
+                            if (budget > 0) 'paise': budget,
+                          }, budget: true),
+                    child: Text(budget > 0 ? 'Edit budget' : 'Set budget'),
+                  ),
+                ],
+              ),
+              if (budget > 0) ...[
+                Text('${rupees((budget - spent).abs())} of ${rupees(budget)}'),
+                const SizedBox(height: 10),
+                LinearProgressIndicator(
+                  value: (spent / budget).clamp(0.0, 1.0),
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(6),
+                  color: spent > budget ? _peach : _blue,
                 ),
               ],
-            ),
-            if (budget > 0) ...[
-              Text('${rupees((budget - spent).abs())} of ${rupees(budget)}'),
-              const SizedBox(height: 10),
-              LinearProgressIndicator(
-                value: (spent / budget).clamp(0.0, 1.0),
-                minHeight: 8,
-                borderRadius: BorderRadius.circular(6),
-                color: spent > budget ? _peach : _blue,
-              ),
             ],
           ],
         ),
@@ -581,7 +752,9 @@ class _SheetState extends State<PersonalExpensesScreen>
             ],
           ),
           FilledButton.icon(
-            onPressed: _busy ? null : () => _edit({}),
+            onPressed: _busy
+                ? null
+                : () => _edit({'ledger': _selectedBook ?? 'Personal'}),
             icon: const Icon(Icons.add),
             label: const Text('Add entry'),
           ),
@@ -595,58 +768,80 @@ class _SheetState extends State<PersonalExpensesScreen>
             ),
           for (final row in sheet.rows)
             SwipeActions(
-              key:ValueKey(row['id']),
-              right:'Edit',left:'Delete…',
-              onRight:(){if(!_busy) _edit(row);},
-              onLeft:() async {
-                if (_busy || !await holdConfirmation(context, 'Delete ${row['description']}?', 'Hold to delete entry')) return;
+              key: ValueKey(row['id']),
+              right: 'Edit',
+              left: 'Delete…',
+              onRight: () {
+                if (!_busy) _edit(row);
+              },
+              onLeft: () async {
+                if (_busy ||
+                    !await holdConfirmation(
+                      context,
+                      'Delete ${row['description']}?',
+                      'Hold to delete entry',
+                    )) {
+                  return;
+                }
                 if (mounted && !_busy && _editing == null) {
-                  await _run({'action':'remove','id':row['id'],'revision':row['revision']});
+                  await _run({
+                    'action': 'remove',
+                    'id': row['id'],
+                    'revision': row['revision'],
+                  });
                 }
               },
               child: InkWell(
-              onTap: _busy ? null : () => _edit(row),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: const BoxDecoration(
-                  border: Border(bottom: BorderSide(color: Color(0xff2b3951))),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            row['description'],
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            "${row['date'].toString().substring(8)} · ${row['category']}",
-                            style: const TextStyle(color: _muted, fontSize: 13),
-                          ),
-                        ],
-                      ),
+                onTap: _busy ? null : () => _edit(row),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: Color(0xff2b3951)),
                     ),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      flex: 2,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          "${row['kind'] == 'income' ? '+' : '−'}${rupees(row['paise'])}",
-                          style: TextStyle(
-                            color: row['kind'] == 'income' ? _green : _peach,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              row['description'],
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              "${row['date'].toString().substring(8)} · ${Ledger.book(row)} · ${row['category']}",
+                              style: const TextStyle(
+                                color: _muted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        flex: 2,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            "${row['kind'] == 'income' ? '+' : '−'}${rupees(row['paise'])}",
+                            style: TextStyle(
+                              color: row['kind'] == 'income' ? _green : _peach,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const Icon(Icons.chevron_right, color: _muted, size: 18),
-                  ],
+                      const Icon(Icons.chevron_right, color: _muted, size: 18),
+                    ],
+                  ),
                 ),
               ),
-            )),
+            ),
         ],
       ),
     );
@@ -802,7 +997,11 @@ class _SheetState extends State<PersonalExpensesScreen>
                         style: const TextStyle(color: _peach, fontSize: 13),
                       ),
                     const SizedBox(height: 14),
-                    if (_ledger != null) _sheet(_ledger!, width),
+                    if (_ledger != null) ...[
+                      _bookPicker(),
+                      _topicControls(),
+                      if (!_addingTopic) _sheet(_view!, width),
+                    ],
                   ],
                 ],
               ),

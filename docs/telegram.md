@@ -8,6 +8,15 @@ returns a summary. For example, ask “What are the total sales by region?”
 
 ## Privacy and limits
 
+Normal chat access locks after five minutes of inactivity. An explicit
+owner test can pause that timer only after a new email verification.
+For this to work, INSIGHTFLOW_TELEGRAM_TEST must equal the existing
+INSIGHTFLOW_EXPENSE_TEST setting for the paired verified owner.
+The chat cannot extend that fixed window. The server rejects further
+access at the cutoff and reports expiration on the next request.
+Use /lock to end access early. Removing either setting revokes test
+access. Sheet links and their separate codes still expire in five minutes.
+
 In the paired private chat, send /expenses and reply with the code sent
 to the verified account email. You can also use /verify followed by the
 code. Only use a code requested for this bot. Telegram can retain codes,
@@ -15,7 +24,44 @@ financial messages and bot replies in chat history. Locking blocks new
 access. It does not erase messages, hide previous balances or silence
 notification previews. Avoid sharing card details, bank codes or PINs.
 
-## Private Slice ledger
+## Choose a private ledger
+
+After verifying, send a topic name ending in Expense, or use /use followed
+by any name. For example, Travel Expense creates /travel and Car Fuel
+Expense creates /car_fuel. A topic is visible even before its first entry.
+Use /ledgers to see your own shortcuts and balances. A shortcut selects
+the topic until you switch or lock. Try /travel -80 bus for a preview.
+Send /use alone to return to automatic suggestions.
+
+With no topic selected, send a single purchase like “I spent ₹500 on
+petrol today”. The private chat suggests a topic such as Car Fuel and
+shows the amount and prospective balance. To change the suggestion,
+send /use Work Travel or an existing shortcut. This gives the same purchase
+a new confirmation reference and discards the old one. Only /save with
+the latest reference creates a suggested topic and posts the purchase.
+After saving, automatic suggestions continue. Use /cancel to discard a draft.
+
+The classifier runs in Lambda. It matches words and spelling against up to
+160 saved purchases from this account, its private topic names and bundled
+examples. It can suggest a new topic from a short description. Ambiguous
+matches default to Personal for review. No expense text goes to an external
+AI. The amount, date and debit or credit come from the note parser.
+Batch notes, stated totals, openings, transfers and income stay together
+under the chosen topic or Personal when none is selected.
+
+Names start with a letter and allow up to 24 English letters, digits,
+spaces or hyphens. Matching ignores capitalization and repeated spaces.
+Colliding shortcuts get a numeric suffix. Reserved commands such as /lock
+always keep their behavior. A shortcut works only in this verified account.
+The bot does not register topic names in Telegram's public command menu.
+
+Try “Picnic: -80 lunch” for a preview, “show my Bank statement” for saved
+Bank rows, or /pdf Picnic for a document. A named request selects that
+ledger. Resolve a pending preview with /save and its reference or /cancel
+before switching. Use /balance to check the selected ledger or see the list
+if none is selected. A preview is separate from the saved balance.
+
+### Save a note
 
 Use /balance or send a note with amounts. Review the preview, then send
 the complete /save command with its reference or send /cancel to discard.
@@ -31,7 +77,7 @@ For a single item use /expense 80 lunch or /income 500 refund. Example note
 Check the dates, signs and calculated balance before saving. A new preview replaces the
 previous one. Entries appear on the website after refreshing the relevant
 month. A total is a check only. The bot flags differences without rounding.
-Opening balances only work for an empty Slice ledger. A date range uses
+Opening balances only work for an empty ledger. A date range uses
 its first day and retains the range in the description. For exact dates
 put YYYY-MM-DD on its own line. Undated notes use India time. Use explicit
 signs to avoid ambiguity. Unsigned interest, salary, refunds, amounts from
@@ -43,7 +89,7 @@ unsigned items default to spending. Send up to 15 entries per note.
 When expenses are unlocked, use /ledger for a table, /sheet for a one-use
 read-only link, /pdf for a document, or /image for a photo. Plain requests
 such as “show me the sheet” also work. Exports show the current unsaved
-preview if one exists. Use /cancel to switch back to saved Slice entries.
+preview if one exists. Use /cancel to switch back to saved entries in that ledger.
 After saving, request /sheet for a fresh link. The bot never emails a
 sheet code automatically when saving. Statements separate debits and credits.
 The opening amount goes in the balance column only. Transfers in and out
@@ -85,7 +131,7 @@ paired account. Email codes expire in five minutes with a maximum of five
 attempts. Wait at least 60 seconds between sends. Five sends are allowed
 per hour. The bot never uses the website session. Existing Mini App links
 are a separate path and cannot use a chat code or grant. Only one Telegram
-grant is active at a time. Notes are parsed without a model. No payments
+grant is active at a time. The parser calculates amounts in integer paise. No payments
 are made.
 
 Send /lock before leaving the chat for immediate revocation and confirmation.

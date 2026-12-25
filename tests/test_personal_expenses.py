@@ -16,6 +16,7 @@ import personal_expenses as ledger
 def local_db():
     engine = create_engine("sqlite://")
     ddl = (Path(__file__).parents[1] / "migrations/optional/personal_finance_v1.sql").read_text()
+    ddl += (Path(__file__).parents[1] / "migrations/optional/expense_topics_v1.sql").read_text()
     with engine.begin() as db:
         db.exec_driver_sql("ATTACH DATABASE ':memory:' AS personal_finance")
         for table in re.findall(r"CREATE TABLE [^;]+;", ddl):
@@ -24,6 +25,8 @@ def local_db():
                 .replace(" CHECK (extract(day from month) = 1)", "")
                 .replace(" uuid ", " text ")
             )
+
+        db.exec_driver_sql("ALTER TABLE personal_finance.entries ADD COLUMN ledger text")
 
     @event.listens_for(engine, "before_cursor_execute", retval=True)
     def sqlite_locks(conn, cursor, statement, parameters, context, executemany):
@@ -276,6 +279,20 @@ class ExpenseTest(unittest.TestCase):
         self.request()
         self.call("renew", status=403, grant=grant)
 
+    def test_topics_are_per_account_and_require_a_live_grant(self):
+        a, b = self.unlock(), self.unlock("b")
+        self.call("create_topic", "b", 403, grant=a, ledger="Other")
+        first = self.call("create_topic", grant=a, ledger="Travel Expense", owner_id=self.other)
+        self.assertEqual(first["topics"], {"Travel Expense": "/travel"})
+        self.assertEqual(first["selected_topic"], "Travel Expense")
+        self.assertEqual(self.call("list", "b", grant=b, owner_id=self.owner)["topics"], {})
+        second = self.call("create_topic", "b", grant=b, ledger="Travel")
+        self.assertEqual(second["topics"], {"Travel": "/travel"})
+        self.call("create_topic", grant=a, ledger="  travel   expense  ")
+        self.assertEqual(self.call("list", grant=a)["topics"], first["topics"])
+        self.call("lock", grant=a)
+        self.call("create_topic", status=403, grant=a, ledger="Locked")
+
     def test_private_month_operations_and_conflicts(self):
         a, b = self.unlock(), self.unlock("b")
         row = {
@@ -288,17 +305,17 @@ class ExpenseTest(unittest.TestCase):
         }
         self.call("budget", grant=a, paise=50000)
         sheet = self.call("add", grant=a, **row)
-        self.assertEqual(sheet, {"entries": [dict(row, revision=1)], "budget": 50000})
+        self.assertEqual(sheet, {"entries": [dict(row, revision=1, ledger="Personal")], "budget": 50000, "balances": {"Personal": -1234}, "topics": {"Personal": "/personal"}})
         self.call("add", grant=a, status=409, **row)
         self.assertEqual(
-            self.call("list", "b", grant=b, owner_id=self.owner), {"entries": [], "budget": 0}
+            self.call("list", "b", grant=b, owner_id=self.owner), {"entries": [], "budget": 0, "balances": {}, "topics": {}}
         )
         self.assertFalse(self.call("list", month="2027-01", grant=a)["entries"])
         for action in ("edit", "remove"):
             self.call(action, "b", 409, grant=b, owner_id=self.owner, revision=1, **row)
         row.update(kind="income", paise=4321)
         edited = self.call("edit", grant=a, revision=1, **row)
-        self.assertEqual(edited["entries"], [dict(row, revision=2)])
+        self.assertEqual(edited["entries"], [dict(row, revision=2, ledger="Personal")])
         self.call("remove", status=409, grant=a, revision=1, **row)
         self.assertFalse(self.call("remove", grant=a, revision=2, **row)["entries"])
 

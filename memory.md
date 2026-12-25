@@ -2,6 +2,31 @@
 
 ## Current verified state
 
+### Automatic private purchase topics
+
+The paired Telegram chat suggests topics for individual unlabelled purchases
+after verification. Only the paired owner's confirmed purchases and topics
+augment the local example set. /use Name can revise the encrypted preview.
+Only the latest /save reference can commit it. /use alone resumes automatic
+suggestions after explicit selection. No schema, account or service change.
+Rollback target is the private topic shortcuts release (2aefa536).
+
+### Private topic shortcuts
+
+My Expenses lists only a user's own topic names and existing ledgers.
+The paired chat accepts names ending in Expense or /use Name. /ledgers
+shows private shortcuts, including topics with no entries. The optional
+expense_topics_v1 migration follows expense_ledgers_v1. No global bot
+commands or new Telegram identities are registered.
+
+### Named personal ledgers
+
+My Expenses filters monthly rows and CSV by ledger. The paired chat uses
+/ledgers, /use Name and named statement requests. Previews, openings and
+exports belong to one ledger. See docs/personal-expenses.md for the optional
+expense_ledgers_v1 migration. Telegram test access requires separate opt-in
+and a fresh code. It ends with the website test, never on a sliding deadline.
+
 ### Telegram ledger review
 
 The owner-only chat supports deterministic spoken expense summaries, a

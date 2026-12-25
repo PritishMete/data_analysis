@@ -14,8 +14,10 @@ from uuid import uuid4
 from cryptography.fernet import Fernet
 from sqlalchemy import text
 
+from expense_ledgers import balances, ensure_topic, saved_category, topics
+from telegram_ledger_routes import route_ledger
 from slice_ledger import Table, export_command, from_draft, saved
-from slice_notes import OPENING, NoteError, money, parse_note, preview, slice_state
+from slice_notes import OPENING, SPENDING, NoteError, money, parse_note, preview, slice_state
 
 _WINDOW = 300
 _CHAT = "chat-v1"
@@ -28,7 +30,6 @@ _COMMANDS = {
     "/balance",
     "/save",
     "/cancel",
-    "/slice",
     "/expense",
     "/income",
 }
@@ -83,7 +84,7 @@ def _reset(db):
     db.execute(
         text("""
         UPDATE personal_finance.telegram_access SET code_hash=NULL,
-        grant_expires=0, draft=NULL WHERE singleton
+        grant_expires=0, draft=NULL, active_ledger=NULL WHERE singleton
     """),
     )
 
@@ -108,7 +109,7 @@ def _issue(db, row, now, challenge):
     db.execute(
         text("""
         UPDATE personal_finance.telegram_access
-        SET sent_at=:now, window_start=:start, sends=:sends, attempts=0,
+        SET sent_at=:now, window_start=:start, sends=:sends, attempts=0, active_ledger=NULL,
           code_hash=:digest, grant_expires=0, draft=NULL WHERE singleton
     """),
         {
@@ -165,7 +166,7 @@ def _verify(db, row, now, data):
     return {"grant": grant, "seconds": _WINDOW}
 
 
-def _save(db, owner, entries):
+def _save(db, owner, entries, book="Slice"):
     for month in {r["occurred"][:7] for r in entries}:
         start = datetime.fromisoformat(month + "-01").date()
         end = (start + timedelta(days=32)).replace(day=1)
@@ -182,14 +183,16 @@ def _save(db, owner, entries):
             )
     db.execute(
         text("""
-        INSERT INTO personal_finance.entries (owner_id,entry_id,occurred,kind,category,description,paise)
-        VALUES (:owner,:entry,:occurred,:kind,:category,:description,:paise)
+        INSERT INTO personal_finance.entries (owner_id,entry_id,occurred,kind,category,description,paise,ledger)
+        VALUES (:owner,:entry,:occurred,:kind,:category,:description,:paise,:book)
     """),
         [
             dict(
                 r,
                 owner=owner,
                 entry=str(uuid4()),
+                book=book,
+                category=saved_category(book, r["category"]),
                 kind="income" if r["paise"] > 0 else "expense",
                 occurred=datetime.fromisoformat(r["occurred"]).date(),
                 paise=abs(r["paise"]),
@@ -206,7 +209,10 @@ def _cipher(row):
 def current_view(db, row):
     if row.draft:
         return from_draft(json.loads(_cipher(row).decrypt(row.draft.encode())))
-    return saved(db, row.owner_id)
+    if row.active_ledger:
+        return saved(db, row.owner_id, row.active_ledger)
+    books = list(balances(db, row.owner_id))
+    return saved(db, row.owner_id, books[0]) if len(books) == 1 else None
 
 
 def _ledger(db, row, command, note, sent, *, chat=False):
@@ -227,17 +233,24 @@ def _ledger(db, row, command, note, sent, *, chat=False):
         """),
             {"owner": owner},
         )
-    balance, has_opening = slice_state(db, owner)
+    book = row.active_ledger or ("Personal" if chat else "Slice")
+    if command in ("/balance", "/save"):
+        draft = json.loads(_cipher(row).decrypt(row.draft.encode())) if row.draft else None
+        if chat and not row.active_ledger and draft and draft.get("auto"):
+            book = draft["ledger"]
+        balance, has_opening = slice_state(db, owner, book)
     if command == "/balance":
         if balance is None:
-            return "No Slice entries yet. Send an opening balance to get started."
-        return f"Slice · {money(balance)} from your saved entries. This is not a bank feed."
+            if row.draft:
+                return f"No {book} entries saved yet. Check /ledger for the preview. Use its /save command or /cancel."
+            return f"No {book} entries yet. Send an opening balance or a transaction."
+        return f"{book} · {money(balance)} from your saved entries. This is not a bank feed."
 
-    cipher = _cipher(row)
     if command == "/save":
-        if not row.draft:
+        if not draft:
             return "No pending preview. Nothing added."
-        draft = json.loads(cipher.decrypt(row.draft.encode()))
+        if draft.get("ledger", "Slice") != book:
+            return "Ledger changed. Nothing added. Review the note again."
         if draft.get("read_only"):
             return "Read-only preview. Nothing added. Use /cancel to see saved entries."
         if not hmac.compare_digest(draft["id"].encode(), note.upper().encode()):
@@ -247,21 +260,24 @@ def _ledger(db, row, command, note, sent, *, chat=False):
                 "Your balance changed. Send the note again to review the new total."
             )
         entries = draft["entries"]
-        _save(db, owner, entries)
+        _save(db, owner, entries, book)
+        _, slug = ensure_topic(db, owner, book)
         db.execute(
             text(
                 "UPDATE personal_finance.telegram_access SET draft=NULL WHERE singleton"
             )
         )
-        message = f"Saved {len(entries)} entries to My expenses. Slice balance {money(slice_state(db, owner)[0])}."
+        message = f"Saved {len(entries)} entries to My expenses. {book} balance {money(slice_state(db, owner, book)[0])}."
         if chat:
+            if draft.get("auto"):
+                message += f" Use /{slug} to select this topic."
             message += "\n/ledger for daily balances · /sheet for a one-use link · /pdf or /image for a copy."
         return message
 
     if command in ("/expense", "/income"):
         if len(note.splitlines()) != 1 or re.search(r"[+-]", note):
             raise NoteError(
-                "Use /expense 80 lunch or /income 500 refund. For multiple lines use /slice."
+                "Use /expense 80 lunch or /income 500 refund. For multiple lines send a note."
             )
         sign = "-" if command == "/expense" else "+"
         if re.match(r"^(?:₹|\d|INR |Rs\.? )", note, re.I):
@@ -271,21 +287,37 @@ def _ledger(db, row, command, note, sent, *, chat=False):
             if sign not in note:
                 raise NoteError("Use /expense 80 lunch or /income 500 refund.")
     entries, total = parse_note(note, datetime.fromtimestamp(sent, _IST).date())
+    automatic = (chat and not row.active_ledger and total is None and len(entries) == 1
+                 and entries[0]["category"] == SPENDING and entries[0]["paise"] < 0)
+    intro = ""
+    if automatic:
+        from expense_classifier import suggest
+
+        proposed = suggest(db, owner, entries[0]["description"])
+        book = proposed or "Personal"
+        intro = "Suggested topic" if proposed else "Topic unclear. Default"
+    return _preview(db, row, book, entries, total, chat=chat, intro=intro)
+
+
+def _preview(db, row, book, entries, total, *, chat, intro=""):
+    balance, has_opening = slice_state(db, row.owner_id, book)
     read_only = entries[0]["category"] == OPENING and balance is not None
     if read_only and not chat:
         raise NoteError(
-            "Slice already has entries. Remove the opening balance to avoid counting it twice."
+            f"{book} already has entries. Remove the opening balance to avoid counting it twice."
         )
     ref = secrets.token_hex(4).upper()
     details = {
         "id": ref,
+        "ledger": book,
+        "auto": bool(intro),
         "entries": entries,
         "balance": balance,
         "opening": has_opening,
         "total": total,
         "read_only": read_only,
     }
-    draft = cipher.encrypt(json.dumps(details).encode()).decode()
+    draft = _cipher(row).encrypt(json.dumps(details).encode()).decode()
     db.execute(
         text(
             "UPDATE personal_finance.telegram_access SET draft=:draft WHERE singleton"
@@ -296,7 +328,7 @@ def _ledger(db, row, command, note, sent, *, chat=False):
         table = from_draft(details).table()
         if read_only:
             return Table(
-                f"{table}\n\nSlice already has entries. Read-only preview to avoid a second opening. /cancel returns to saved entries."
+                f"{table}\n\n{book} already has entries. Read-only preview to avoid a second opening. /cancel returns to saved entries."
             )
         return {
             "message": Table(
@@ -304,7 +336,10 @@ def _ledger(db, row, command, note, sent, *, chat=False):
             ),
             "confirmation": ref,
         }
-    return {"message": preview(entries, total, balance), "confirmation": ref}
+    message = preview(entries, total, balance, book=book)
+    if intro:
+        message = f"{intro} · {message}\nSend /use Name to change this entry’s topic."
+    return {"message": message, "confirmation": ref}
 
 
 def _command(db, row, raw, now, *, chat=False):
@@ -312,7 +347,7 @@ def _command(db, row, raw, now, *, chat=False):
         return {"error": "invalid"}
     first, *rest = raw.strip().split(maxsplit=1)
     command = first.lower()
-    if command in {"/balance", "/cancel", "/save", "/expense", "/income", "/slice"}:
+    if command in {"/balance", "/cancel", "/save", "/expense", "/income", "/slice", "/note"}:
         note = rest[0] if rest else ""
     elif first.startswith("/") or re.fullmatch(r"[0-9]{6,10}", raw.strip()):
         return {"error": "invalid"}
@@ -397,17 +432,58 @@ def panel_action(engine, data):
 
 _LOCKED = "Expenses locked. Send /expenses for a new email code."
 _CHAT_HELP = (
-    "Use /balance or send a note like -80 lunch. Review before saving. "
+    "Send -80 lunch for a topic suggestion. Use /use Name to choose a topic, "
+    "/use alone to resume suggestions or /ledgers for balances. Review before saving. "
     "Use /ledger for daily balances, /sheet for a temporary link or /pdf and /image for copies that stay in chat. "
-    "Send /lock to end access now. I lock after 5 minutes without an expense command."
+    "Send /lock to end access now."
 )
+
+
+def _test_deadline(row, now):
+    """An independently enabled, fixed exception for the paired website tester."""
+    from personal_expenses import _test_window
+
+    flag = os.environ.get("INSIGHTFLOW_TELEGRAM_TEST", "")
+    if not flag or not hmac.compare_digest(
+        flag.encode(), os.environ.get("INSIGHTFLOW_EXPENSE_TEST", "").encode()
+    ):
+        return None
+    window = _test_window(str(row.owner_id), row.email, row.binding, now)
+    return window[1] if window else None
+
+
+def _test_digest(row, verified, deadline):
+    digest = _mac("chat-test", row.binding, row.sent_at, verified, deadline).hex()
+    return f"chat:test:{verified}:{digest}"
+
+
+def _test_start(row):
+    match = re.fullmatch(r"chat:test:(\d{10}):[a-f0-9]{64}", row.code_hash or "")
+    return int(match[1]) if match else None
+
+
+def _help(deadline=None):
+    if deadline:
+        until = datetime.fromtimestamp(deadline, _IST).strftime("%d %b, %I:%M %p IST")
+        return f"Testing until {until}. Idle lock paused. " + _CHAT_HELP
+    return "I lock after 5 minutes without an expense command. " + _CHAT_HELP
 
 
 def _chat_digest(row, deadline):
     return "chat:" + _mac("chat-grant", row.binding, row.sent_at, deadline).hex()
 
 
-def _renew_chat(db, row, now, schedule):
+def _renew_chat(db, row, now, schedule, *, verified=False):
+    if not verified and _test_start(row):
+        return
+    cutoff = _test_deadline(row, now) if verified else None
+    if cutoff:
+        # The ordinary AWS timer waits exactly 300 seconds. A test grant has
+        # a fixed deadline instead, enforced on every request including sheets.
+        db.execute(text("""UPDATE personal_finance.telegram_access
+                       SET grant_expires=:deadline, code_hash=:digest WHERE singleton"""),
+                   {"deadline": cutoff, "digest": _test_digest(row, now, cutoff)})
+        return cutoff
     deadline = now + _WINDOW
     if deadline == row.grant_expires:
         return
@@ -424,6 +500,12 @@ def _renew_chat(db, row, now, schedule):
 
 
 def _chat_grant(row):
+    verified = _test_start(row)
+    if verified:
+        now = int(time.time())
+        return (verified <= now < row.grant_expires
+                and _test_deadline(row, now) == row.grant_expires
+                and hmac.compare_digest(row.code_hash, _test_digest(row, verified, row.grant_expires)))
     return bool(row.grant_expires) and hmac.compare_digest(
         row.code_hash or "", _chat_digest(row, row.grant_expires)
     )
@@ -441,7 +523,40 @@ def expire_chat(engine, deadline):
         return True
 
 
-def _chat_action(engine, msg, raw, command, schedule):
+def _summary(db, row):
+    totals = balances(db, row.owner_id)
+    shortcuts = topics(db, row.owner_id, totals)
+    lines = ["My ledgers"]
+    if not totals:
+        lines.append("No saved entries yet.")
+    for name, slug in shortcuts.items():
+        amount = money(totals[name]) if name in totals else "No entries"
+        lines.append(f"/{slug}  {name} · {amount}")
+    if row.draft:
+        lines.append("Your preview is unsaved. Use its /save command or /cancel.")
+    lines.append("Choose a shortcut or send /use followed by a new topic name.")
+    return "\n".join(lines)[:3000]
+
+
+def _select(db, row, name):
+    db.execute(text("""UPDATE personal_finance.telegram_access SET active_ledger=:book
+                       WHERE singleton AND owner_id=:owner"""), {"book": name, "owner": row.owner_id})
+    return _access(db)
+
+
+def _chat_reply(result):
+    reply = result["message"]
+    if "confirmation" in result:
+        reply += f"\n\nSend /save {result['confirmation']} or /cancel. Nothing saved yet."
+    return Table(reply) if isinstance(result["message"], Table) else reply
+
+
+def _pending(row):
+    name = row.active_ledger or json.loads(_cipher(row).decrypt(row.draft.encode()))["ledger"]
+    return f"Pending {name} preview. Save it or /cancel before switching ledgers."
+
+
+def _chat_action(engine, msg, raw, command, schedule, book=None):
     with engine.begin() as db:
         row = _access(db)
         now = int(time.time())
@@ -451,10 +566,14 @@ def _chat_action(engine, msg, raw, command, schedule):
             _reset(db)
             return "Expenses locked. Pending preview cleared. Send /expenses to unlock."
         active = _chat_grant(row) and now < row.grant_expires
+        test_start = _test_start(row)
+        if test_start and not active and command not in ("/expenses", "/unlock"):
+            _reset(db)
+            return "Testing ended. " + _LOCKED
         if command in ("/expenses", "/unlock"):
             if active:
                 _renew_chat(db, row, now, schedule)
-                return "Expenses are unlocked. " + _CHAT_HELP
+                return "Expenses are unlocked. " + _help(row.grant_expires if test_start else None)
             wait = _resend_window(row.sent_at, row.window_start, row.sends, now)
             if wait["retry_after"]:
                 return (
@@ -478,20 +597,64 @@ def _chat_action(engine, msg, raw, command, schedule):
                     _reset(db)
                     return "Code expired or attempts exhausted. " + _LOCKED
                 return "Invalid code. Check the latest email and try again."
-            _renew_chat(db, row, now, schedule)
-            return "Expenses unlocked. " + _CHAT_HELP
+            cutoff = _renew_chat(db, row, now, schedule, verified=True)
+            return "Expenses unlocked. " + _help(cutoff)
         elif not active:
             if _chat_grant(row):
                 _reset(db)
             return _LOCKED
         else:
             # A delayed update from before this unlock cannot read or write.
-            if msg["date"] < row.grant_expires - _WINDOW:
+            if msg["date"] < (test_start or row.grant_expires - _WINDOW):
                 return "That message was delayed. Send it again."
-            if command in ("/ledger", "/pdf", "/image", "/sheet"):
+            if command == "invalid_ledger":
+                return "Send /use followed by your topic. Names start with a letter and allow up to 24 letters, numbers, spaces or hyphens."
+            if command == "resume_auto":
+                if row.draft:
+                    return _pending(row)
+                row = _select(db, row, None)
+                _renew_chat(db, row, now, schedule)
+                return "Automatic topics on. Send a purchase like -80 lunch."
+            if book:
+                names = topics(db, row.owner_id)
+                aliases = {slug: name for name, slug in names.items()}
+                if book.startswith("/"):
+                    slug = book[1:]
+                    book = aliases.get(slug)
+                    if not book:
+                        if row.draft:
+                            return _pending(row)
+                        # Unknown shortcuts must never post to the previous topic.
+                        return "No such shortcut in your ledgers. Use /ledgers or create a topic with /use Name."
+                elif command != "/use" and book not in names:
+                    book = aliases.get(book.lower().replace(" ", "_"), book)
+            if command == "/ledgers" or (command == "/balance" and not book and not row.active_ledger and not row.draft):
+                _renew_chat(db, row, now, schedule)
+                return _summary(db, row)
+            exports = ("/ledger", "/pdf", "/image", "/sheet")
+            if book and book != row.active_ledger:
+                if row.draft:
+                    if command == "/use" and not row.active_ledger:
+                        draft = json.loads(_cipher(row).decrypt(row.draft.encode()))
+                        if draft.get("auto"):
+                            # A correction is a new review, never an implicit save or pin.
+                            result = _preview(db, row, book, draft["entries"], None,
+                                              chat=True, intro="Updated topic")
+                            _renew_chat(db, row, now, schedule)
+                            return _chat_reply(result)
+                    return _pending(row)
+                row = _select(db, row, book)
+            if command == "/use":
+                _renew_chat(db, row, now, schedule)
+                _, slug = ensure_topic(db, row.owner_id, book)
+                return f"Using {book}. Your shortcut is /{slug}. Send a note, /balance or /ledger."
+            if command in exports:
                 view = current_view(db, row)
                 if not view:
-                    return "No Slice entries yet. Send a note first."
+                    _renew_chat(db, row, now, schedule)
+                    if not row.active_ledger:
+                        return _summary(db, row)
+                    return f"No {row.active_ledger} entries yet. Send a note first."
                 _renew_chat(db, row, now, schedule)
                 if command == "/ledger":
                     return view.table()
@@ -506,10 +669,7 @@ def _chat_action(engine, msg, raw, command, schedule):
             if "message" not in result:
                 return _CHAT_HELP
             _renew_chat(db, row, now, schedule)
-            reply = result["message"]
-            if "confirmation" in result:
-                reply += f"\n\nSend /save {result['confirmation']} or /cancel. Nothing saved yet."
-            return Table(reply) if isinstance(result["message"], Table) else reply
+            return _chat_reply(result)
 
     from firebase_authz.oracle_email import send_email
 
@@ -538,6 +698,10 @@ def expense_intent(msg):
         raw = "/expenses"
     command = raw.split(maxsplit=1)[0].lower()
     export = export_command(raw)
+    if not export:
+        named = route_ledger(raw)
+        if named:
+            return named
     if export:
         command = "/" + export
     elif command in ("/ledger", "/pdf", "/image", "/sheet"):
@@ -552,11 +716,11 @@ def expense_intent(msg):
 
 
 def expense_command(engine, msg, schedule, intent):
-    raw, command = intent
+    raw, command, *selected = intent
     if command == "invalid_export":
         return "Send /ledger, /sheet, /pdf or /image on its own."
     try:
-        result = _chat_action(engine, msg, raw, command, schedule)
+        result = _chat_action(engine, msg, raw, command, schedule, *selected)
         if command == "/sheet" and not isinstance(result, str):
             return result.send()
         return result
