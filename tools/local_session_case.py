@@ -21,7 +21,7 @@ from test_authz_assignment_index_postgres import postgres_engine, _seed_manager_
 
 
 def test_session(postgres_engine, monkeypatch):
-    from firebase_authz import routes, supabase_provider as provider, management_domain
+    from firebase_authz import management_routes, routes, supabase_provider as provider, management_domain
 
     origin = os.environ["SUPABASE_URL"]
     assert urlparse(origin).hostname == "127.0.0.1"
@@ -64,17 +64,23 @@ def test_session(postgres_engine, monkeypatch):
         assert result["user"]["id"] == session["user"]["id"]
         return result
 
-    head, member = signup(), signup()
+    owner, member = signup(), signup()
     with postgres_engine.begin() as db:
         db.execute(text("""INSERT INTO identity_bindings(provider,provider_subject,principal_id)
-            VALUES ('supabase',:head,'person-a'),('supabase',:member,'person-b')"""),
-            {"head": head["user"]["id"], "member": member["user"]["id"]})
+            VALUES ('supabase',:owner,'person-a'),('supabase',:member,'person-b')"""),
+            {"owner": owner["user"]["id"], "member": member["user"]["id"]})
         db.execute(text("""INSERT INTO member_roles(organization_id,principal_id,role_id)
-            VALUES ('org-a','person-a','branch_head'), ('org-a','person-b','manager');
-            UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+            VALUES ('org-a','person-a','organization_owner'), ('org-a','person-b','branch_head');
+            UPDATE organizational_assignments SET role_id='organization_owner', location_id=NULL
+              WHERE assignment_id='assignment-a';
+            UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-b';
+            INSERT INTO invitations(invitation_id,organization_id,email,employee_id,role_id,location_id)
+              VALUES ('first','org-a','first@example.test','EMP-X','manager','branch-a'),
+                     ('pending','org-a','second@example.test','EMP-Y','manager','branch-a');
         """))
     app = FastAPI()
     app.include_router(routes.router)
+    app.include_router(management_routes.router)
     api = TestClient(app)
 
     def headers(session):
@@ -88,22 +94,57 @@ def test_session(postgres_engine, monkeypatch):
         if expected == 200:
             assert "delegations" in response.json()
 
+    def membership(actor, subject, status):
+        response = api.post("/v1/authz/membership/status", headers=headers(actor),
+                            json={"workspace_id": "workspace-a",
+                                  "target_uid": subject["user"]["id"], "status": status})
+        assert response.status_code == 200 and response.json()["success"]
+        print("CHECK membership", status, response.status_code)
+
+    def exercise(actor, expected, *, label, invite):
+        check(actor, expected)
+        before = state()
+        section = api.post("/v1/authz/management/sections", headers=headers(actor),
+                           json={"name": label, "location_id": "branch-a"})
+        assert section.status_code == expected
+        result = api.post("/v1/authz/invitations/revoke", headers=headers(actor),
+                          json={"workspace_id": "org-a", "invitation_id": invite})
+        assert result.status_code == expected
+        after = state()
+        if expected == 200:
+            assert section.json()["name"] == label
+            assert result.json()["status"] == "revoked"
+            assert after[0] == sorted(before[0] + [label])
+            assert after[1][invite] == "revoked" and before[1][invite] == "invited"
+            assert after[2] == before[2] + 2
+        else:
+            assert after == before
+        print("CHECK section and invitation", section.status_code, result.status_code)
+
+    def state():
+        with postgres_engine.connect() as db:
+            return (
+                sorted(db.scalars(text("SELECT name FROM sections"))),
+                dict(db.execute(text("SELECT invitation_id, status FROM invitations")).all()),
+                db.scalar(text("SELECT count(*) FROM audit_events")),
+            )
+
     with ThreadingHTTPServer(("127.0.0.1", 0), Gateway) as server:
         monkeypatch.setenv("SUPABASE_URL", f"http://127.0.0.1:{server.server_port}")
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            check(head, 200)
+            check(owner, 200)
             check(member, 200)
             member = refresh(member)
             check(member, 200)
-            response = api.post("/v1/authz/membership/status", headers=headers(head),
-                                json={"workspace_id": "workspace-a", "target_uid": member["user"]["id"],
-                                      "status": "suspended"})
-            print("CHECK suspension", response.status_code)
-            assert response.status_code == 200 and response.json()["success"]
-            check(member, 403)
-            renewed = refresh(member)
-            check(renewed, 403)
+            exercise(member, 200, label="Active", invite="first")
+            for status in ("suspended", "removed"):
+                membership(owner, member, status)
+                exercise(member, 403, label="Denied", invite="pending")
+                member = refresh(member)
+                exercise(member, 403, label="Denied", invite="pending")
+                check(owner, 200)
+            renewed = member
             # Separate provider logout control. A membership change alone
             # should not be mistaken for global identity revocation.
             with httpx.Client(trust_env=False) as auth:
@@ -116,7 +157,7 @@ def test_session(postgres_engine, monkeypatch):
                 print("CHECK refresh after logout", after.status_code)
                 assert after.status_code in (400, 401, 403)
                 assert "access_token" not in after.json()
-            check(head, 200)
-            check(refresh(head), 200)
+            check(owner, 200)
+            check(refresh(owner), 200)
         finally:
             server.shutdown()

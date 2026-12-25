@@ -1206,3 +1206,113 @@ def test_invitation_role_and_organization_boundaries(postgres_engine, monkeypatc
     with postgres_engine.connect() as db:
         assert db.scalar(text("SELECT status FROM invitations WHERE invitation_id='other'")) == "invited"
         assert db.scalar(text("SELECT count(*) FROM audit_events WHERE action='invitation.revoke'")) == 1
+
+
+def test_revocation_and_membership_rollback_on_audit_failure(postgres_engine, monkeypatch):
+    """Both writes must roll back if the success record cannot commit."""
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import supabase_provider as provider
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessionmaker(bind=postgres_engine))
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO identity_bindings(provider, provider_subject, principal_id)
+            VALUES ('supabase','head','person-a'), ('supabase','member','person-b');
+            INSERT INTO member_roles(organization_id,principal_id,role_id)
+            VALUES ('org-a','person-a','branch_head'), ('org-a','person-b','manager');
+            UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+            INSERT INTO invitations(invitation_id,organization_id,email,employee_id,role_id,location_id)
+            VALUES ('pending','org-a','pending@example.test','EMP-C','manager','branch-a');
+            ALTER TABLE audit_events ADD CONSTRAINT fixture_reject_event
+            CHECK (action NOT IN ('membership.status','invitation.revoke'));
+        """))
+    claims = {"provider": "supabase", "uid": "head", "sub": "head", "email_verified": True}
+    with pytest.raises(IntegrityError, match="fixture_reject_event"):
+        provider.set_membership_status(claims, "workspace-a", "member", "suspended")
+    with pytest.raises(IntegrityError, match="fixture_reject_event"):
+        provider.manage_invitation(claims, "org-a", "pending", revoke=True)
+    with postgres_engine.connect() as db:
+        assert db.scalar(text("SELECT status FROM organization_members WHERE principal_id='person-b'")) == "active"
+        assert db.scalar(text("SELECT status FROM invitations WHERE invitation_id='pending'")) == "invited"
+        assert db.scalar(text("SELECT count(*) FROM audit_events")) == 0
+
+
+def test_directory_http_role_transitions_and_scope(postgres_engine, monkeypatch):
+    """Keep one identity while the database changes role, branch and membership."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import management_domain, management_routes
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(management_domain, "SessionLocal", sessionmaker(bind=postgres_engine))
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+
+    def verified_subject(token, require_email_verified):
+        assert token == "fixture" and require_email_verified
+        return {"sub": "actor", "uid": "actor", "email_verified": True, "provider": "supabase"}
+
+    monkeypatch.setattr(management_routes, "verify_supabase_access_token", verified_subject)
+    app = FastAPI()
+    app.include_router(management_routes.router)
+    client = TestClient(app)
+    prefix = "/v1/authz/management/"
+    headers = {"Authorization": "Bearer fixture", "X-InsightFlow-Workspace-ID": "workspace-a"}
+
+    def execute(sql, **params):
+        with postgres_engine.begin() as db:
+            db.execute(text(sql), params)
+
+    execute("""
+        INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+          VALUES ('supabase','actor','person-a');
+        INSERT INTO organizations(organization_id,name,created_by_principal_id)
+          VALUES ('org-z','Unrelated','person-b');
+        INSERT INTO workspaces(workspace_id,organization_id) VALUES ('workspace-z','org-z');
+        INSERT INTO locations(location_id,organization_id,name,branch_identifier)
+          VALUES ('branch-b','org-a','Branch B','BRANCH-B'),('branch-z','org-z','Unrelated','BRANCH-Z');
+        INSERT INTO sections(section_id,organization_id,location_id,name)
+          VALUES ('a1','org-a','branch-a','First'), ('a2','org-a','branch-a','Second'),
+                 ('b1','org-a','branch-b','Third'), ('z1','org-z','branch-z','Other');
+        INSERT INTO member_roles(organization_id,principal_id,role_id)
+          VALUES ('org-a','person-a','manager'), ('org-a','person-b','manager');
+        UPDATE organizational_assignments SET location_id='branch-b' WHERE assignment_id='assignment-b';
+    """)
+    routes = ("locations", "sections", "assignments")
+    for route in routes:
+        assert client.get(prefix + route).status_code == 401
+
+    for role, locations, sections in (
+        ("organization_owner", {"branch-a", "branch-b"}, {"a1", "a2", "b1"}),
+        ("branch_head", {"branch-a"}, {"a1", "a2"}),
+        ("manager", {"branch-a"}, {"a1", "a2"}),
+        ("team_lead", {"branch-a"}, {"a1"}),
+    ):
+        execute("UPDATE member_roles SET role_id=:role WHERE principal_id='person-a'", role=role)
+        execute("""UPDATE organizational_assignments SET role_id=:role,
+            location_id=CASE WHEN :role='organization_owner' THEN NULL ELSE 'branch-a' END,
+            section_id=CASE WHEN :role='team_lead' THEN 'a1' ELSE NULL END
+            WHERE assignment_id='assignment-a'""", role=role)
+        for route, column, expected in (
+            ("locations", "location_id", locations),
+            ("sections", "section_id", sections),
+            ("assignments", "assignment_id", {"assignment-a", "assignment-b"}
+             if role == "organization_owner" else {"assignment-a"}),
+        ):
+            response = client.get(prefix + route, headers=headers)
+            assert response.status_code == 200, (role, route, response.status_code)
+            assert {row[column] for row in response.json()[route]} == expected, (role, route)
+            foreign = {**headers, "X-InsightFlow-Workspace-ID": "workspace-z"}
+            assert client.get(prefix + route, headers=foreign).status_code == 403
+
+    execute("UPDATE organizational_assignments SET section_id='a2' WHERE assignment_id='assignment-a'")
+    assert [s["section_id"] for s in client.get(prefix+"sections", headers=headers).json()["sections"]] == ["a2"]
+    for status in ("suspended", "removed", "revoked"):
+        execute("UPDATE organization_members SET status=:status WHERE principal_id='person-a'", status=status)
+        for route in routes:
+            assert client.get(prefix + route, headers=headers).status_code == 403
