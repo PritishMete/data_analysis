@@ -121,14 +121,14 @@ def test_registration_persists_branch_head_profile_and_assignment():
         from firebase_authz.profile_crypto import reveal_profile_value
         assert reveal_profile_value(
             profile["phone_ciphertext"], profile["phone_salt"], profile["phone_hmac"],
-            "phone", result["organization_id"], result["principal_id"],
+            "phone", result["organization_id"], result["branch_head"]["principal_id"],
         ) == "+919876543210"
         assert profile["phone_verified_at"] is None
         assert profile["address_line1"] == "1 InsightFlow Way"
         assert profile["id_proof_type"] == "passport"
         assert reveal_profile_value(
             profile["id_proof_ciphertext"], profile["id_proof_salt"], profile["id_proof_hmac"],
-            "id_proof", result["organization_id"], result["principal_id"],
+            "id_proof", result["organization_id"], result["branch_head"]["principal_id"],
         ) == "P-1234567"
 
         overview = management_overview(
@@ -232,7 +232,7 @@ def test_sensitive_profile_requires_users_manage_and_is_cross_company_scoped():
                     (assignment_id, organization_id, principal_id, location_id,
                      role_id, section_id, reports_to_assignment_id, status)
                     VALUES (:assignment, :org, :principal, :location,
-                            'employee', NULL, NULL, 'active')"""),
+                            'data_analyst', NULL, NULL, 'active')"""),
                 {
                     "assignment": assignment_id,
                     "org": owner["organization_id"],
@@ -412,11 +412,11 @@ def test_invitations_do_not_reserve_employee_ids_until_acceptance():
     try:
         invite_a = create_invitation(
             _claims(owner_uid), organization["workspace_id"],
-            f"invite-a-{suffix}@example.com", "employee"
+            f"invite-a-{suffix}@example.com", "data_analyst"
         )
         invite_b = create_invitation(
             _claims(owner_uid), organization["workspace_id"],
-            f"invite-b-{suffix}@example.com", "employee"
+            f"invite-b-{suffix}@example.com", "data_analyst"
         )
         with SessionLocal() as session:
             last_issued = session.execute(
@@ -438,3 +438,16 @@ def test_invitations_do_not_reserve_employee_ids_until_acceptance():
         assert accepted_b["employee_id"] == "EMP003"
     finally:
         _cleanup(organization["organization_id"])
+
+
+@pytest.fixture(autouse=True)
+def _offline_invitation_delivery(monkeypatch):
+    # Database integration tests must never send mail or create hosted users.
+    from firebase_authz import supabase_provider
+
+    def deliver(email, redirect_to, **kwargs):
+        assert email.endswith("@example.com")
+        return {"user_id": email.split("@")[0]}
+
+    monkeypatch.setattr(supabase_provider, "invite_user_by_email", deliver)
+    monkeypatch.setattr(supabase_provider, "send_email", lambda *args, **kwargs: None)

@@ -1,3 +1,4 @@
+import '../../theme/flat_glass_settings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -22,7 +23,7 @@ class ChatMessageSurface extends StatelessWidget {
         ? AnalysisWorkspaceTheme.accentSoft
         : AnalysisWorkspaceTheme.accent;
     return AdaptiveGlass(
-      settings: AnalysisWorkspaceTheme.glassSettings,
+      settings: flatGlassSettings,
       quality: GlassQuality.standard,
       allowElevation: false,
       shape: LiquidRoundedRectangle(borderRadius: radius),

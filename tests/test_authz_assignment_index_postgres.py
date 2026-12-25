@@ -757,10 +757,14 @@ def test_control_relation_administration_denied(postgres_engine, client_role):
             ), {"name": qualified}), table
 
 
-def test_dataset_control_table_migration_removes_only_client_truncate(postgres_engine):
+@pytest.mark.parametrize("script", [
+    MIGRATIONS / "0046_restrict_dataset_control_table_privileges.sql",
+    MIGRATIONS.parent / "tools" / "reconcile_0046_forward.sql",
+])
+def test_dataset_control_table_migration_removes_only_client_truncate(postgres_engine, script):
     runner.apply_pending(postgres_engine)
     tables = CONTROL_TABLES
-    migration = (MIGRATIONS / "0046_restrict_dataset_control_table_privileges.sql").read_text(encoding="utf-8")
+    migration = script.read_text(encoding="utf-8")
     with postgres_engine.begin() as conn:
         # Rehearse the observed nine-of-ten effective permission pattern.
         exposed = set(tables) - {"manager_dataset_upload_grants"}

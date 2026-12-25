@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'package:liquid_glass_widgets/features/auth/dataset_preview_lines.dart';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -90,9 +92,13 @@ void main() {
     'dataset preview limits input to header and ten rows and pads missing values',
     () {
       expect(source, contains('datasetPreviewLines(bytes)'));
-      expect(source, contains('rowIndex < previewRows.length'));
-      expect(source, contains('columnIndex < previewRows[rowIndex].length'));
-      expect(source, contains(": '--',"));
+      final lines = List.generate(14, (n) => 'line$n');
+      final bytes = Uint8List.fromList(lines.join('\r\n').codeUnits);
+      expect(datasetPreviewLines(bytes), orderedEquals(lines.take(11)));
+      expect(source, contains('UploadPreviewTable(rows: previewRows)'));
+      final table = File('lib/features/auth/management_dataset_preview.dart').readAsStringSync();
+      expect(table, contains('r < rows.length'));
+      expect(table, contains("c < rows[r].length ? rows[r][c] : ''"));
       expect(source, contains('First 10 rows'));
     },
   );

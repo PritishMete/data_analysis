@@ -89,3 +89,29 @@ FROM pg_namespace n JOIN pg_class c ON n.oid=c.relnamespace CROSS JOIN clients a
 WHERE n.nspname IN ('public','auth','storage','realtime','supabase_migrations')
   AND c.relkind IN ('r','p','S')
 GROUP BY 1,2,3,4,5,6,7 ORDER BY 1,3,4,5;
+
+-- Explicit grant provenance, including inherited and PUBLIC grants.
+WITH targets(name) AS (VALUES
+ ('identity_bindings'), ('organization_members'), ('member_roles'),
+ ('organizational_assignments'), ('dataset_authorization'), ('resource_grants'),
+ ('working_copy_authorization'), ('working_copy_assignments'),
+ ('manager_dataset_upload_grants'), ('dataset_change_proposals'))
+
+SELECT t.name, client.role_name, pg_get_userbyid(a.grantor) AS grantor,
+       CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS granted_to,
+       a.is_grantable, c.relrowsecurity, c.relforcerowsecurity
+FROM targets t JOIN pg_class c ON c.oid=to_regclass('public.' || t.name)
+CROSS JOIN (VALUES ('anon'),('authenticated')) client(role_name)
+CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl,acldefault('r',c.relowner))) a
+WHERE a.privilege_type='TRUNCATE'
+  AND CASE WHEN a.grantee=0 THEN true
+           ELSE pg_has_role(client.role_name::name,a.grantee,'USAGE') END
+ORDER BY 1,2,3,4;
+
+-- Owner review queue. No function bodies, data or credentials in the output.
+SELECT n.nspname, p.oid::regprocedure AS routine, pg_get_userbyid(p.proowner) AS owner,
+       has_function_privilege('anon',p.oid,'EXECUTE') AS anon_execute,
+       has_function_privilege('authenticated',p.oid,'EXECUTE') AS authenticated_execute
+FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog','information_schema')
+ORDER BY 1,2;
