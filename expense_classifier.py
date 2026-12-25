@@ -138,4 +138,19 @@ def _propose(description, names, history):
 def suggest(db, owner, description):
     names = [(name, words, _features(words)) for name in topics(db, owner)
              if (words := _words(name))]
-    return _propose(description, names, _personal_examples(db, owner))
+    history = _personal_examples(db, owner)
+    parts = re.split(r"\s+(?:and|&)\s+", description, flags=re.I)
+    if 2 <= len(parts) <= 4:
+        candidates = [_propose(part, names, history) for part in parts]
+        distinct = list(dict.fromkeys(name for name in candidates if name))
+        if len(distinct) >= 2:
+            # One amount cannot supply a split. Offer choices without dividing it.
+            return None, distinct
+
+    proposed = _propose(description, names, history)
+    alternatives = []
+    if re.search(r"\b(?:classes|lessons|tuition)\b", description, re.I):
+        broad = _propose("course", names, history)
+        if broad and broad != proposed:
+            alternatives.append(broad)
+    return proposed, alternatives

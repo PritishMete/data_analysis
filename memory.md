@@ -2,6 +2,14 @@
 
 ## Current verified state
 
+### Telegram command menu and topic picker
+
+/help shows commands and /topics lists the verified account's private
+shortcuts, separate from its pending preview. A choice updates only
+the encrypted draft. A mixed purchase with distinct suggested topics
+requires a choice before confirmation or export. No migration or new
+permissions. Rollback target is the automatic suggestions release (e7f9714).
+
 ### Automatic private purchase topics
 
 The paired Telegram chat suggests topics for individual unlabelled purchases

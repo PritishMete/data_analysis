@@ -24,6 +24,22 @@ financial messages and bot replies in chat history. Locking blocks new
 access. It does not erase messages, hide previous balances or silence
 notification previews. Avoid sharing card details, bank codes or PINs.
 
+## Find commands and topics
+
+Send /help for a grouped command menu and buttons. Send /topics or
+“show my categories” after unlocking for your own private topic shortcuts.
+The menu lists up to eight topics at a time. Use its page buttons to see
+more. It shows the unsaved preview separately from saved topics.
+The menu is sent in the paired chat only. Telegram can retain these messages.
+
+For example, “I paid 800 for photography classes” can suggest Photography
+Classes and offer Education as an alternative. Selecting an option updates
+the preview. Review the new confirmation reference before saving.
+For a single amount covering two distinct purchases, such as “I paid 90
+for petrol and lunch”, choose a topic for the entire amount or cancel and
+send the two amounts separately. The bot waits for a choice before allowing
+a save or export. It never estimates either portion.
+
 ## Choose a private ledger
 
 After verifying, send a topic name ending in Expense, or use /use followed

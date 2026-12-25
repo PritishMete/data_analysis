@@ -149,6 +149,7 @@ def chat(monkeypatch):
             return ""
         result = json.loads(response["body"])
         assert result["protect_content"] and result["chat_id"] == OWNER
+        send.keyboard = result.get("reply_markup", {}).get("keyboard", [])
         return result["text"]
 
     send.schedule = deadlines.append
@@ -1320,3 +1321,88 @@ def test_auto_history_ties_abstain_and_correction_rechecks_balance(chat):
     assert "balance changed" in send(save_cmd(changed))
     with db.begin() as conn:
         assert balances(conn, owner)["Work"] == -4000
+
+
+def test_menu_contains_expense_actions_and_preserves_private_shortcut(chat, monkeypatch):
+    app, mail, db, owner = chat
+    send = app.chat
+    monkeypatch.setattr(telegram_private, "_answer", lambda *_: pytest.fail("planner"))
+    guide = send("/help")
+    for command in ("/start", "/expenses", "/verify", "/lock", "/use", "/new", "/topics",
+                    "/ledgers", "/ledger", "/balance", "/expense", "/income", "/cancel",
+                    "/save", "/sheet", "/pdf", "/image"):
+        assert command in guide
+    assert "locked" in send("/topics")
+    unlock(send, mail)
+    assert send("/triggers") == guide == send("show all triggers")
+    assert "/menu" in send("/use Menu")
+    assert "Using Menu." in send("/menu")
+    assert send("/help") == guide
+
+
+def test_class_topic_button_does_not_save_and_never_replays(chat):
+    from expense_ledgers import topics, balances
+    app, mail, db, owner = chat
+    send = app.chat
+    unlock(send, mail)
+    first = send("I paid 800 for photography classes")
+    assert "Photography Classes" in first and "Education" in first
+    assert ["Choose Education"] in send.keyboard
+    listed = send("/topics")
+    assert "Unsaved preview · Photography Classes" in listed and "None yet" in listed
+    assert "Choose Education" in send.keyboard[0]
+    assert "unavailable" in send("Choose Other")
+    changed = send("Choose Education")
+    assert "Updated topic · Education" in changed and "₹800.00" in changed
+    assert "latest preview" in send(save_cmd(first))
+    assert "Nothing added" in send("/cancel")
+    assert "unavailable" in send("Choose Education")
+    with db.begin() as conn:
+        assert topics(conn, owner) == balances(conn, owner) == {}
+
+
+def test_mixed_purchase_offers_topics_without_fabricating_split(chat):
+    from expense_ledgers import balances
+    app, mail, db, owner = chat
+    send = app.chat
+    unlock(send, mail)
+    pending = send("I paid ₹90 for petrol and lunch.")
+    assert "Car Fuel or Food" in pending and "₹90.00" in pending
+    assert "/save" not in pending and "Personal" not in pending
+    assert ["Choose Car Fuel", "Choose Food"] in send.keyboard
+    assert "Choose a topic" in send("/save ABCD1234")
+    assert "Choose a topic" in send("/sheet")
+    assert "Choose a topic" in send("/ledger")
+    assert "Car Fuel or Food" in send("/topics")
+    corrected = send("Choose Food")
+    assert "Updated topic · Food" in corrected and "₹90.00" in corrected
+    with db.begin() as conn:
+        assert balances(conn, owner) == {}
+    assert "Saved 1" in send(save_cmd(corrected))
+    assert "unavailable" in send("Choose Car Fuel")
+    with db.begin() as conn:
+        assert balances(conn, owner) == {"Food": -9000}
+    items, _ = parse_note("I paid 60 for petrol and 30 for lunch", date.today())
+    assert [it["paise"] for it in items] == [-6000, -3000]
+
+
+def test_topics_keyboard_private_paged_and_locked(chat):
+    from expense_ledgers import ensure_topic
+    app, mail, db, owner = chat
+    with db.begin() as conn:
+        ensure_topic(conn, str(uuid4()), "Another Owner")
+        for i in range(10):
+            ensure_topic(conn, owner, f"Topic {i}")
+    send = app.chat
+    unlock(send, mail)
+    page = send("show my categories")
+    assert "/topic_0" in page and "/topic_9" not in page and "1/2" in page
+    assert ["/topics 2"] in send.keyboard
+    page = send("/topics 2")
+    assert "Another Owner" not in page and "/topic_9" in page and "2/2" in page
+    assert ["/topics 1"] in send.keyboard
+    assert "Using Topic 9" in send("/topic_9")
+    assert "Selected · Topic 9" in send("/topics")
+    assert "locked" in send("/lock")
+    assert "locked" in send("/topics 2") and "topic_9" not in str(send.keyboard)
+    assert "locked" in send("Choose Food")
