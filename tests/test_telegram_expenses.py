@@ -1406,3 +1406,35 @@ def test_topics_keyboard_private_paged_and_locked(chat):
     assert "locked" in send("/lock")
     assert "locked" in send("/topics 2") and "topic_9" not in str(send.keyboard)
     assert "locked" in send("Choose Food")
+
+
+@pytest.mark.parametrize("answer", ["60, 30", "lunch 30 petrol 60", "₹60 for petrol and ₹30 for lunch"])
+def test_chat_split_review(chat, answer):
+    from expense_ledgers import balances
+    app, mail, db, owner = chat
+    send = app.chat
+    unlock(send, mail)
+    assert "How much for petrol and how much for lunch" in send("I paid ₹90 for petrol and lunch.")
+    assert "₹80.00" in send("50 and 30")
+    assert "positive" in send("0, 90")
+    assert "positive" in send("petrol 40 petrol 50")
+    preview = send(answer)
+    assert "petrol · Car Fuel · -₹60.00" in preview
+    assert "lunch · Food · -₹30.00" in preview
+    with db.begin() as conn:
+        assert balances(conn, owner) == {}
+    assert "Saved 2" in send(save_cmd(preview))
+    assert "Nothing added" in send(save_cmd(preview))
+    with db.begin() as conn:
+        assert balances(conn, owner) == {"Car Fuel": -6000, "Food": -3000}
+
+
+def test_split_cancel(chat):
+    app, mail, db, owner = chat
+    send = app.chat
+    unlock(send, mail)
+    send("-90 petrol and lunch")
+    preview = send("60.25 and 29.75")
+    assert "₹60.25" in preview
+    send("/cancel")
+    assert "Nothing added" in send(save_cmd(preview))
