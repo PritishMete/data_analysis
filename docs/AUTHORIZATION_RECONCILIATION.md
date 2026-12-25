@@ -140,3 +140,22 @@ Conversation checks exercise update, read, summary, suggestions, snapshot, reset
 All ten targets belong to postgres. Both client roles still had effective TRUNCATE on every target listed above except manager_dataset_upload_grants. No PUBLIC TRUNCATE or client parent membership explained the nine grants. Default ACLs for postgres and supabase_admin showed each creator as grantor, global PUBLIC routine execution and schema-specific public client grants including table administration (including MAINTAIN), sequence SELECT, UPDATE and USAGE, and routine execution. Provider administrator membership was absent. Ask support to review the provider creator separately, including Auth and Storage dependencies. Repeat the catalog queries after intervention and compare effective access on disposable newly created objects for each creator.
 
 0049 adds nullable scope and expiry fields. Existing NULL expiry retains indefinite lifetime. Its restrictive policies need existing permissive access, the private principal helper and storage.objects policy authority. 0050 gates MAINTAIN on PostgreSQL 17 and checks effective table and sequence rights. Creator-specific schema defaults cannot cancel global PUBLIC execution. Rehearse under the intended migration identity first. On failure roll back the transaction. For post-commit recovery restore reviewed policy definitions, grants and creator ACLs from a pre-change snapshot in staging first. Preserve populated columns and prevent older code from silently ignoring expiry or scope. No production DDL ran.
+
+## Phase 2 disposable PostgreSQL evidence
+
+Run `python -m pytest tests/test_authz_assignment_index_postgres.py -k "control_relation_administration or dataset_control_table_migration" -q` with only the guarded loopback AUTHZ_TEST_DATABASE_URL. The fixture drops and recreates test schemas. Do not supply hosted connection settings.
+
+| Relation | Historical pattern reproduced locally for both clients, effective TRUNCATE | After replay | After rollback |
+|---|---|---|---|
+| identity_bindings | yes | no | yes |
+| organization_members | yes | no | yes |
+| member_roles | yes | no | yes |
+| organizational_assignments | yes | no | yes |
+| dataset_authorization | yes | no | yes |
+| resource_grants | yes | no | yes |
+| working_copy_authorization | yes | no | yes |
+| working_copy_assignments | yes | no | yes |
+| manager_dataset_upload_grants | no | no | no |
+| dataset_change_proposals | yes | no | yes |
+
+test_dataset_control_table_migration_removes_only_client_truncate checks repeated execution, reversal and preserved service access. On a clean migrated fixture test_control_relation_administration_denied requires RLS enabled and SQLSTATE 42501 from anon and authenticated on each relation for INSERT, UPDATE, DELETE, TRUNCATE and ALTER TABLE. DML uses zero-row statements to isolate command privileges. This does not model provider default DML grants or prove row filtering under broader grants. No change to either ledger or the historical conclusion. The pre-existing recovery SQL already covers the targeted privilege. Additional production changes require separate approval.

@@ -100,6 +100,38 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
         return {"Authorization": "Bearer " + session["access_token"],
                 "X-InsightFlow-Workspace-ID": "workspace-a"}
 
+    def self_reads(session, status):
+        for route in ("me", "membership"):
+            path = "/v1/authz/" + route
+            for mode in ("anonymous", "other", "own"):
+                request_headers = headers(session)
+                if mode == "anonymous":
+                    del request_headers["Authorization"]
+                elif mode == "other":
+                    request_headers["X-InsightFlow-Workspace-ID"] = "workspace-z"
+                result = api.get(path, headers=request_headers)
+                print("CHECK self", route, mode, status, result.status_code)
+                if mode == "anonymous":
+                    assert result.status_code == 401
+                elif mode == "other" and route == "membership":
+                    assert result.status_code == 403
+                else:
+                    assert result.status_code == 200
+                    data = result.json()
+                    if mode == "other":
+                        assert data["membership_status"] == "none"
+                        assert data["organization_id"] is None and data["principal_id"] is None
+                        assert not data["workspace_authorized"] and not data["permissions"]
+                        assert not data["role_ids"] and not data["workspaces"]
+                    else:
+                        assert data["membership_status"] == status
+                        if status == "active":
+                            assert data["organization_id"] == "org-a"
+                            assert data["workspace_id"] == "workspace-a"
+                            assert "branch_head" in data["role_ids"]
+                        elif route == "me":
+                            assert not data["workspace_authorized"] and not data["permissions"]
+
     def dispatch_matrix(session, expected, workspace="workspace-a"):
         from firebase_authz.middleware import FirebaseAuthorizationMiddleware
         from test_http_authorization_inventory import _rows
@@ -633,6 +665,7 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
             member = refresh(member)
             check(member, 200)
             monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+            self_reads(member, "active")
             analytics_workflows()
             viewer = dataset_workflows()
             conversation_workflows()
@@ -645,6 +678,7 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
             exercise(member, 200, label="Active", invite="first")
             for status in ("suspended", "removed"):
                 membership(owner, member, status)
+                self_reads(member, status)
                 exercise(member, 403, label="Denied", invite="pending")
                 member = refresh(member)
                 exercise(member, 403, label="Denied", invite="pending")

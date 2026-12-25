@@ -2,7 +2,11 @@
 
 **Release blocked.** This review made no production changes or deployment, sent no support request and used no hosted accounts. The PR remains a draft.
 
-## Revisions
+## Phase 2
+
+Merged main cffd3b11d30058ee8f9bb21f628d07d32ca90736 into the draft in 81938362. Two self-service routes now have partial evidence from 18 local HTTP assertions across active, suspended and removed states. No protected endpoint is fully verified. See the [role review](RBAC_REVIEW.md), [baseline classifications](RBAC_BASELINE.md) and [local privilege results](AUTHORIZATION_RECONCILIATION.md). The PR description records the exact tested head. Hosted evidence, provider intervention and historical provenance remain outstanding.
+
+## Earlier revisions
 
 Merge 50af6b8a brought main b67f57b5b1bd893e1f74625b92f779c3cb1aa9d5 into f1826871dc6ec8dd35d1451e79bfe3ac04819a1c without rewriting history. The following earlier comparisons are historical. The fetched PR head was 68297be48f5ac8b246df20384731bd0f0ff0c101. The branch was one commit behind main at 9e773945ad72b25cf5e20defd06e74bca5f533b3. Merge 343b56988c8bccced39b48ee873d686bb2457288 integrated the Telegram menu update. Main advanced during verification. Merge ecaa50b52d9a122b41dabdf52c13013c03f95aee integrated the mixed Telegram purchase change at 2ab92d6b1dfaa82fa16b46781b88b79a050fd8aa. Merge 5978698ffbabbbeaf3b102924554c37c39da60fc then integrated cf7b4982918b482d353b47940c716283d5af146e, the Telegram PDF preview. Merge e70768b6f4b97bbfef350daacf2a7067822f06ea integrated fd8709cedd792b5243cc5567a98241ef8758773b, the owner Telegram test-mode daily cutoff update. None of the incoming changes touched numbered migrations, Flutter or the authorization model. All four merges preserved the PR history. The comparison was zero behind after reconciliation.
 
@@ -11,8 +15,8 @@ Merge 50af6b8a brought main b67f57b5b1bd893e1f74625b92f779c3cb1aa9d5 into f18268
 | Classification | Routes | Scope |
 |---|---:|---|
 | Verified | 5 | Intentional public health, ping, root and build contracts. Anonymous responses have the expected fields. |
-| Partially verified | 88 | Selected handler or service assertions only. No protected route has a full release certification. |
-| Unverified | 90 | No mapped workflow proof. Each still needs a real operational control, denials and state checks. |
+| Partially verified | 90 | Selected handler or service assertions only. No protected route has a full release certification. |
+| Unverified | 88 | No mapped workflow proof. Each still needs a real operational control, denials and state checks. |
 | Total | 183 | See the [inventory](HTTP_AUTHORIZATION_INVENTORY.md). |
 
 The serial pytest run observed 76 templates. This count overlaps the workflow rows and excludes the separate Docker suite. Registration, 183 dispatch decisions and 360 checks against an inert downstream cannot certify protected operations. Remaining checks in each row are additive to the common role and effect checks in the inventory.
@@ -60,7 +64,7 @@ Complete the remaining per-row cases, especially concurrent uploads, physical an
 |---|---:|---|
 | dataset_storage.routes | 2 | Use an isolated storage account or approved local equivalent for upload reservation and completion. |
 | firebase_authz.management_routes | 13 | Seed assigned and unassigned staff, manager changes, pending requests and delegated copies. Compare target relations and event history after each operation. |
-| firebase_authz.routes | 20 | Exercise registration, profile, invitation, resource, role and cleanup workflows with disposable identities and captured delivery effects. |
+| firebase_authz.routes | 18 | Exercise registration, profile, invitation, resource, role and cleanup workflows with disposable identities and captured delivery effects. |
 | main and ai_routes | 43 | Use local workbook, session and analysis fixtures with isolated output directories and disabled remote execution. Establish the authorized output for each alias. |
 | secure_excel.routes | 6 | Run workbook analysis and assistant metadata controls with separate local sessions and verify state snapshots. |
 | firebase_authz.admin_diagnostics | 2 | Prove session issuance and authenticated event attribution with persisted records. |

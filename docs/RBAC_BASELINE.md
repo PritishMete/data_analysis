@@ -15,31 +15,31 @@ Preparation passed once per run. The database comparison was 8 passed, 25 failed
 
 ## Shared database failures
 
-- `tests/test_employee_profiles.py::test_invitations_do_not_reserve_employee_ids_until_acceptance`
-- `tests/test_employee_profiles.py::test_registration_persists_branch_head_profile_and_assignment`
-- `tests/test_employee_profiles.py::test_sensitive_profile_requires_users_manage_and_is_cross_company_scoped`
-- `tests/test_management_domain.py::test_branch_head_population_is_branch_scoped_and_all_scope_binds_are_supplied`
-- `tests/test_management_domain.py::test_cross_company_mutations_and_invalid_members_are_rejected`
-- `tests/test_management_domain.py::test_invitation_visibility_is_recipient_private_and_branch_head_scoped`
-- `tests/test_management_domain.py::test_management_reads_are_organization_scoped`
-- `tests/test_management_domain.py::test_manager_assignment_conflict_replacement_and_audit_are_atomic`
-- `tests/test_management_domain.py::test_manager_scope_and_team_lead_reporting_relationships`
-- `tests/test_management_domain.py::test_unauthorized_suspended_removed_and_invalid_targets_are_rejected`
-- `tests/test_supabase_provider.py::test_dataset_and_working_copy_authorization_is_workspace_scoped`
-- `tests/test_supabase_provider.py::test_supabase_account_cleanup_revokes_authorization_metadata_transactionally`
-- `tests/test_supabase_provider.py::test_supabase_authorization_context_preserves_suspended_membership`
-- `tests/test_supabase_provider.py::test_supabase_invitation_acceptance_membership_and_role_are_transactional`
-- `tests/test_supabase_provider.py::test_supabase_invitation_rejects_cross_company_active_member`
-- `tests/test_supabase_provider.py::test_supabase_invitation_rejects_expired_and_revoked`
-- `tests/test_supabase_provider.py::test_supabase_invited_member_reports_incomplete_profile_to_auth_gate`
-- `tests/test_supabase_provider.py::test_supabase_legacy_registration_alias_uses_transactional_provider`
-- `tests/test_supabase_provider.py::test_supabase_management_approved_employee_and_delegation_are_scoped`
-- `tests/test_supabase_provider.py::test_supabase_registration_allows_special_branch_identifier_characters`
-- `tests/test_supabase_provider.py::test_supabase_registration_persists_branch_head_context`
-- `tests/test_supabase_provider.py::test_supabase_registration_rejects_duplicate_active_branch_identifier`
-- `tests/test_supabase_provider.py::test_supabase_registration_rejects_existing_active_membership`
-- `tests/test_supabase_provider.py::test_supabase_registration_rejects_invalid_organization_or_branch_names`
-- `tests/test_supabase_provider.py::test_supabase_registration_rolls_back_when_final_registration_stage_fails`
+- `tests/test_employee_profiles.py::test_invitations_do_not_reserve_employee_ids_until_acceptance` Obsolete test fixture. The invitation requests the retired employee role.
+- `tests/test_employee_profiles.py::test_registration_persists_branch_head_profile_and_assignment` Unresolved response contract. The provider nests principal_id under branch_head. The decryption assertion reads a top-level key.
+- `tests/test_employee_profiles.py::test_sensitive_profile_requires_users_manage_and_is_cross_company_scoped` Obsolete test fixture. The retired employee role violates the role foreign key.
+- `tests/test_management_domain.py::test_branch_head_population_is_branch_scoped_and_all_scope_binds_are_supplied` Obsolete test fixture. The retired employee role violates the role foreign key.
+- `tests/test_management_domain.py::test_cross_company_mutations_and_invalid_members_are_rejected` Obsolete test fixture. The retired employee role violates the role foreign key.
+- `tests/test_management_domain.py::test_invitation_visibility_is_recipient_private_and_branch_head_scoped` Obsolete test fixture. The retired employee role violates the role foreign key.
+- `tests/test_management_domain.py::test_management_reads_are_organization_scoped` Obsolete test fixture. The retired employee role violates the role foreign key.
+- `tests/test_management_domain.py::test_manager_assignment_conflict_replacement_and_audit_are_atomic` Obsolete test fixture. The retired employee role violates the role foreign key.
+- `tests/test_management_domain.py::test_manager_scope_and_team_lead_reporting_relationships` Obsolete test fixture. The retired employee role violates the role foreign key.
+- `tests/test_management_domain.py::test_unauthorized_suspended_removed_and_invalid_targets_are_rejected` Obsolete test fixture. The retired employee role violates the role foreign key.
+- `tests/test_supabase_provider.py::test_dataset_and_working_copy_authorization_is_workspace_scoped` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_account_cleanup_revokes_authorization_metadata_transactionally` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_authorization_context_preserves_suspended_membership` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_invitation_acceptance_membership_and_role_are_transactional` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_invitation_rejects_cross_company_active_member` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_invitation_rejects_expired_and_revoked` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_invited_member_reports_incomplete_profile_to_auth_gate` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_legacy_registration_alias_uses_transactional_provider` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_management_approved_employee_and_delegation_are_scoped` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_registration_allows_special_branch_identifier_characters` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_registration_persists_branch_head_context` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_registration_rejects_duplicate_active_branch_identifier` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_registration_rejects_existing_active_membership` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_registration_rejects_invalid_organization_or_branch_names` Obsolete test fixture. Registration omits eight required profile fields.
+- `tests/test_supabase_provider.py::test_supabase_registration_rolls_back_when_final_registration_stage_fails` Obsolete test fixture. Registration omits eight required profile fields.
 
 ## Flutter comparison
 
@@ -65,3 +65,21 @@ The PR Flutter run started at ecaa50b52d9a122b41dabdf52c13013c03f95aee and finis
 - `managed_dataset_upload_progress_test.dart: dataset preview limits input to header and ten rows and pads missing values`
 - `phase3_issue_fix_contract_test.dart: company registrant routes to ManagementShell, not legacy management`
 - `system_status_widget_test.dart`
+
+
+## Phase 2 failure analysis
+
+Base cffd3b11d30058ee8f9bb21f628d07d32ca90736. The three additional database suites stop before most authorization assertions. Follow up with current profile fixtures and explicit supported role cases, keeping retired-role rejection as its own contract. Confirm the registration response schema before changing the decryption test.
+
+Flutter classifications below cover the identifiers above. No application design changes were made.
+
+| Test group | Count | Classification and evidence |
+|---|---:|---|
+| app_background_contract | 1 | Unresolved. Literal alpha 0.18 absent. Confirm intended theme. |
+| analyst_suggestions, chat_message_surface, chat_composer | 5 | Existing confirmed contract mismatch. Expected 14.67, observed 20.0. Ownership of the visual specification needs confirmation. |
+| company_registration_auth_entrypoint | 2 | Unresolved. Assertions require the old GitHub Pages redirect literal and a specific initial session yield. Verify runtime redirect and restoration before replacing either expectation. |
+| managed_dataset_upload_progress | 1 | Unresolved. Missing literal rowIndex loop. Exercise padding and row limits by behavior. |
+| phase3_issue_fix_contract | 1 | Unresolved. Missing literal management_shell import. Exercise navigation before treating as obsolete. |
+| system_status_widget | 1 | Existing confirmed compilation defect in the test target. LiquidGlassSettings resolves through two import paths at management_shell.dart. Compare release build separately. |
+
+The combined backend run skipped 33 DATABASE_URL cases rerun separately, nine RTDB emulator tests, one external student runtime test, one live learning bridge and one generated standalone Flutter output check. Classify these skips as environment-dependent. Never point the database fixtures at a hosted database.

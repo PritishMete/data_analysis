@@ -711,20 +711,55 @@ def test_diagnostic_http_claim_is_single_winner_under_concurrency(postgres_engin
         assert dict(event_row) == {"organization_id": "concurrent-org", "user_principal_id": "concurrent-principal", "session_id": created["support_reference"]}
 
 
+CONTROL_TABLES = (
+    "identity_bindings",
+    "organization_members",
+    "member_roles",
+    "organizational_assignments",
+    "dataset_authorization",
+    "resource_grants",
+    "working_copy_authorization",
+    "working_copy_assignments",
+    "manager_dataset_upload_grants",
+    "dataset_change_proposals",
+)
+
+
+@pytest.mark.parametrize("client_role", ["anon", "authenticated"])
+def test_control_relation_administration_denied(postgres_engine, client_role):
+    """Exercise all ten migrated relations in rollback-only savepoints."""
+    from sqlalchemy.exc import DBAPIError
+
+    runner.apply_pending(postgres_engine)
+    with postgres_engine.begin() as conn:
+        for table in CONTROL_TABLES:
+            qualified = f"public.{table}"
+            first_column = conn.scalar(text(
+                "SELECT quote_ident(attname) FROM pg_attribute "
+                "WHERE attrelid=to_regclass(:name) AND attnum>0 AND NOT attisdropped "
+                "AND attgenerated='' AND attidentity='' ORDER BY attnum LIMIT 1"
+            ), {"name": qualified})
+            assert first_column
+            for operation in (
+                f"INSERT INTO {qualified} ({first_column}) SELECT NULL WHERE false",
+                f"UPDATE {qualified} SET {first_column}=DEFAULT WHERE false",
+                f"DELETE FROM {qualified} WHERE false",
+                f"TRUNCATE TABLE {qualified}",
+                f"ALTER TABLE {qualified} ADD COLUMN disposable_probe integer",
+            ):
+                with pytest.raises(DBAPIError) as denied:
+                    with conn.begin_nested():
+                        conn.exec_driver_sql(f"SET LOCAL ROLE {client_role}")
+                        conn.exec_driver_sql(operation)
+                assert denied.value.orig.sqlstate == "42501", (client_role, table, operation)
+            assert conn.scalar(text(
+                "SELECT relrowsecurity FROM pg_class WHERE oid=to_regclass(:name)"
+            ), {"name": qualified}), table
+
+
 def test_dataset_control_table_migration_removes_only_client_truncate(postgres_engine):
     runner.apply_pending(postgres_engine)
-    tables = (
-        "identity_bindings",
-        "organization_members",
-        "member_roles",
-        "organizational_assignments",
-        "dataset_authorization",
-        "resource_grants",
-        "working_copy_authorization",
-        "working_copy_assignments",
-        "manager_dataset_upload_grants",
-        "dataset_change_proposals",
-    )
+    tables = CONTROL_TABLES
     migration = (MIGRATIONS / "0046_restrict_dataset_control_table_privileges.sql").read_text(encoding="utf-8")
     with postgres_engine.begin() as conn:
         # Rehearse the observed nine-of-ten effective permission pattern.
