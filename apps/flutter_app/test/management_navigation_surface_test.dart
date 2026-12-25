@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/features/auth/management_navigation_surface.dart';
@@ -181,6 +182,42 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('mouse opens on hover and leaves across the final drawer edge', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ManagementDrawerScaffold(
+          drawer: Drawer(width: 216, child: Text('Navigation')),
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: ManagementMenuButton(),
+          ),
+        ),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(600, 300));
+    addTearDown(mouse.removePointer);
+    final trigger = tester.getCenter(find.byType(ManagementMenuButton));
+    await mouse.moveTo(trigger);
+    await tester.pump();
+    await mouse.moveTo(const Offset(200, 200));
+    await tester.pumpAndSettle();
+    expect(find.text('Navigation'), findsOneWidget);
+    await mouse.moveTo(const Offset(215, 450));
+    await tester.pumpAndSettle();
+    expect(find.text('Navigation'), findsOneWidget);
+    await mouse.moveTo(const Offset(217, 450));
+    await tester.pumpAndSettle();
+    expect(find.text('Navigation'), findsNothing);
+    await mouse.moveTo(trigger);
+    await tester.pump();
+    await mouse.moveTo(const Offset(600, 200));
+    await tester.pumpAndSettle();
+    expect(find.text('Navigation'), findsNothing);
+  });
 
   for (final size in const [
     Size(216, 560),
