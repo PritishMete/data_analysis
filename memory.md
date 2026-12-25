@@ -18,6 +18,11 @@ are unchanged. See docs/telegram.md for scope and limitations.
 
 ### Personal expenses
 
+The website's Open sheet action accepts a server-issued test session only
+for a configured verified account within a fixed 24-hour window. It cannot
+renew as a regular grant. The normal email path stays enabled by default.
+See docs/personal-expenses.md for scope and revocation.
+
 The website uses the signed-in Supabase user's local signup date as the
 first available expense day. The month arrows, editor, monthly summaries
 and CSV respect this boundary. Historical records and the all-months Slice

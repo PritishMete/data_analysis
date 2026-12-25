@@ -1,6 +1,7 @@
 """Use synthetic identities, isolated in-memory SQL and an in-process mailbox."""
 
 import json
+import os
 import re
 import unittest
 from pathlib import Path
@@ -33,6 +34,9 @@ def local_db():
 
 class ExpenseTest(unittest.TestCase):
     def setUp(self):
+        env = patch.dict(os.environ, INSIGHTFLOW_EXPENSE_TEST="")
+        env.start()
+        self.addCleanup(env.stop)
         self.owner, self.sid, self.other, self.alt = [str(uuid4()) for _ in range(4)]
         self.users = {
             "a": (self.owner, self.sid),
@@ -146,6 +150,77 @@ class ExpenseTest(unittest.TestCase):
         access = self.call("verify", who, **challenge)
         self.call("verify", who, 403, **challenge)
         return access["grant"]
+
+    def configure_window(self, start=None):
+        digest = ledger._digest(self.owner + ":fake@example.invalid")
+        os.environ["INSIGHTFLOW_EXPENSE_TEST"] = f"{start or self.now}:{digest}"
+
+    def test_temporary_access_is_session_bound_and_cannot_slide(self):
+        self.configure_window()
+        opened = self.call("request", accept_session=True)
+        self.assertTrue(opened["testing"])
+        self.assertFalse(opened["renewable"])
+        self.assertEqual(opened["seconds"], 86400)
+        grant = opened["grant"]
+        self.assertFalse(self.mail)
+        self.now += 601
+        self.call("budget", grant=grant, paise=2500)
+        self.assertEqual(self.call("list", grant=grant)["budget"], 2500)
+        self.call("list", "a2", status=403, grant=grant)
+        self.call("list", "b", status=403, grant=grant)
+        self.call("renew", status=403, grant=grant)
+        with patch.object(ledger, "_account", return_value="other@example.invalid"):
+            self.call("list", status=403, grant=grant)
+        with patch.object(ledger, "_account", return_value=None):
+            self.call("request", status=401, accept_session=True)
+            self.call("list", status=401, grant=grant)
+        self.call("lock", grant=grant)
+        self.call("list", status=403, grant=grant)
+        self.now += 86400 - 602
+        last = self.call("request", accept_session=True)
+        self.assertEqual(last["seconds"], 1)
+        self.call("list", grant=last["grant"])
+        self.now += 1
+        self.call("list", status=403, grant=last["grant"])
+        self.call("renew", status=403, grant=last["grant"])
+        self.assertFalse(self.mail)
+        otp = self.request(accept_session=True)
+        self.call("verify", **otp)
+
+    def test_owner_window_cannot_be_requested_by_another_account_or_by_payload(self):
+        self.configure_window()
+        self.request("b", accept_session=True, owner_id=self.owner, testing=True)
+        self.request()  # A previous website version always uses the email flow.
+        self.assertEqual(len(self.mail), 2)
+        grant = self.call("request", accept_session=True)["grant"]
+        self.call("list", grant=grant)
+        os.environ["INSIGHTFLOW_EXPENSE_TEST"] = ""
+        self.call("list", status=403, grant=grant)
+        self.call("request", status=429, accept_session=True)  # resend limits stay intact
+        self.now += 61
+        self.request(accept_session=True, testing=True, owner_id=self.owner, grant=grant)
+
+    def test_future_malformed_and_mismatched_windows_require_otp(self):
+        self.configure_window(self.now + 1)
+        self.request(accept_session=True)
+        for setting in ("1", "invalid", f"{self.now}:" + "0" * 64):
+            self.now += 61
+            os.environ["INSIGHTFLOW_EXPENSE_TEST"] = setting
+            self.request(accept_session=True)
+
+    def test_starting_a_test_session_invalidates_pending_codes_and_earlier_grants(self):
+        self.configure_window()
+        challenge = self.request()
+        first = self.call("request", accept_session=True)["grant"]
+        self.call("verify", status=403, **challenge)
+        second = self.call("request", accept_session=True)["grant"]
+        self.call("list", status=403, grant=first)
+        self.call("list", grant=second)
+        self.now += 61
+        normal = self.unlock()
+        self.call("list", status=403, grant=second)
+        self.call("list", grant=normal)
+        self.call("renew", grant=normal)
 
     def test_challenge_bound_to_session_expires_and_limits_guesses(self):
         challenge = self.request()

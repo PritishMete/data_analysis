@@ -78,6 +78,7 @@ class _SheetState extends State<PersonalExpensesScreen>
   Timer? _timer;
   late final VoidCallback _stopWatching;
   bool _foreground = true, _renewing = false, _renewable = false;
+  bool _testing = false;
   DateTime? _deadline;
   late final DateTime? _firstDate;
   late DateTime _month;
@@ -92,7 +93,11 @@ class _SheetState extends State<PersonalExpensesScreen>
       widget.call?.call(data) ?? expenseRequest(widget.owner, data);
 
   void _requestCode() {
-    _run({'action': 'request', 'variable_digits': true});
+    _run({
+      'action': 'request',
+      'variable_digits': true,
+      if (_challenge == null) 'accept_session': true,
+    });
   }
 
   @override
@@ -195,6 +200,7 @@ class _SheetState extends State<PersonalExpensesScreen>
     setState(() {
       _generation++;
       _renewing = _renewable = false;
+      _testing = false;
       _challenge = _grant = null;
       _deadline = null;
       _ledger = null;
@@ -259,7 +265,7 @@ class _SheetState extends State<PersonalExpensesScreen>
         return;
       }
       switch (input['action']) {
-        case 'request':
+        case 'request' when response['testing'] != true:
           _code.clear();
           _challenge = null;
           _codeDigits = null;
@@ -275,9 +281,11 @@ class _SheetState extends State<PersonalExpensesScreen>
           }
           _codeDigits = digits;
           _challenge = response['challenge'] as String;
+        case 'request':
         case 'verify':
           _code.clear();
           _challenge = null;
+          _testing = response['testing'] == true;
           _grant = response['grant'] as String;
           _deadline = start.add(Duration(seconds: response['seconds'] as int));
           _renewable = response['renewable'] == true;
@@ -343,7 +351,7 @@ class _SheetState extends State<PersonalExpensesScreen>
           Text(
             sent
                 ? 'Enter the $_codeDigits-digit code from the latest email in this tab within five minutes.'
-                : 'Verify your email once. Your sheet stays unlocked while it is open, visible and online.',
+                : 'Continue to open your private sheet. We’ll email you a code if verification is needed.',
             style: const TextStyle(color: _muted, height: 1.5),
           ),
           const SizedBox(height: 22),
@@ -378,8 +386,8 @@ class _SheetState extends State<PersonalExpensesScreen>
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed: _busy ? null : _requestCode,
-                icon: const Icon(Icons.mail_outline),
-                label: const Text('Email me a code'),
+                icon: const Icon(Icons.lock_open_outlined),
+                label: const Text('Open sheet'),
               ),
             ),
         ],
@@ -775,6 +783,12 @@ class _SheetState extends State<PersonalExpensesScreen>
                         'Account opened ${DateFormat('d MMMM yyyy', 'en_US').format(_firstDate)}',
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: _muted, fontSize: 13),
+                      ),
+                    if (_testing)
+                      Text(
+                        'Testing until ${DateFormat('d MMM, h:mm a', 'en_US').format(_deadline!)} · No extra email code',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: _peach, fontSize: 13),
                       ),
                     const SizedBox(height: 14),
                     if (_ledger != null) _sheet(_ledger!, width),
