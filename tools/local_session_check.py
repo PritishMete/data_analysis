@@ -84,7 +84,7 @@ def run():
                    f"postgresql+psycopg://postgres:{pw}@127.0.0.1:{port}/insightflow_authz_test"}
         result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-s", "--tb=no",
                                  "tools/local_session_case.py"], env=env, capture_output=True,
-                                text=True, timeout=180)
+                                text=True, timeout=600)
         for line in result.stdout.splitlines():
             if line.startswith("CHECK "):
                 print(line)

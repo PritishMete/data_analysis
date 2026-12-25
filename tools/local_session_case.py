@@ -1,14 +1,16 @@
 """Private test case for local_session_check.py. No external provider calls."""
 import os
+import re
 import secrets
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
@@ -74,6 +76,16 @@ def test_session(postgres_engine, monkeypatch):
             UPDATE organizational_assignments SET role_id='organization_owner', location_id=NULL
               WHERE assignment_id='assignment-a';
             UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-b';
+            INSERT INTO authorization_resources(organization_id,resource_id,resource_type,owner_principal_id)
+              VALUES ('org-a','dataset-a','dataset','person-b');
+            INSERT INTO dataset_authorization(organization_id,dataset_id,owner_principal_id,location_id)
+              VALUES ('org-a','dataset-a','person-b','branch-a');
+            INSERT INTO resource_grants(organization_id,resource_id,principal_id,permissions)
+              VALUES ('org-a','dataset-a','person-b',
+                '["data.view","worksheet.modify","worksheet.create","operation.undo.own","history.view"]');
+            INSERT INTO organizations(organization_id,name,created_by_principal_id)
+              VALUES ('org-z','Separate','person-a');
+            INSERT INTO workspaces(workspace_id,organization_id) VALUES ('workspace-z','org-z');
             INSERT INTO invitations(invitation_id,organization_id,email,employee_id,role_id,location_id)
               VALUES ('first','org-a','first@example.test','EMP-X','manager','branch-a'),
                      ('pending','org-a','second@example.test','EMP-Y','manager','branch-a');
@@ -86,6 +98,38 @@ def test_session(postgres_engine, monkeypatch):
     def headers(session):
         return {"Authorization": "Bearer " + session["access_token"],
                 "X-InsightFlow-Workspace-ID": "workspace-a"}
+
+    def dispatch_matrix(session, expected, workspace="workspace-a"):
+        from firebase_authz.middleware import FirebaseAuthorizationMiddleware
+        from test_http_authorization_inventory import _rows
+
+        # Run the actual verifier and provider. Never invoke downstream mutations.
+        probe = FastAPI()
+        probe.add_middleware(FirebaseAuthorizationMiddleware)
+
+        @probe.api_route("/{rest:path}", methods=["GET", "POST", "PATCH", "PUT", "DELETE"])
+        def reached():
+            return Response(status_code=204)
+
+        def verify(row):
+            method, template, _, gate = row
+            context = headers(session)
+            context["X-InsightFlow-Workspace-ID"] = workspace
+            if gate.endswith("+ resource"):
+                context["X-InsightFlow-Resource-ID"] = "dataset-a"
+            path = re.sub(r"{[^}]+}", "dataset-a", template)
+            result = client.request(method, path, headers=context)
+            if result.status_code != expected:
+                print("CHECK unexpected", method, template, result.status_code, expected)
+                raise AssertionError("Unexpected middleware outcome")
+            if expected == 403:
+                assert result.json()["detail"] == "Permission denied."
+
+        rows = [row for row in _rows() if row[-1] not in {"handler", "public"}]
+        with TestClient(probe) as client, ThreadPoolExecutor(max_workers=4) as pool:
+            checked = len(list(pool.map(verify, rows)))
+        print("CHECK middleware", checked, workspace, expected)
+        assert checked == 90
 
     def check(session, expected):
         response = api.get("/v1/authz/management", headers=headers(session))
@@ -137,12 +181,16 @@ def test_session(postgres_engine, monkeypatch):
             check(member, 200)
             member = refresh(member)
             check(member, 200)
+            monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
+            dispatch_matrix(member, 204)
+            dispatch_matrix(member, 403, "workspace-z")
             exercise(member, 200, label="Active", invite="first")
             for status in ("suspended", "removed"):
                 membership(owner, member, status)
                 exercise(member, 403, label="Denied", invite="pending")
                 member = refresh(member)
                 exercise(member, 403, label="Denied", invite="pending")
+                dispatch_matrix(member, 403)
                 check(owner, 200)
             renewed = member
             # Separate provider logout control. A membership change alone
