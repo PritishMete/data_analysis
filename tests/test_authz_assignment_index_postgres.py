@@ -741,3 +741,45 @@ def test_dataset_control_table_migration_removes_only_client_truncate(postgres_e
                        has_table_privilege('authenticated', :target, 'SELECT')
             """), {"target": f"public.{name}"}).one()
             assert tuple(row) == (False, False, True, True), name
+
+
+def test_invitation_swipes(postgres_engine, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import supabase_provider as provider
+
+    monkeypatch.setattr(runner, "connect", lambda: postgres_engine)
+    runner.run_migrations()
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessionmaker(bind=postgres_engine))
+    sent = []
+    monkeypatch.setattr(provider, "_resend_invitation", lambda row: sent.append(row["email"]))
+    with postgres_engine.begin() as conn:
+        conn.execute(text("""INSERT INTO identity_bindings(provider, provider_subject, principal_id)
+            VALUES ('supabase','head','person-a'), ('supabase','manager','person-b')"""))
+        conn.execute(text("""INSERT INTO member_roles(organization_id, principal_id, role_id)
+            VALUES ('org-a','person-a','branch_head'), ('org-a','person-b','manager')"""))
+        conn.execute(text("UPDATE organizational_assignments SET role_id='branch_head' WHERE principal_id='person-a'"))
+        conn.execute(text("""INSERT INTO locations(location_id, organization_id, name, branch_identifier)
+            VALUES ('branch-b','org-a','Branch B','BRANCH-B')"""))
+        conn.execute(text("""INSERT INTO invitations
+            (invitation_id,organization_id,email,employee_id,role_id,location_id,expires_at)
+            VALUES ('here','org-a','a@example.test','EMP-C','manager','branch-a',NULL),
+                   ('away','org-a','b@example.test','EMP-D','manager','branch-b',NULL),
+                   ('old','org-a','c@example.test','EMP-E','manager','branch-a',now()-interval '1 day')"""))
+
+    def act(target, revoke, user="head"):
+        return provider.manage_invitation({"provider":"supabase", "sub":user}, "org-a", target, revoke=revoke)
+
+    for revoke in (True, False):
+        for target in ("old", "away"):
+            with pytest.raises(provider.AuthzError):
+                act(target, revoke)
+        with pytest.raises(provider.AuthzError):
+            act("here", revoke, "manager")
+    assert act("here", False)["status"] == "sent"
+    with pytest.raises(provider.InvitationCooldown):
+        act("here", False)
+    assert act("here", True)["status"] == "revoked"
+    with pytest.raises(provider.AuthzError):
+        act("here", False)
+    assert sent == ["a@example.test"]

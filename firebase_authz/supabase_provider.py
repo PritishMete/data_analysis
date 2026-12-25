@@ -639,6 +639,76 @@ def create_invitation(claims: dict[str, Any], workspace_id: str, email: str,
             "email_delivery_status": delivery_status,
             "password_setup_required": password_setup_required}
 
+class InvitationCooldown(Exception):
+    pass
+
+
+def _resend_invitation(row):
+    account = find_user_by_email(row["email"])
+    if not account or not row["auth_user_id"] or str(account["user_id"]) != str(row["auth_user_id"]):
+        raise AuthzError("Invitation unavailable.")
+    if not account["email_confirmed"]:
+        redirect = os.environ.get("INSIGHTFLOW_EMPLOYEE_INVITE_REDIRECT", "").strip()
+        if not redirect.startswith("https://"):
+            redirect = "https://insightflow-3e8.pages.dev/employee-invite"
+        invite_user_by_email(row["email"], redirect, organization_name=row["name"])
+        return
+    url = notification_unsubscribe_url(str(row["auth_user_id"]))
+    if not url or os.environ.get("INSIGHTFLOW_MAIL_ENABLED", "false").lower() != "true":
+        raise AuthzError("Invitation reminders unavailable.")
+    send_email(row["email"], "Your pending InsightFlow invitation",
+               f"You have a pending invitation to {row['name']} on InsightFlow. "
+               "Sign in to InsightFlow to review it.", unsubscribe_url=url)
+
+
+def manage_invitation(claims, workspace_id: str, invitation_id: str, *, revoke: bool):
+    with SessionLocal.begin() as db:
+        actor = _principal_for_claims(db, claims, workspace_id)
+        if not actor or actor["status"] != "active":
+            raise AuthzError("Invitation unavailable.")
+        params = {"org": workspace_id, "id": invitation_id, "actor": actor["principal_id"]}
+        # Serialize against acceptance. Take all delivery details from this same row.
+        row = db.execute(text("""
+            SELECT i.email, i.auth_user_id, i.location_id, o.name,
+                   i.email_delivery_started_at > now() - interval '1 minute' AS cooling
+            FROM invitations i
+            JOIN organizations o ON o.organization_id=i.organization_id AND o.status='active'
+            JOIN locations l ON l.organization_id=i.organization_id AND l.location_id=i.location_id
+                            AND l.status='active'
+            JOIN organization_members m ON m.organization_id=i.organization_id
+                AND m.principal_id=:actor AND m.status='active'
+            WHERE i.organization_id=:org AND i.invitation_id=:id AND i.status='invited'
+              AND (i.expires_at IS NULL OR i.expires_at > now())
+              AND EXISTS (
+                SELECT 1 FROM member_roles r WHERE r.organization_id=i.organization_id
+                  AND r.principal_id=:actor AND (r.role_id='organization_owner' OR
+                    (r.role_id='branch_head' AND EXISTS (
+                      SELECT 1 FROM organizational_assignments a
+                      WHERE a.organization_id=i.organization_id AND a.principal_id=:actor
+                        AND a.location_id=i.location_id AND a.role_id='branch_head' AND a.status='active'
+                    )))
+              )
+            FOR UPDATE OF i
+        """), params).mappings().first()
+        if not row:
+            raise AuthzError("Invitation unavailable.")
+        if revoke:
+            db.execute(text("""UPDATE invitations SET status='revoked'
+                WHERE organization_id=:org AND invitation_id=:id"""), params)
+        else:
+            if row["cooling"]:
+                raise InvitationCooldown()
+            _resend_invitation(row)
+            db.execute(text("""UPDATE invitations SET email_delivery_started_at=now()
+                WHERE organization_id=:org AND invitation_id=:id"""), params)
+        db.execute(text("""INSERT INTO audit_events
+            (event_id, organization_id, actor_principal_id, action, outcome, metadata)
+            VALUES (:event,:org,:actor,:action,'succeeded',CAST(:metadata AS jsonb))"""),
+            dict(params, event=_id("evt"), action="invitation.revoke" if revoke else "invitation.resend",
+                 metadata=json.dumps({"invitation_id": invitation_id, "location_id": row["location_id"]})))
+    return {"status": "revoked" if revoke else "sent"}
+
+
 def pending_invitations(claims: dict[str, Any]) -> list[dict[str, Any]]:
     email = str(claims.get("email") or "").strip().lower()
     with SessionLocal() as db:

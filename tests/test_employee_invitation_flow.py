@@ -220,3 +220,22 @@ def test_database_insertion_failure_does_not_return_success(monkeypatch):
         provider.create_invitation(
             _claims(), "org_test", "db-failure@example.com", "data_analyst", location_id="loc_main"
         )
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_invitation_resend_preserves_recipient_and_checks_identity(monkeypatch, confirmed):
+    from firebase_authz import supabase_provider as provider
+    row = {"email": "member@example.test", "auth_user_id": "member", "name": "Example"}
+    account = {"user_id": "different", "email_confirmed": confirmed}
+    sent = []
+    monkeypatch.setenv("INSIGHTFLOW_MAIL_ENABLED", "true")
+    monkeypatch.setenv("INSIGHTFLOW_EMPLOYEE_INVITE_REDIRECT", "https://example.test/employee-invite")
+    monkeypatch.setattr(provider, "find_user_by_email", lambda email: account)
+    monkeypatch.setattr(provider, "notification_unsubscribe_url", lambda uid: "https://example.test/unsubscribe")
+    monkeypatch.setattr(provider, "invite_user_by_email", lambda email, *a, **kw: sent.append(("invite", email)))
+    monkeypatch.setattr(provider, "send_email", lambda email, *a, **kw: sent.append(("reminder", email)))
+    with pytest.raises(provider.AuthzError):
+        provider._resend_invitation(row)
+    account["user_id"] = "member"
+    provider._resend_invitation(row)
+    assert sent == [("reminder" if confirmed else "invite", row["email"])]

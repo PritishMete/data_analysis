@@ -1,27 +1,39 @@
+import 'swipe_actions.dart';
 import 'package:flutter/material.dart';
+
+class WorkspaceNotice {
+  WorkspaceNotice(this.message);
+  final String message;
+  bool read = false;
+}
 
 /// Session-local notices. Only confirmed, user-facing action summaries enter here.
 class WorkspaceNotifications extends ChangeNotifier {
-  final _items = <String>[];
-  int _unread = 0;
-  int get unread => _unread;
-  List<String> get items => List.unmodifiable(_items);
+  final _items = <WorkspaceNotice>[];
+
+  int get unread => _items.where((item) => !item.read).length;
+  List<WorkspaceNotice> get items => List.unmodifiable(_items);
 
   void record(String message) {
-    _items.insert(0, message);
+    _items.insert(0, WorkspaceNotice(message));
     if (_items.length > 20) _items.removeLast();
-    if (_unread < _items.length) _unread++;
+
     notifyListeners();
   }
 
-  void markRead() {
-    _unread = 0;
+  void markRead(WorkspaceNotice item) {
+    item.read = true;
+    notifyListeners();
+  }
+
+  void dismiss(WorkspaceNotice item) {
+    _items.remove(item);
     notifyListeners();
   }
 
   void clear() {
     _items.clear();
-    markRead();
+    notifyListeners();
   }
 }
 
@@ -47,7 +59,6 @@ class WorkspaceBell extends StatelessWidget {
         ),
       ),
       onPressed: () async {
-        notices.markRead();
         final audit = await showDialog<bool>(
           context: context,
           builder: (dialog) => AlertDialog(
@@ -93,15 +104,31 @@ class WorkspaceBell extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         for (final item in items)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              Icons.check_circle_outline,
-                              color: Color(0xff78deaf),
-                            ),
-                            title: Text(
-                              item,
-                              style: const TextStyle(fontSize: 14),
+                          SwipeActions(
+                            key: ObjectKey(item),
+                            right: 'Mark read',
+                            left: 'Dismiss',
+                            onRight: () => notices.markRead(item),
+                            onLeft: () => notices.dismiss(item),
+                            child: ListTile(
+                              onTap: () => notices.markRead(item),
+                              trailing: IconButton(
+                                tooltip: 'Dismiss',
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: () => notices.dismiss(item),
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                item.read
+                                    ? Icons.check_circle_outline
+                                    : Icons.circle,
+                                size: 16,
+                                color: Color(0xff78deaf),
+                              ),
+                              title: Text(
+                                item.message,
+                                style: const TextStyle(fontSize: 14),
+                              ),
                             ),
                           ),
                       ],

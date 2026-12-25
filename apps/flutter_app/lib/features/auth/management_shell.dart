@@ -1,3 +1,4 @@
+import 'swipe_actions.dart';
 import 'package:liquid_glass_widgets/widgets/overlays/app_toast.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -3295,6 +3296,44 @@ class _ManagementShellState extends State<ManagementShell> {
       ),
     );
   }
+  bool _invitationBusy = false;
+
+  Future<void> _invitationSwipe(String id, String recipient, {required bool revoke}) async {
+    if (_invitationBusy || !_canUi('invitation.manage')) return;
+    final confirmed = revoke
+        ? await holdConfirmation(context, 'Revoke invitation for $recipient?', 'Hold to revoke')
+        : await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(
+            title: Text('Resend invitation to $recipient?'),
+            actions:[
+              TextButton(onPressed:()=>Navigator.pop(dialog,false), child:const Text('Cancel')),
+              TextButton(onPressed:()=>Navigator.pop(dialog,true), child:const Text('Resend')),
+            ]));
+    if (!mounted || confirmed != true || _invitationBusy || !_canUi('invitation.manage')) return;
+    _invitationBusy = true;
+    try {
+      final headers = await supabaseAuthHeaders();
+      headers['Content-Type'] = 'application/json';
+      final action = revoke ? 'revoke' : 'resend';
+      final response = await http.post(
+        Uri.parse('$insightFlowBackendBaseUrl/v1/authz/invitations/$action'),
+        headers:headers,
+        body:jsonEncode({'workspace_id':insightFlowWorkspaceId,'invitation_id':id}),
+      ).timeout(_managementRequestTimeout);
+      if (!mounted) return;
+      if (response.statusCode != 200) {
+        feedback(response.statusCode == 429 ? 'Please wait before resending.' :
+          'Invitation action unavailable. Refresh and try again.', GlassToastType.error);
+        return;
+      }
+      feedback(revoke ? 'Invitation revoked.' : 'Invitation email sent.');
+      await loadAll();
+    } catch (_) {
+      if (mounted) feedback('Could not confirm the invitation update.', GlassToastType.error);
+    } finally {
+      _invitationBusy = false;
+    }
+  }
+
   Widget invitationView() {
     final query=invitationSearch.trim().toLowerCase(), now=DateTime.now();
     final observedStatuses=invitations.map((item)=>item['status']?.toString().trim().toLowerCase()??'').where((v)=>v.isNotEmpty).toSet();
@@ -3362,7 +3401,7 @@ class _ManagementShellState extends State<ManagementShell> {
         final email=item['email']?.toString().trim()??'',role=item['recipient_role_id']?.toString()??item['role_id']?.toString()??'',sender=item['sender_name']?.toString().trim()??'',senderRole=item['sender_role_id']?.toString().trim()??'',branch=item['location_name']?.toString().trim()??'';
         final displayName=recipient.isEmpty?(email.isEmpty?'Invitee details unavailable':email):recipient;
         final stateColor=expiredByDate||status=='expired'||status=='revoked'?const Color(0xFFFF8A8A):status=='accepted'?const Color(0xFF78DEAF):const Color(0xFF66DFE8);
-        return Padding(padding:const EdgeInsets.only(bottom:9),child:ManagementDashboardCard(radius:14,padding:const EdgeInsets.all(14),child:LayoutBuilder(builder:(context,c){
+        final card = Padding(padding:const EdgeInsets.only(bottom:9),child:ManagementDashboardCard(radius:14,padding:const EdgeInsets.all(14),child:LayoutBuilder(builder:(context,c){
           final compact=c.maxWidth<650;
           final identity=Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Container(width:42,height:42,alignment:Alignment.center,decoration:BoxDecoration(color:stateColor.withValues(alpha:.14),borderRadius:BorderRadius.circular(12),border:Border.all(color:stateColor.withValues(alpha:.3))),child:Icon(Icons.mail_outline_rounded,color:stateColor,size:20)),
@@ -3381,6 +3420,11 @@ class _ManagementShellState extends State<ManagementShell> {
           if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[identity,const SizedBox(height:13),metadata,const SizedBox(height:10),Align(alignment:Alignment.centerLeft,child:details)]);
           return Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(flex:5,child:identity),const SizedBox(width:14),Expanded(flex:4,child:metadata),const SizedBox(width:10),Flexible(flex:4,child:details)]);
         })));
+        final id = item['invitation_id']?.toString() ?? '';
+        if (id.isEmpty || status != 'invited' || expiredByDate || !_canUi('invitation.manage')) return card;
+        return SwipeActions(key: ValueKey(id),right:'Resend…',left:'Revoke…',
+          onRight:()=>_invitationSwipe(id,email,revoke:false),
+          onLeft:()=>_invitationSwipe(id,email,revoke:true),child:card);
       }),
     ]);
   }
@@ -5092,7 +5136,7 @@ class _ManagementShellState extends State<ManagementShell> {
             if (accessMode.isNotEmpty)
               accessMode == 'copy_only' ? 'Authorized copy' : 'Original access',
           ].join(' · ');
-    return ManagementDashboardCard(
+    final card = ManagementDashboardCard(
       width: width,
       height: 168,
       child: Stack(
@@ -5161,6 +5205,18 @@ class _ManagementShellState extends State<ManagementShell> {
         ],
       ),
     );
+    final id = dataset['dataset_id']?.toString() ?? '';
+    if (id.isEmpty || !_sectionAllowed(ManagementSection.dataAccess)) return card;
+    void open(bool preview) {
+      setState(() => section = ManagementSection.dataAccess);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && section == ManagementSection.dataAccess) {
+          _datasetPanelKey.currentState?.openDataset(id,preview:preview);
+        }
+      });
+    }
+    return SwipeActions(key:ValueKey(id),right:_canUi('dataset.view_original')?'Preview':'Details',
+      left:'More actions',onRight:()=>open(true),onLeft:()=>open(false),child:card);
   }
 
   Widget _figmaRecentAnalyses({double? width}) {

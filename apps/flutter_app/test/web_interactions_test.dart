@@ -177,10 +177,16 @@ void main() {
     expect(notices.unread, 1);
     await tester.tap(find.byTooltip('Notifications'));
     await tester.pumpAndSettle();
+    expect(notices.unread, 1);
+    await tester.drag(find.text('Dataset imported'), const Offset(130, 0));
+    await tester.pumpAndSettle();
     expect(notices.unread, 0);
     expect(find.text('Dataset imported'), findsOneWidget);
     expect(find.text('Audit activity'), findsNothing);
-    await tester.tap(find.text('Clear'));
+    await tester.drag(find.text('Dataset imported'), const Offset(-130, 0));
+    await tester.pumpAndSettle();
+    expect(notices.items, isEmpty);
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Notifications'));
     await tester.pumpAndSettle();
