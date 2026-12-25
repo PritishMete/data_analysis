@@ -127,6 +127,8 @@ class _AuthGateState extends State<AuthGate> {
           return PersonalExpensesScreen(
             key: ValueKey(user.uid),
             owner: user.uid,
+            accountCreatedAt:
+                InsightFlowSupabaseAuthService.currentSupabaseUser?.createdAt,
             onExit: () => setState(() => _expensesClosed = true),
           );
         }

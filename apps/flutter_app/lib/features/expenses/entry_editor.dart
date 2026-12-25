@@ -6,6 +6,8 @@ class EntryEditor extends StatefulWidget {
   const EntryEditor({
     super.key,
     required this.month,
+    required this.firstDay,
+    required this.today,
     required this.item,
     required this.budget,
     required this.busy,
@@ -13,6 +15,8 @@ class EntryEditor extends StatefulWidget {
     required this.onSubmit,
   });
   final DateTime month;
+  final int firstDay;
+  final DateTime today;
   final Fields item;
   final bool budget, busy;
   final VoidCallback onCancel;
@@ -27,9 +31,10 @@ class _EntryEditorState extends State<EntryEditor> {
   late String kind = widget.item['kind'] ?? 'expense';
   late int day = widget.item['date'] != null
       ? DateTime.parse(widget.item['date']).day
-      : (monthOf(widget.month) == monthOf(DateTime.now())
-            ? DateTime.now().day
-            : 1);
+      : (DateUtils.isSameMonth(widget.month, widget.today) &&
+                widget.today.day >= widget.firstDay
+            ? widget.today.day
+            : widget.firstDay);
   bool confirm = false;
   String description = '', category = '';
   int amount = 0;
@@ -134,9 +139,17 @@ class _EntryEditorState extends State<EntryEditor> {
             TextFormField(
               initialValue: day.toString(),
               keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: 'Day of month ($month)'),
+              decoration: InputDecoration(
+                labelText: 'Day of month ($month)',
+                helperText: widget.firstDay > 1
+                    ? 'Your account opened on day ${widget.firstDay}.'
+                    : null,
+              ),
               validator: (s) {
                 final n = int.tryParse(s ?? '') ?? 0;
+                if (n < widget.firstDay && widget.firstDay > 1) {
+                  return 'Choose day ${widget.firstDay} or later.';
+                }
                 return n < 1 ||
                         n >
                             DateUtils.getDaysInMonth(

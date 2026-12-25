@@ -6,6 +6,134 @@ import 'package:liquid_glass_widgets/features/expenses/ledger.dart';
 import 'package:liquid_glass_widgets/features/expenses/personal_expenses.dart';
 
 void main() {
+  test('First month only includes entries from signup in totals and CSV', () {
+    Fields row(String day) => {
+      'date': day,
+      'kind': 'expense',
+      'description': 'Tea',
+      'category': 'Food',
+      'paise': 500,
+    };
+    final sheet = Ledger.forMonth(
+      [row('2026-12-11'), row('2026-12-12'), row('2027-01-01')],
+      10000,
+      month: DateTime(2026, 12),
+      firstDate: DateTime(2026, 12, 12),
+      slicePaise: 15600,
+    );
+    expect(sheet.rows.single['date'], '2026-12-12');
+    expect(sheet.spent, 500);
+    expect(sheet.categories.single.value, 500);
+    expect(sheet.budget, 10000);
+    expect(sheet.slicePaise, 15600);
+    final csv = utf8.decode(sheet.csv());
+    expect(csv, contains('2026-12-12'));
+    expect(csv, isNot(contains('2026-12-11')));
+    expect(csv, isNot(contains('2027-01-01')));
+  });
+
+  testWidgets('Unknown signup date does not expose an unrestricted calendar', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalExpensesScreen(
+          owner: 'a',
+          accountCreatedAt: '',
+          onExit: () {},
+        ),
+      ),
+    );
+    expect(find.textContaining('creation date is unavailable'), findsOneWidget);
+    expect(find.text('Email me a code'), findsNothing);
+    expect(find.byTooltip('Previous month'), findsNothing);
+  });
+
+  testWidgets('January navigation stops on the local December signup day', (
+    tester,
+  ) async {
+    final calls = <Fields>[];
+    final saved = <Fields>[];
+    Future<Fields> server(Fields data) async {
+      calls.add(data);
+      switch (data['action']) {
+        case 'request':
+          return {'challenge': 'test', 'digits': 6};
+        case 'verify':
+          return {'grant': 'test', 'seconds': 300};
+        case 'add':
+          saved.add({...data, 'revision': 1});
+      }
+      return {'budget': 0, 'entries': saved};
+    }
+
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    final signup = DateTime(2026, 12, 19, 0, 5);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalExpensesScreen(
+          owner: 'a',
+          accountCreatedAt: signup.toUtc().toIso8601String(),
+          onExit: () {},
+          call: server,
+          now: () => DateTime(2027, 1, 4),
+        ),
+      ),
+    );
+    await tap(find.text('Email me a code'));
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.pump();
+    await tap(find.text('Unlock sheet'));
+    expect(find.text('January 2027'), findsOneWidget);
+    await tap(find.byTooltip('Previous month'));
+    expect(find.text('Account opened 19 December 2026'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.chevron_left),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(calls.where((c) => c['action'] == 'list').map((c) => c['month']), [
+      '2027-01',
+      '2026-12',
+    ]);
+    await tap(find.text('Add entry'));
+    final day = find.byType(TextFormField).last;
+    expect(tester.widget<TextFormField>(day).initialValue, '19');
+    for (final (i, value) in ['5', 'Tea', 'Food', '18'].indexed) {
+      await tester.enterText(find.byType(TextFormField).at(i), value);
+    }
+    await tap(find.text('Save entry'));
+    expect(find.text('Choose day 19 or later.'), findsOneWidget);
+    expect(saved, isEmpty);
+    await tester.enterText(day, '19');
+    await tap(find.text('Save entry'));
+    expect(saved.single['date'], '2026-12-19');
+    await tap(find.text('Tea'));
+    await tester.enterText(day, '1');
+    await tap(find.text('Save entry'));
+    expect(find.text('Choose day 19 or later.'), findsOneWidget);
+    expect(calls.where((c) => c['action'] == 'edit'), isEmpty);
+    await tap(find.text('Cancel'));
+    await tap(find.byTooltip('Next month'));
+    expect(find.text('January 2027'), findsOneWidget);
+    expect(find.textContaining('Account opened'), findsNothing);
+    await tap(find.text('Add entry'));
+    for (final (i, value) in ['5', 'Bus', 'Travel', '1'].indexed) {
+      await tester.enterText(find.byType(TextFormField).at(i), value);
+    }
+    await tap(find.text('Save entry'));
+    expect(saved.last['date'], '2027-01-01');
+    await tap(find.byTooltip('Lock now'));
+  });
+
   test('Slice opening and transfers do not inflate income or spending', () {
     final sheet = Ledger(
       [
@@ -71,7 +199,12 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: PersonalExpensesScreen(owner: 'a', onExit: () {}, call: server),
+        home: PersonalExpensesScreen(
+          owner: 'a',
+          accountCreatedAt: '2026-12-01',
+          onExit: () {},
+          call: server,
+        ),
       ),
     );
     for (final digits in [6, 10, 8, 7]) {
@@ -156,6 +289,7 @@ void main() {
         MaterialApp(
           home: PersonalExpensesScreen(
             owner: 'a',
+            accountCreatedAt: '2026-12-12',
             onExit: () {},
             call: server,
             now: () => now,
@@ -193,6 +327,15 @@ void main() {
       await tester.enterText(find.byType(TextField), validCode);
       await tester.pump();
       await tap(find.text('Unlock sheet'));
+      expect(find.text('Account opened 12 December 2026'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.chevron_left),
+            )
+            .onPressed,
+        isNull,
+      );
       await tap(find.text('Add entry'));
       for (final (i, s) in ['12.50', 'Lunch', 'Food'].indexed) {
         await tester.enterText(find.byType(TextFormField).at(i), s);
@@ -212,6 +355,7 @@ void main() {
       await tap(find.text('Save entry'));
       expect(find.text('Lunch'), findsOneWidget);
       expect(entries.single['paise'], 1250);
+      expect(entries.single['date'], '2026-12-22');
       expect(find.text('Transfers in'), findsNothing);
       for (var i = 0; i < 3; i++) {
         entries.add({
