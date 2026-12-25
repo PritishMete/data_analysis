@@ -50,6 +50,8 @@ class _EntryEditorState extends State<EntryEditor> {
               'action': widget.item['id'] == null ? 'add' : 'edit',
               'id': id,
               'kind': kind,
+              if (widget.item['ledger'] != null)
+                'ledger': widget.item['ledger'],
               'category': category,
               'description': description,
               'paise': amount,
@@ -81,6 +83,8 @@ class _EntryEditorState extends State<EntryEditor> {
                 : 'New entry',
             style: Theme.of(context).textTheme.titleLarge,
           ),
+          if (!budget && initial['ledger'] != null)
+            Text('Ledger · ${initial['ledger']}'),
           const SizedBox(height: 18),
           if (!budget) ...[
             SegmentedButton<String>(

@@ -8,6 +8,15 @@ returns a summary. For example, ask “What are the total sales by region?”
 
 ## Privacy and limits
 
+Normal chat access locks after five minutes of inactivity. An explicit
+owner test can pause that timer only after a new email verification.
+For this to work, INSIGHTFLOW_TELEGRAM_TEST must equal the existing
+INSIGHTFLOW_EXPENSE_TEST setting for the paired verified owner.
+The chat cannot extend that fixed window. The server rejects further
+access at the cutoff and reports expiration on the next request.
+Use /lock to end access early. Removing either setting revokes test
+access. Sheet links and their separate codes still expire in five minutes.
+
 In the paired private chat, send /expenses and reply with the code sent
 to the verified account email. You can also use /verify followed by the
 code. Only use a code requested for this bot. Telegram can retain codes,
@@ -15,7 +24,21 @@ financial messages and bot replies in chat history. Locking blocks new
 access. It does not erase messages, hide previous balances or silence
 notification previews. Avoid sharing card details, bank codes or PINs.
 
-## Private Slice ledger
+## Choose a private ledger
+
+Use /ledgers to see each saved balance. Send /bank, /slice, /personal,
+or /use Picnic to select a ledger until you switch or lock. A new session
+defaults to Personal for new notes. For a custom ledger use /use Weekend Trip.
+Start with a letter and use at most 24 letters, digits, spaces or hyphens.
+The ledger appears in your balances after you save its first entry.
+
+Try “Picnic: -80 lunch” for a preview, “show my Bank statement” for saved
+Bank rows, or /pdf Picnic for a document. A named request selects that
+ledger. Resolve a pending preview with /save and its reference or /cancel
+before switching. Use /balance to check the selected ledger or see the list
+if none is selected. A preview is separate from the saved balance.
+
+### Save a note
 
 Use /balance or send a note with amounts. Review the preview, then send
 the complete /save command with its reference or send /cancel to discard.
@@ -31,7 +54,7 @@ For a single item use /expense 80 lunch or /income 500 refund. Example note
 Check the dates, signs and calculated balance before saving. A new preview replaces the
 previous one. Entries appear on the website after refreshing the relevant
 month. A total is a check only. The bot flags differences without rounding.
-Opening balances only work for an empty Slice ledger. A date range uses
+Opening balances only work for an empty ledger. A date range uses
 its first day and retains the range in the description. For exact dates
 put YYYY-MM-DD on its own line. Undated notes use India time. Use explicit
 signs to avoid ambiguity. Unsigned interest, salary, refunds, amounts from
@@ -43,7 +66,7 @@ unsigned items default to spending. Send up to 15 entries per note.
 When expenses are unlocked, use /ledger for a table, /sheet for a one-use
 read-only link, /pdf for a document, or /image for a photo. Plain requests
 such as “show me the sheet” also work. Exports show the current unsaved
-preview if one exists. Use /cancel to switch back to saved Slice entries.
+preview if one exists. Use /cancel to switch back to saved entries in that ledger.
 After saving, request /sheet for a fresh link. The bot never emails a
 sheet code automatically when saving. Statements separate debits and credits.
 The opening amount goes in the balance column only. Transfers in and out

@@ -25,6 +25,8 @@ def local_db():
                 .replace(" uuid ", " text ")
             )
 
+        db.exec_driver_sql("ALTER TABLE personal_finance.entries ADD COLUMN ledger text")
+
     @event.listens_for(engine, "before_cursor_execute", retval=True)
     def sqlite_locks(conn, cursor, statement, parameters, context, executemany):
         return statement.replace(" FOR UPDATE OF a", "").replace(" FOR UPDATE", ""), parameters
@@ -288,17 +290,17 @@ class ExpenseTest(unittest.TestCase):
         }
         self.call("budget", grant=a, paise=50000)
         sheet = self.call("add", grant=a, **row)
-        self.assertEqual(sheet, {"entries": [dict(row, revision=1)], "budget": 50000})
+        self.assertEqual(sheet, {"entries": [dict(row, revision=1, ledger="Personal")], "budget": 50000, "balances": {"Personal": -1234}})
         self.call("add", grant=a, status=409, **row)
         self.assertEqual(
-            self.call("list", "b", grant=b, owner_id=self.owner), {"entries": [], "budget": 0}
+            self.call("list", "b", grant=b, owner_id=self.owner), {"entries": [], "budget": 0, "balances": {}}
         )
         self.assertFalse(self.call("list", month="2027-01", grant=a)["entries"])
         for action in ("edit", "remove"):
             self.call(action, "b", 409, grant=b, owner_id=self.owner, revision=1, **row)
         row.update(kind="income", paise=4321)
         edited = self.call("edit", grant=a, revision=1, **row)
-        self.assertEqual(edited["entries"], [dict(row, revision=2)])
+        self.assertEqual(edited["entries"], [dict(row, revision=2, ledger="Personal")])
         self.call("remove", status=409, grant=a, revision=1, **row)
         self.assertFalse(self.call("remove", grant=a, revision=2, **row)["entries"])
 

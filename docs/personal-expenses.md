@@ -39,7 +39,7 @@ The website calendar starts on your Supabase account creation date in your
 device’s local time. In the first month, the sheet shows the signup date,
 disables **Previous month** and accepts entries from that day onward.
 Earlier entries stay saved and are excluded from the website’s monthly
-list, totals and CSV. The separate all-months Slice balance still includes
+list, totals and CSV. Each all-months ledger balance still includes
 the full saved history. Future budgets and Telegram previews are unchanged.
 
 Use **Add entry** for income or spending. Enter amounts in INR with up to
@@ -48,14 +48,14 @@ two decimals. Tap an entry to edit or delete it. Use the month arrows and
 the unlock protection. This feature records amounts only. Never enter payment
 credentials, bank account numbers or card details.
 
-The optional [private Telegram bot](telegram.md) can preview and save Slice
-entries after a separate email check. The all-months balance includes only
-the reserved categories `Slice / Opening`, `Slice / Transfer`, `Slice / Income`
-and `Slice / Spending`. Editing a category moves the entry into or out of
-that balance. Opening balances and transfers are excluded from the monthly
-income, spending and budget calculations. **Transfers in** and **Transfers out**
-show separate totals for the selected month when present. The Slice balance
-covers all months and is based on your saved entries.
+Use **Ledger** to filter monthly entries and the CSV or choose **All ledgers**
+for the combined view and monthly budget. **Add entry** uses the selected
+ledger, defaulting to Personal in the combined view. Editing a category
+does not move a record. The optional [private Telegram bot](telegram.md)
+can create custom ledgers, preview entries and save them after confirmation.
+Refresh the website after saving in chat. Each balance covers all saved
+months. Opening balances and transfers are excluded from monthly income,
+spending and budget calculations. Transfers in and out appear separately.
 
 ## Access and data
 
@@ -74,11 +74,19 @@ navigation destination across a sign-in redirect for up to ten minutes.
 Private tables in PostgreSQL deny direct Data API access. The trusted backend
 and database operators have privileged access. No workspace, model, or
 unpaired Telegram identity can retrieve these rows. The paired private bot
-can calculate the Slice balance and insert confirmed entries only. Account
+can calculate ledger balances and insert confirmed entries only. Account
 deletion cascades to the records. The database stores integer paise.
 There is a limit of 5,000 entries per calendar month per user.
 
 ## Deployment and rollback
+
+For an installation with both personal finance and Telegram enabled, inspect
+the existing schema history, then run the approved optional migration with
+`--expense-ledgers-only --confirm-production` before updating Lambda.
+The migration adds two nullable fields and labels the four legacy Slice
+categories as Slice. Other existing rows become Personal. Keep these
+columns on rollback. The old backend does not understand ledger boundaries,
+so pause writes and statement exports until the fixed backend is restored.
 
 After approval, run the repository migration tool with `--inspect` against
 the existing Supabase database. Use `--personal-finance-only --confirm-production`

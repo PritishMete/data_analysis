@@ -294,28 +294,27 @@ def parse_note(note, today):
     return entries, total
 
 
-def slice_state(db, owner):
+def slice_state(db, owner, book="Slice"):
+    from expense_ledgers import LEDGER_SQL
     row = db.execute(
-        text("""
+        text(f"""
         SELECT SUM(CASE WHEN kind='income' THEN paise ELSE -paise END) AS balance,
                SUM(CASE WHEN category=:opening THEN 1 ELSE 0 END) AS openings
           FROM personal_finance.entries WHERE owner_id=:owner
-           AND category IN (:opening,:transfer,:income,:spending)
+           AND {LEDGER_SQL}=:book
     """),
         dict(
             owner=owner,
-            opening=OPENING,
-            transfer=TRANSFER,
-            income=INCOME,
-            spending=SPENDING,
+            opening=book + " / Opening",
+            book=book,
         ),
     ).one()
     return (None if row.balance is None else int(row.balance)), bool(row.openings)
 
 
-def preview(entries, total, balance, confirmation=None):
+def preview(entries, total, balance, confirmation=None, *, book="Slice"):
     closing = (balance or 0) + sum(row["paise"] for row in entries)
-    out = ["Slice · review before saving"]
+    out = [f"{book} · review before saving"]
     if balance is not None:
         out.append(f"Recorded balance {money(balance)}")
     for row in entries:

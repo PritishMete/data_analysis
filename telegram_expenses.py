@@ -14,6 +14,8 @@ from uuid import uuid4
 from cryptography.fernet import Fernet
 from sqlalchemy import text
 
+from expense_ledgers import balances, saved_category
+from telegram_ledger_routes import route_ledger
 from slice_ledger import Table, export_command, from_draft, saved
 from slice_notes import OPENING, NoteError, money, parse_note, preview, slice_state
 
@@ -83,7 +85,7 @@ def _reset(db):
     db.execute(
         text("""
         UPDATE personal_finance.telegram_access SET code_hash=NULL,
-        grant_expires=0, draft=NULL WHERE singleton
+        grant_expires=0, draft=NULL, active_ledger=NULL WHERE singleton
     """),
     )
 
@@ -108,7 +110,7 @@ def _issue(db, row, now, challenge):
     db.execute(
         text("""
         UPDATE personal_finance.telegram_access
-        SET sent_at=:now, window_start=:start, sends=:sends, attempts=0,
+        SET sent_at=:now, window_start=:start, sends=:sends, attempts=0, active_ledger=NULL,
           code_hash=:digest, grant_expires=0, draft=NULL WHERE singleton
     """),
         {
@@ -165,7 +167,7 @@ def _verify(db, row, now, data):
     return {"grant": grant, "seconds": _WINDOW}
 
 
-def _save(db, owner, entries):
+def _save(db, owner, entries, book="Slice"):
     for month in {r["occurred"][:7] for r in entries}:
         start = datetime.fromisoformat(month + "-01").date()
         end = (start + timedelta(days=32)).replace(day=1)
@@ -182,14 +184,16 @@ def _save(db, owner, entries):
             )
     db.execute(
         text("""
-        INSERT INTO personal_finance.entries (owner_id,entry_id,occurred,kind,category,description,paise)
-        VALUES (:owner,:entry,:occurred,:kind,:category,:description,:paise)
+        INSERT INTO personal_finance.entries (owner_id,entry_id,occurred,kind,category,description,paise,ledger)
+        VALUES (:owner,:entry,:occurred,:kind,:category,:description,:paise,:book)
     """),
         [
             dict(
                 r,
                 owner=owner,
                 entry=str(uuid4()),
+                book=book,
+                category=saved_category(book, r["category"]),
                 kind="income" if r["paise"] > 0 else "expense",
                 occurred=datetime.fromisoformat(r["occurred"]).date(),
                 paise=abs(r["paise"]),
@@ -206,7 +210,7 @@ def _cipher(row):
 def current_view(db, row):
     if row.draft:
         return from_draft(json.loads(_cipher(row).decrypt(row.draft.encode())))
-    return saved(db, row.owner_id)
+    return saved(db, row.owner_id, row.active_ledger or "Slice")
 
 
 def _ledger(db, row, command, note, sent, *, chat=False):
@@ -227,17 +231,22 @@ def _ledger(db, row, command, note, sent, *, chat=False):
         """),
             {"owner": owner},
         )
-    balance, has_opening = slice_state(db, owner)
+    book = row.active_ledger or "Slice"
+    balance, has_opening = slice_state(db, owner, book)
     if command == "/balance":
         if balance is None:
-            return "No Slice entries yet. Send an opening balance to get started."
-        return f"Slice · {money(balance)} from your saved entries. This is not a bank feed."
+            if row.draft:
+                return f"No {book} entries saved yet. Check /ledger for the preview. Use its /save command or /cancel."
+            return f"No {book} entries yet. Send an opening balance or a transaction."
+        return f"{book} · {money(balance)} from your saved entries. This is not a bank feed."
 
     cipher = _cipher(row)
     if command == "/save":
         if not row.draft:
             return "No pending preview. Nothing added."
         draft = json.loads(cipher.decrypt(row.draft.encode()))
+        if draft.get("ledger", "Slice") != book:
+            return "Ledger changed. Nothing added. Review the note again."
         if draft.get("read_only"):
             return "Read-only preview. Nothing added. Use /cancel to see saved entries."
         if not hmac.compare_digest(draft["id"].encode(), note.upper().encode()):
@@ -247,13 +256,13 @@ def _ledger(db, row, command, note, sent, *, chat=False):
                 "Your balance changed. Send the note again to review the new total."
             )
         entries = draft["entries"]
-        _save(db, owner, entries)
+        _save(db, owner, entries, book)
         db.execute(
             text(
                 "UPDATE personal_finance.telegram_access SET draft=NULL WHERE singleton"
             )
         )
-        message = f"Saved {len(entries)} entries to My expenses. Slice balance {money(slice_state(db, owner)[0])}."
+        message = f"Saved {len(entries)} entries to My expenses. {book} balance {money(slice_state(db, owner, book)[0])}."
         if chat:
             message += "\n/ledger for daily balances · /sheet for a one-use link · /pdf or /image for a copy."
         return message
@@ -261,7 +270,7 @@ def _ledger(db, row, command, note, sent, *, chat=False):
     if command in ("/expense", "/income"):
         if len(note.splitlines()) != 1 or re.search(r"[+-]", note):
             raise NoteError(
-                "Use /expense 80 lunch or /income 500 refund. For multiple lines use /slice."
+                "Use /expense 80 lunch or /income 500 refund. For multiple lines send a note."
             )
         sign = "-" if command == "/expense" else "+"
         if re.match(r"^(?:₹|\d|INR |Rs\.? )", note, re.I):
@@ -274,11 +283,12 @@ def _ledger(db, row, command, note, sent, *, chat=False):
     read_only = entries[0]["category"] == OPENING and balance is not None
     if read_only and not chat:
         raise NoteError(
-            "Slice already has entries. Remove the opening balance to avoid counting it twice."
+            f"{book} already has entries. Remove the opening balance to avoid counting it twice."
         )
     ref = secrets.token_hex(4).upper()
     details = {
         "id": ref,
+        "ledger": book,
         "entries": entries,
         "balance": balance,
         "opening": has_opening,
@@ -296,7 +306,7 @@ def _ledger(db, row, command, note, sent, *, chat=False):
         table = from_draft(details).table()
         if read_only:
             return Table(
-                f"{table}\n\nSlice already has entries. Read-only preview to avoid a second opening. /cancel returns to saved entries."
+                f"{table}\n\n{book} already has entries. Read-only preview to avoid a second opening. /cancel returns to saved entries."
             )
         return {
             "message": Table(
@@ -304,7 +314,7 @@ def _ledger(db, row, command, note, sent, *, chat=False):
             ),
             "confirmation": ref,
         }
-    return {"message": preview(entries, total, balance), "confirmation": ref}
+    return {"message": preview(entries, total, balance, book=book), "confirmation": ref}
 
 
 def _command(db, row, raw, now, *, chat=False):
@@ -312,7 +322,7 @@ def _command(db, row, raw, now, *, chat=False):
         return {"error": "invalid"}
     first, *rest = raw.strip().split(maxsplit=1)
     command = first.lower()
-    if command in {"/balance", "/cancel", "/save", "/expense", "/income", "/slice"}:
+    if command in {"/balance", "/cancel", "/save", "/expense", "/income", "/slice", "/note"}:
         note = rest[0] if rest else ""
     elif first.startswith("/") or re.fullmatch(r"[0-9]{6,10}", raw.strip()):
         return {"error": "invalid"}
@@ -397,17 +407,58 @@ def panel_action(engine, data):
 
 _LOCKED = "Expenses locked. Send /expenses for a new email code."
 _CHAT_HELP = (
-    "Use /balance or send a note like -80 lunch. Review before saving. "
+    "Choose /bank, /slice, /personal or /use Picnic. Unlabelled notes start in Personal. "
+    "Use /ledgers for balances or send -80 lunch. Review before saving. "
     "Use /ledger for daily balances, /sheet for a temporary link or /pdf and /image for copies that stay in chat. "
-    "Send /lock to end access now. I lock after 5 minutes without an expense command."
+    "Send /lock to end access now."
 )
+
+
+def _test_deadline(row, now):
+    """An independently enabled, fixed exception for the paired website tester."""
+    from personal_expenses import _test_window
+
+    flag = os.environ.get("INSIGHTFLOW_TELEGRAM_TEST", "")
+    if not flag or not hmac.compare_digest(
+        flag.encode(), os.environ.get("INSIGHTFLOW_EXPENSE_TEST", "").encode()
+    ):
+        return None
+    window = _test_window(str(row.owner_id), row.email, row.binding, now)
+    return window[1] if window else None
+
+
+def _test_digest(row, verified, deadline):
+    digest = _mac("chat-test", row.binding, row.sent_at, verified, deadline).hex()
+    return f"chat:test:{verified}:{digest}"
+
+
+def _test_start(row):
+    match = re.fullmatch(r"chat:test:(\d{10}):[a-f0-9]{64}", row.code_hash or "")
+    return int(match[1]) if match else None
+
+
+def _help(deadline=None):
+    if deadline:
+        until = datetime.fromtimestamp(deadline, _IST).strftime("%d %b, %I:%M %p IST")
+        return f"Testing until {until}. Idle lock paused. " + _CHAT_HELP
+    return "I lock after 5 minutes without an expense command. " + _CHAT_HELP
 
 
 def _chat_digest(row, deadline):
     return "chat:" + _mac("chat-grant", row.binding, row.sent_at, deadline).hex()
 
 
-def _renew_chat(db, row, now, schedule):
+def _renew_chat(db, row, now, schedule, *, verified=False):
+    if not verified and _test_start(row):
+        return
+    cutoff = _test_deadline(row, now) if verified else None
+    if cutoff:
+        # The ordinary AWS timer waits exactly 300 seconds. A test grant has
+        # a fixed deadline instead, enforced on every request including sheets.
+        db.execute(text("""UPDATE personal_finance.telegram_access
+                       SET grant_expires=:deadline, code_hash=:digest WHERE singleton"""),
+                   {"deadline": cutoff, "digest": _test_digest(row, now, cutoff)})
+        return cutoff
     deadline = now + _WINDOW
     if deadline == row.grant_expires:
         return
@@ -424,6 +475,12 @@ def _renew_chat(db, row, now, schedule):
 
 
 def _chat_grant(row):
+    verified = _test_start(row)
+    if verified:
+        now = int(time.time())
+        return (verified <= now < row.grant_expires
+                and _test_deadline(row, now) == row.grant_expires
+                and hmac.compare_digest(row.code_hash, _test_digest(row, verified, row.grant_expires)))
     return bool(row.grant_expires) and hmac.compare_digest(
         row.code_hash or "", _chat_digest(row, row.grant_expires)
     )
@@ -441,7 +498,24 @@ def expire_chat(engine, deadline):
         return True
 
 
-def _chat_action(engine, msg, raw, command, schedule):
+def _summary(db, row):
+    totals = balances(db, row.owner_id)
+    lines = ["My ledgers"] + [f"{name} · {money(total)}" for name, total in totals.items()]
+    if not totals:
+        lines.append("No saved entries yet.")
+    if row.draft:
+        lines.append("Your preview is unsaved. Use its /save command or /cancel.")
+    lines.append("Choose /bank, /slice, /personal or /use Picnic.")
+    return "\n".join(lines)[:3000]
+
+
+def _select(db, row, name):
+    db.execute(text("""UPDATE personal_finance.telegram_access SET active_ledger=:book
+                       WHERE singleton AND owner_id=:owner"""), {"book": name, "owner": row.owner_id})
+    return _access(db)
+
+
+def _chat_action(engine, msg, raw, command, schedule, book=None):
     with engine.begin() as db:
         row = _access(db)
         now = int(time.time())
@@ -451,10 +525,14 @@ def _chat_action(engine, msg, raw, command, schedule):
             _reset(db)
             return "Expenses locked. Pending preview cleared. Send /expenses to unlock."
         active = _chat_grant(row) and now < row.grant_expires
+        test_start = _test_start(row)
+        if test_start and not active and command not in ("/expenses", "/unlock"):
+            _reset(db)
+            return "Testing ended. " + _LOCKED
         if command in ("/expenses", "/unlock"):
             if active:
                 _renew_chat(db, row, now, schedule)
-                return "Expenses are unlocked. " + _CHAT_HELP
+                return "Expenses are unlocked. " + _help(row.grant_expires if test_start else None)
             wait = _resend_window(row.sent_at, row.window_start, row.sends, now)
             if wait["retry_after"]:
                 return (
@@ -478,20 +556,43 @@ def _chat_action(engine, msg, raw, command, schedule):
                     _reset(db)
                     return "Code expired or attempts exhausted. " + _LOCKED
                 return "Invalid code. Check the latest email and try again."
-            _renew_chat(db, row, now, schedule)
-            return "Expenses unlocked. " + _CHAT_HELP
+            cutoff = _renew_chat(db, row, now, schedule, verified=True)
+            return "Expenses unlocked. " + _help(cutoff)
         elif not active:
             if _chat_grant(row):
                 _reset(db)
             return _LOCKED
         else:
             # A delayed update from before this unlock cannot read or write.
-            if msg["date"] < row.grant_expires - _WINDOW:
+            if msg["date"] < (test_start or row.grant_expires - _WINDOW):
                 return "That message was delayed. Send it again."
-            if command in ("/ledger", "/pdf", "/image", "/sheet"):
+            if command == "invalid_ledger":
+                return "Use /use Picnic. Names start with a letter and allow up to 24 letters, numbers, spaces or hyphens."
+            if command == "/ledgers" or (command == "/balance" and not book and not row.active_ledger and not row.draft):
+                _renew_chat(db, row, now, schedule)
+                return _summary(db, row)
+            exports = ("/ledger", "/pdf", "/image", "/sheet")
+            if not book and not row.active_ledger and not row.draft:
+                if command in exports:
+                    names = list(balances(db, row.owner_id))
+                    if len(names) != 1:
+                        _renew_chat(db, row, now, schedule)
+                        return _summary(db, row)
+                    book = names[0]
+                elif command not in ("/save", "/cancel"):
+                    book = "Personal"
+            if book and book != row.active_ledger:
+                if row.draft:
+                    return f"Pending {row.active_ledger or 'Slice'} preview. Save it or /cancel before switching ledgers."
+                row = _select(db, row, book)
+            if command == "/use":
+                _renew_chat(db, row, now, schedule)
+                return f"Using {book}. Send a note, /balance or /ledger. Choose another with /use Name."
+            if command in exports:
                 view = current_view(db, row)
                 if not view:
-                    return "No Slice entries yet. Send a note first."
+                    _renew_chat(db, row, now, schedule)
+                    return f"No {row.active_ledger or 'Slice'} entries yet. Send a note first."
                 _renew_chat(db, row, now, schedule)
                 if command == "/ledger":
                     return view.table()
@@ -538,6 +639,9 @@ def expense_intent(msg):
         raw = "/expenses"
     command = raw.split(maxsplit=1)[0].lower()
     export = export_command(raw)
+    named = route_ledger(raw)
+    if named and (not export or re.search(r"\b(slice|bank|personal|picnic)\b", raw, re.I)):
+        return named
     if export:
         command = "/" + export
     elif command in ("/ledger", "/pdf", "/image", "/sheet"):
@@ -552,11 +656,11 @@ def expense_intent(msg):
 
 
 def expense_command(engine, msg, schedule, intent):
-    raw, command = intent
+    raw, command, *selected = intent
     if command == "invalid_export":
         return "Send /ledger, /sheet, /pdf or /image on its own."
     try:
-        result = _chat_action(engine, msg, raw, command, schedule)
+        result = _chat_action(engine, msg, raw, command, schedule, *selected)
         if command == "/sheet" and not isinstance(result, str):
             return result.send()
         return result

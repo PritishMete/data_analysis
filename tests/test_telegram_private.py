@@ -65,7 +65,7 @@ def test_expenses_keyboard_stays_in_chat(config):
     response = tg.handle(update(settings, text="/start"), engine)
     reply = json.loads(response["body"])
     assert reply["reply_markup"]["keyboard"] == [
-        ["/expenses", "/balance"], ["/cancel", "/lock"]
+        ["/expenses", "/balance"], ["/ledgers", "/ledger"], ["/cancel", "/lock"]
     ]
     assert "https://" not in response["body"] and "web_app" not in response["body"]
     assert "5 minutes" in reply["text"] and "Telegram keeps" in reply["text"]

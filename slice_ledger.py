@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import text
 
+from expense_ledgers import LEDGER_SQL, statement_category
 from slice_notes import INCOME, OPENING, SPENDING, TRANSFER, money
 
 _TYPES = {
@@ -61,6 +62,7 @@ class Ledger:
     entries: list
     carry: int = 0
     stated: int | None = None
+    book: str = "Slice"
 
     def data(self):
         net = self.carry
@@ -107,6 +109,7 @@ class Ledger:
                 [("Stated total", self.stated), ("Stated minus net", self.stated - net)]
             )
         return {
+            "ledger": self.book,
             "source": self.source,
             "summary": [[key, money(n)] for key, n in summary],
             "rows": rows,
@@ -116,7 +119,7 @@ class Ledger:
     def table(self):
         data = self.data()
         # Use a separate line for the description so the figures align on phones.
-        header = [f"Slice  /  {self.source}", "", "     Debit     Credit     Balance"]
+        header = [f"{self.book}  /  {self.source}", "", "     Debit     Credit     Balance"]
         out = []
         closing = []
         for i, (day, label, kind, debit, credit, balance) in enumerate(data["rows"]):
@@ -143,25 +146,23 @@ class Ledger:
         return Table(result)
 
 
-def saved(db, owner):
+def saved(db, owner, book="Slice"):
     # Window sum before LIMIT keeps the net correct without loading the whole ledger.
     items = db.execute(
-        text("""
+        text(f"""
         SELECT occurred, description, category,
           CASE WHEN kind='income' THEN paise ELSE -paise END AS amount,
           SUM(CASE WHEN kind='income' THEN paise ELSE -paise END) OVER () AS final,
           COUNT(*) OVER () AS size
         FROM personal_finance.entries
-        WHERE owner_id=:owner AND category IN (:opening,:transfer,:income,:spending)
+        WHERE owner_id=:owner AND {LEDGER_SQL}=:book
         ORDER BY occurred DESC, CASE WHEN category=:opening THEN 1 ELSE 0 END,
                  entry_id DESC LIMIT :cap
     """),
         dict(
             owner=owner,
-            opening=OPENING,
-            transfer=TRANSFER,
-            income=INCOME,
-            spending=SPENDING,
+            opening=book + " / Opening",
+            book=book,
             cap=_LIMIT,
         ),
     ).all()
@@ -171,7 +172,7 @@ def saved(db, owner):
         dict(
             occurred=str(item.occurred),
             description=item.description,
-            category=item.category,
+            category=statement_category(book, item.category, item.amount),
             paise=int(item.amount),
         )
         for item in reversed(items)
@@ -182,10 +183,10 @@ def saved(db, owner):
         if items[0].size > _LIMIT
         else "Saved entries"
     )
-    return Ledger(label, entries, carry)
+    return Ledger(label, entries, carry, book=book)
 
 
 def from_draft(draft):
     entries = draft["entries"]
     carry = 0 if entries[0]["category"] == OPENING else draft["balance"] or 0
-    return Ledger("Preview · unsaved", entries, carry, draft.get("total"))
+    return Ledger("Preview · unsaved", entries, carry, draft.get("total"), draft.get("ledger", "Slice"))
