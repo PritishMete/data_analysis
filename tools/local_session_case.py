@@ -359,6 +359,8 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
             catalogue(viewer, [])
             check_read(member, 200)
 
+        return viewer
+
     def conversation_workflows():
         from common.conversation_state import STORE
         from firebase_authz.middleware import FirebaseAuthorizationMiddleware
@@ -632,9 +634,11 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
             check(member, 200)
             monkeypatch.setenv("INSIGHTFLOW_AUTH_REQUIRED", "true")
             analytics_workflows()
-            dataset_workflows()
+            viewer = dataset_workflows()
             conversation_workflows()
             manager_upload_lifecycle()
+            from tools.local_publication_case import verify_publication
+            verify_publication(postgres_engine, monkeypatch, tmp_path, signup, headers, member, owner, viewer)
             transition_checks()
             dispatch_matrix(member, 204)
             dispatch_matrix(member, 403, "workspace-z")

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from typing import BinaryIO
 
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .hashing import compute_file_hash, compute_schema_hash
 from .models import Dataset, DatasetColumn, DatasetVersion
@@ -357,7 +357,16 @@ class DatasetRegistryService:
             raise ValueError("CSV header could not be parsed consistently.")
 
         is_version = existing is not None
-        version_number = existing.version_number + 1 if is_version else 1
+        version_number = 1
+        if is_version:
+            # Rejected proposals retain their version rows without advancing
+            # the published pointer. Never reuse a reserved version number.
+            highest = self.repository.db.scalar(
+                select(func.max(DatasetVersion.version_number)).where(
+                    DatasetVersion.dataset_id == existing.dataset_id
+                )
+            )
+            version_number = max(existing.version_number, highest or 0) + 1
         sample_frames: list[pd.DataFrame] = []
         sample_count = 0
         type_map: dict[str, str] = {}
