@@ -7,6 +7,18 @@ String _shellSource() => File('lib/features/auth/management_shell.dart')
     .replaceAll('\r\n', '\n');
 
 void main() {
+  test('management clears warm tabs on read and write denial and rechecks on resume', () {
+    final source = _shellSource();
+    final denial = source.split('if (response.statusCode == 401 || response.statusCode == 403)').last;
+    expect(denial.split('throw _AccessDenied').first, contains('_discardDeniedAccess(message)'));
+    final reset = source.split('void _discardDeniedAccess').last.split('List<Map').first;
+    expect(reset, contains('_loadGeneration++'));
+    expect(reset, contains('overview = const {}'));
+    expect(reset, contains('_clearDetails()'));
+    expect(source, contains('AppLifecycleState.resumed && mounted'));
+    expect(source, contains('WidgetsBinding.instance.removeObserver(this)'));
+  });
+
   test('management shell rechecks role policy before rendering a selected section', () {
     final source = _shellSource();
     final bodyStart = source.indexOf('Widget body() {');

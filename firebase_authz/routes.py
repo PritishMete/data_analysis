@@ -579,6 +579,7 @@ class ApprovedEmployee(BaseModel):
 class DelegationRequest(BaseModel):
     workspace_id: str
     team_lead_uid: str
+    section_id: str | None = None
     member_ids: list[str]
     dataset_ids: list[str]
     permissions: list[str]
@@ -612,7 +613,7 @@ def delegation(req: DelegationRequest, authorization: str = Header(default=None)
             return provider_set_delegation(
                 require_email_verified(verify_id_token(_token(authorization))),
                 req.workspace_id, req.team_lead_uid, req.member_ids, req.dataset_ids,
-                req.permissions, req.expires_at,
+                req.permissions, req.expires_at, section_id=req.section_id,
             )
         return set_delegation(
             req.workspace_id,
@@ -690,6 +691,7 @@ class ResourceGrant(BaseModel):
     resource_id: str
     target_uid: str
     permissions: list[str]
+    expires_at: int | None = None
 
 @router.post("/roles")
 def role_upsert(req: RoleUpsert, authorization: str=Header(default=None)):
@@ -707,8 +709,13 @@ def role_upsert(req: RoleUpsert, authorization: str=Header(default=None)):
 def resource_grant(req: ResourceGrant, authorization: str=Header(default=None)):
     try:
         if os.environ.get("AUTHZ_PERSISTENCE_PROVIDER", "firebase").strip().lower() == "supabase":
-            from .supabase_provider import set_resource_grant
-            return {"success": set_resource_grant(verify_id_token(_token(authorization)), req.workspace_id, req.resource_id, req.target_uid, req.permissions)}
+            from .supabase_provider import set_resource_grant as provider_grant
+            return {"success": provider_grant(
+                verify_id_token(_token(authorization)), req.workspace_id,
+                req.resource_id, req.target_uid, req.permissions, expires_at=req.expires_at,
+            )}
+        if req.expires_at is not None:
+            raise ValueError("This provider does not support expiring grants.")
         return {"success": set_resource_grant(req.workspace_id, req.resource_id, req.target_uid, req.permissions, _token(authorization))}
     except SupabaseAuthUnavailable as exc: raise HTTPException(503, "Supabase authentication is temporarily unavailable.") from exc
     except AuthenticationRequired as exc: raise HTTPException(401, str(exc))

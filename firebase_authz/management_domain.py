@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import text
 
 from core.db import SessionLocal
-from .schema import ROLE_LEVELS
+from .schema import ADMIN_PERMISSION_SCOPE, ROLE_LEVELS
 from .service import AuthzError
 from .profile_crypto import reveal_profile_value
 
@@ -49,11 +49,13 @@ def _identity(claims: dict[str, Any]) -> tuple[str, str]:
 def _actor(db, claims: dict[str, Any], workspace_id: str) -> dict[str, Any]:
     provider, subject = _identity(claims)
     row = db.execute(text("""
-        SELECT p.principal_id, m.employee_id, m.status, o.organization_id, o.name AS organization_name
+        SELECT p.principal_id, m.employee_id, m.status, m.workspace_id, o.organization_id, o.name AS organization_name
         FROM identity_bindings b
         JOIN principals p ON p.principal_id=b.principal_id
         JOIN organization_members m ON m.principal_id=p.principal_id
-        JOIN organizations o ON o.organization_id=m.organization_id
+        JOIN organizations o ON o.organization_id=m.organization_id AND o.status='active'
+        JOIN workspaces w ON w.workspace_id=m.workspace_id
+          AND w.organization_id=m.organization_id AND w.status='active'
         WHERE b.provider=:provider AND b.provider_subject=:subject
           AND m.workspace_id=:workspace
           AND b.status='active'
@@ -71,7 +73,7 @@ def _permissions(db, organization_id: str, principal_id: str) -> set[str]:
     rows behind; requiring a matching active assignment makes those rows
     inert immediately after the assignment is revoked or replaced.
     """
-    return set(db.execute(text("""
+    return set(db.execute(text(f"""
         SELECT DISTINCT rp.permission_id
         FROM member_roles mr
         JOIN role_permissions rp ON rp.role_id=mr.role_id
@@ -93,6 +95,7 @@ def _permissions(db, organization_id: str, principal_id: str) -> set[str]:
          AND s.location_id=oa.location_id
         WHERE mr.organization_id=:org
           AND mr.principal_id=:principal
+          AND {ADMIN_PERMISSION_SCOPE}
           -- Only the organization-wide Owner role may be locationless.
           -- Operational roles require a non-null, active branch assignment.
           AND (
@@ -132,16 +135,11 @@ def _management_scope(db, actor: dict[str, Any]) -> dict[str, Any]:
     Team Lead scope therefore aggregates all of that principal's active
     section assignments instead of collapsing them to one section.
     """
-    rows = db.execute(text("""
-        SELECT assignment_id, location_id, section_id, role_id
-        FROM organizational_assignments
-        WHERE organization_id=:org
-          AND principal_id=:principal
-          AND status='active'
-    """), {
-        "org": actor["organization_id"],
-        "principal": actor["principal_id"],
-    }).mappings().all()
+    from .supabase_provider import _active_assigned_role_rows_for_scope
+
+    rows = _active_assigned_role_rows_for_scope(
+        db, actor["organization_id"], actor["workspace_id"], actor["principal_id"]
+    )
     if not rows:
         return {
             "role_id": None,
@@ -392,6 +390,13 @@ def _role_counts(db, organization_id: str, location_id: str | None = None) -> di
     return {str(row.role_id): int(row.count) for row in rows}
 
 
+def _visible_location(db, org, location_id, scope):
+    if scope["role_id"] in {"organization_owner", "branch_head", "manager"}:
+        return _location_summary(db, org, location_id)
+    # A branch label does not require the branch-wide management roster.
+    return _location(db, org, location_id)
+
+
 def _location_summary(db, organization_id: str, location_id: str) -> dict[str, Any]:
     location = _location(db, organization_id, location_id)
     managers = db.execute(text("""
@@ -542,6 +547,10 @@ def _management_ui_policy_for_permissions(
     """Add only capabilities supported by the active backend permission set."""
     active_permissions = set(permissions or [])
     policy = _management_ui_policy(role_id)
+    if policy.get("read_only"):
+        return policy
+    if policy["management_tier"] == "organization":
+        active_permissions.discard("dataset.create_working_copy")
     for permission, capability in (
         ("dataset.view_original", "dataset.view_original"),
         ("dataset.create_working_copy", "dataset.create_working_copy"),
@@ -556,9 +565,7 @@ def _management_ui_policy_for_permissions(
         policy["capabilities"].append("dataset.copy.request")
     if "analysis.run" in active_permissions:
         policy["capabilities"].append("analysis.run")
-    if str(role_id or "").strip() == "external_viewer":
-        policy["read_only"] = True
-    elif (
+    if (
         str(role_id or "").strip() not in {
             "organization_owner", "branch_head", "manager", "team_lead"
         }
@@ -587,7 +594,7 @@ def management_overview(claims: dict[str, Any], workspace_id: str) -> dict[str, 
             counts = _role_counts(db, org)
         else:
             scoped_locations = list(scope.get("location_ids", []))
-            if not scoped_locations:
+            if not scoped_locations or scope["role_id"] not in {"branch_head", "manager", "team_lead"}:
                 counts = {}
             else:
                 rows = db.execute(text("""
@@ -596,8 +603,11 @@ def management_overview(claims: dict[str, Any], workspace_id: str) -> dict[str, 
                     WHERE oa.organization_id=:org
                       AND oa.status='active'
                       AND oa.location_id = ANY(:locations)
+                      AND (:whole_branch OR oa.section_id = ANY(:sections))
                     GROUP BY oa.role_id
-                """), {"org": org, "locations": scoped_locations}).all()
+                """), {"org": org, "locations": scoped_locations,
+                        "whole_branch": scope["role_id"] != "team_lead",
+                        "sections": scope["section_ids"]}).all()
                 counts = {str(row.role_id): int(row.count) for row in rows}
         active_permissions = _permissions(db, org, actor["principal_id"])
         # Analytics and employee dataset workspaces are exposed only when the
@@ -633,7 +643,7 @@ def management_overview(claims: dict[str, Any], workspace_id: str) -> dict[str, 
                 "team_lead_count": counts.get("team_lead", 0),
                 "role_counts": counts,
             },
-            "locations": [_location_summary(db, org, str(location_id)) for location_id in locations],
+            "locations": [_visible_location(db, org, str(location_id), scope) for location_id in locations],
         }
 
 
@@ -648,7 +658,7 @@ def list_locations(claims: dict[str, Any], workspace_id: str) -> list[dict[str, 
             ORDER BY lower(name), location_id
         """), {"org": actor["organization_id"]}).scalars().all()
         ids = _scope_location_ids(scope, ids)
-        return [_location_summary(db, actor["organization_id"], str(location_id)) for location_id in ids]
+        return [_visible_location(db, actor["organization_id"], str(location_id), scope) for location_id in ids]
 
 
 def create_location(claims: dict[str, Any], workspace_id: str, name: str,
@@ -1365,7 +1375,6 @@ def list_audit_events(claims: dict[str, Any], workspace_id: str,
         scope = _management_scope(db, actor)
         if scope["role_id"] not in {"organization_owner", "branch_head"}:
             raise AuthzError("Only an Organization Owner or Branch Head can view audit events.")
-        scope = _management_scope(db, actor)
         if scope["organization_wide"]:
             scope_clause = "organization_id=:org"
             params = {"org": actor["organization_id"], "limit": limit}

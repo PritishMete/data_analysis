@@ -16,6 +16,15 @@ ACTIONS = frozenset({
     "account.delete", "excel.mutate.original", "excel.mutate.working_copy",
 })
 
+# Both permission resolvers alias role_permissions as rp. Historical rows
+# cannot override the administrative ceilings established by migration 0036.
+ADMIN_PERMISSION_SCOPE = """
+    (rp.permission_id NOT IN ('users.manage','membership.manage','delegation.manage')
+     OR rp.role_id IN ('organization_owner','branch_head'))
+    AND (rp.permission_id NOT IN ('roles.manage','policies.manage','account.delete')
+         OR rp.role_id='organization_owner')
+"""
+
 ROLE_ALIASES = {
     "owner": "organization_owner",
     "viewer": "external_viewer",
