@@ -1,0 +1,54 @@
+# Management authorization review
+
+Baseline f106b92c. This is a source and local test review of the Supabase management flow. It is not a production policy inventory or release sign-off.
+
+## Findings before changes
+
+| Priority | Control and affected path | Evidence and disposition |
+|---|---|---|
+| High | GET /v1/authz/management, supabase_provider.management_snapshot | Branch Head delegation listing used organization scope. Bind operational lists to current assignments and active sources. |
+| High | POST /v1/authz/delegations, authorize_dataset, create_working_copy | Migration 0007 records the recipient and expiry but no issuer assignment or section. Both reads checked status and time without proving continuing issuer authority. Bind to active assignments and recheck at use. |
+| High | authorization_context and management_domain._permissions | Section validation differs between resolvers. Align section, branch and role checks and exclude stale administrative permissions. |
+| Medium | management_shell.dart request, management_domain._management_ui_policy_for_permissions | Write denials did not invalidate management details. Read-only viewer policy should stay read-only even with stale permission rows. |
+| Existing safeguards | membership/status, set_approved_employee, working copy detail | Active Owner or Branch Head checks and branch predicates already exist. Migration 0036 removes broad Manager capabilities. Preserve section creation and lead requests. |
+| Existing safeguards | external_viewer original read | Requires an explicit resource_grants row, active dataset and current membership. Migration 0003 has no expiry column. |
+
+## Role matrix
+
+Each row is limited to the selected organization and active workspace membership. Branch means the active assigned location. Section means a team within that branch. Reporting describes management audit or authorized analytics. Copy and upload operations remain subject to their individual grants and resource checks.
+
+| Role | Branch / team and employee visibility | Data | People and approvals | Reporting | Administration and delegation |
+|---|---|---|---|---|---|
+| organization_owner | All branches, sections and people in organization | Read-only oversight | Membership, managers and leads | Organization audit | Structure and roles, no operational copy issuance |
+| branch_head | One branch, its sections and people | Manage branch originals and copies | Lower ranks, approvals, invitations | Branch audit | Branch structure and authorized copy delegation |
+| manager | Assigned branch / team | Branch reads, proposals, granted uploads | Section creation and lead requests, no membership administration | Permitted analytics | No organization administration or direct copy delegation |
+| team_lead | Assigned section and people | Authorized copies and requests | No membership approval | Permitted analytics | Can receive scoped copy delegation |
+| data_analyst | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| senior_data_analyst | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| business_analyst | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| data_scientist | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| data_engineer | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| ml_engineer | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| analytics_engineer | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| bi_developer | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| data_architect | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| data_quality_analyst | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| data_governance_analyst | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| employee | Assigned scope, self | Authorized copies | None | Permitted analytics | None |
+| external_viewer | Assigned workspace, self | Explicit shared originals, read only | None | Shared reads only | None |
+
+Migration 0031 retired generic employee in PostgreSQL and mapped existing assignments to data_analyst. The legacy schema retains employee and aliases owner and viewer. The matrix describes the intended upper bounds for these workflows. It does not confer permissions. The server supplies ui_policy.
+
+## Review and rollout constraints
+
+Migration 0049 is additive for existing writers and requires the existing Supabase roles and storage schema. Apply it before any backend version that queries the new columns. It does not update production rows. It restricts client privileges on delegations, adds a restrictive resource-grant read policy, and keeps managed archives backend-only alongside unrelated permissive bucket policies.
+
+Existing grants retain their previous lifetime until replaced. POST /v1/authz/resource-grants accepts an optional expires_at in Unix milliseconds for external original reads. Empty permissions revoke the read. POST /v1/authz/delegations accepts an optional section_id to disambiguate multiple team assignments. Older delegations with unknown origin cannot authorize new copies. A current Branch Head must reissue them after review. No automatic backfill or deletion is proposed.
+
+The current Supabase decision is checked on requests. This change does not revoke Supabase refresh tokens globally or erase data already delivered. The management shell drops its data on denial and rechecks on resume. There is no push invalidation while idle.
+
+## Verification boundaries
+
+The local PostgreSQL tests use the existing disposable migration fixture. API tests replace only token verification with test identities. They exercise distinct workspace and organization IDs, scoped management actions, disabled membership, expiration, unsharing, delegation and revocation. Storage isolation is tested with a second permissive SELECT policy. These checks do not certify deployed grants, direct customer database access, or provider-managed configuration.
+
+Further review is required for other FastAPI route families, exports, batch operations, legacy Firebase paths, platform administration, downstream copy controls, views and RPCs, client caches outside Management Cell, and signed-in native and browser sessions. Production release is blocked pending review and complete verification.

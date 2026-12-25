@@ -191,7 +191,7 @@ class ManagementShell extends StatefulWidget {
   State<ManagementShell> createState() => _ManagementShellState();
 }
 
-class _ManagementShellState extends State<ManagementShell> {
+class _ManagementShellState extends State<ManagementShell> with WidgetsBindingObserver {
   // Keep in-flight transfers attached across responsive layout changes.
   var _datasetPanelKey = GlobalKey<ManagedDatasetAccessWorkspaceState>();
   bool _refreshing = false;
@@ -269,6 +269,7 @@ class _ManagementShellState extends State<ManagementShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _releaseDatasetWait();
     _navbarQuery.dispose();
     _peopleQuery.dispose();
@@ -283,7 +284,33 @@ class _ManagementShellState extends State<ManagementShell> {
   bool _isCurrentUserProfile = false;
 
   @override
-  void initState() { super.initState(); loadAll(); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    loadAll();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(loadAll());
+    }
+  }
+
+  void _discardDeniedAccess(String message) {
+    _loadGeneration++;
+    _refreshFuture = null;
+    _releaseDatasetWait();
+    setState(() {
+      overview = const {};
+      _clearDetails();
+      _failedTabs.clear();
+      _refreshing = false;
+      loading = false;
+      _showLoadingSkeleton = false;
+      error = message;
+    });
+  }
 
   List<Map<String, dynamic>> maps(dynamic v) => v is List
       ? v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
@@ -360,11 +387,18 @@ class _ManagementShellState extends State<ManagementShell> {
     String method = 'GET',
     Map<String, dynamic>? body,
   }) async {
+    final requestScope = RefreshNavigation.scope;
+    final requestWorkspace = insightFlowWorkspaceId;
     final session = await InsightFlowSupabaseAuthService.ensureSession(
       timeout: const Duration(seconds: 8),
     );
+    bool sameScope() => mounted && requestScope == RefreshNavigation.scope &&
+        requestWorkspace == insightFlowWorkspaceId;
+    if (!sameScope()) throw _AccessDenied('Workspace changed.');
     if (session == null || session.accessToken.isEmpty) {
-      throw StateError('Your authenticated session could not be restored. Please retry.');
+      const message = 'Your authenticated session could not be restored. Please retry.';
+      _discardDeniedAccess(message);
+      throw _AccessDenied(message);
     }
     // ensureSession() already resolved the authoritative session above.
     // Build the bearer header from that exact session instead of resolving the
@@ -387,12 +421,15 @@ class _ManagementShellState extends State<ManagementShell> {
     );
     dynamic data;
     try { data = jsonDecode(response.body); } catch (_) {}
-    if (response.statusCode == 401) {
-      await InsightFlowSupabaseAuthService.signOut();
-      throw _AccessDenied('Your session is no longer authorized.');
-    }
-    if (method == 'GET' && response.statusCode == 403) {
-      throw _AccessDenied('Your access has changed. Refresh to verify your workspace.');
+    if (!sameScope()) throw _AccessDenied('Workspace changed.');
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      final expired = response.statusCode == 401;
+      final message = expired
+          ? 'Your session is no longer authorized.'
+          : 'Your access has changed. Refresh to verify your workspace.';
+      _discardDeniedAccess(message);
+      if (expired) await InsightFlowSupabaseAuthService.signOut();
+      throw _AccessDenied(message);
     }
     if (method == 'GET' && const {429, 502, 503, 504}.contains(response.statusCode)) {
       throw _TemporaryReadFailure('Management service temporarily unavailable.');
