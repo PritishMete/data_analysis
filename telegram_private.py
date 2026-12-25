@@ -183,14 +183,18 @@ def handle(event, engine, *, schedule=None):
     intent = expense_intent(msg)
     expense = intent is not None
     lock = expense and intent[0].casefold() == "/lock"
+    # Applies only after private owner verification. Retain replay protection
+    # and usage counters, even when testing without the daily cutoffs.
+    mode = os.environ.get("TELEGRAM_OWNER_TEST_MODE", "")
+    unlimited = mode == "all" or (mode == "expenses" and expense)
     limit = 30 if expense else 10
     try:
         n = _claim(engine, uid, secret, expense=expense, lock=lock)
     except SQLAlchemyError:
         return _reply(503)
-    if n == 0 or n > limit + 1:
+    if n == 0 or (not unlimited and n > limit + 1):
         return _reply()
-    if n == limit + 1:
+    if not unlimited and n == limit + 1:
         scope = "expense chat" if expense else "file analysis and help"
         return _reply(200, owner, f"Daily {scope} limit reached. Try again after midnight UTC.")
     command = str(msg.get("text") or "").strip().casefold()
