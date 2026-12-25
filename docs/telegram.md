@@ -31,7 +31,23 @@ by any name. For example, Travel Expense creates /travel and Car Fuel
 Expense creates /car_fuel. A topic is visible even before its first entry.
 Use /ledgers to see your own shortcuts and balances. A shortcut selects
 the topic until you switch or lock. Try /travel -80 bus for a preview.
-New unlabelled notes default to Personal if no topic is selected.
+Send /use alone to return to automatic suggestions.
+
+With no topic selected, send a single purchase like “I spent ₹500 on
+petrol today”. The private chat suggests a topic such as Car Fuel and
+shows the amount and prospective balance. To change the suggestion,
+send /use Work Travel or an existing shortcut. This gives the same purchase
+a new confirmation reference and discards the old one. Only /save with
+the latest reference creates a suggested topic and posts the purchase.
+After saving, automatic suggestions continue. Use /cancel to discard a draft.
+
+The classifier runs in Lambda. It matches words and spelling against up to
+160 saved purchases from this account, its private topic names and bundled
+examples. It can suggest a new topic from a short description. Ambiguous
+matches default to Personal for review. No expense text goes to an external
+AI. The amount, date and debit or credit come from the note parser.
+Batch notes, stated totals, openings, transfers and income stay together
+under the chosen topic or Personal when none is selected.
 
 Names start with a letter and allow up to 24 English letters, digits,
 spaces or hyphens. Matching ignores capitalization and repeated spaces.
@@ -115,7 +131,7 @@ paired account. Email codes expire in five minutes with a maximum of five
 attempts. Wait at least 60 seconds between sends. Five sends are allowed
 per hour. The bot never uses the website session. Existing Mini App links
 are a separate path and cannot use a chat code or grant. Only one Telegram
-grant is active at a time. Notes are parsed without a model. No payments
+grant is active at a time. The parser calculates amounts in integer paise. No payments
 are made.
 
 Send /lock before leaving the chat for immediate revocation and confirmation.

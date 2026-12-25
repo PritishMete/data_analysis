@@ -2,6 +2,15 @@
 
 ## Current verified state
 
+### Automatic private purchase topics
+
+The paired Telegram chat suggests topics for individual unlabelled purchases
+after verification. Only the paired owner's confirmed purchases and topics
+augment the local example set. /use Name can revise the encrypted preview.
+Only the latest /save reference can commit it. /use alone resumes automatic
+suggestions after explicit selection. No schema, account or service change.
+Rollback target is the private topic shortcuts release (2aefa536).
+
 ### Private topic shortcuts
 
 My Expenses lists only a user's own topic names and existing ledgers.

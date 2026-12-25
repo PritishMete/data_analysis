@@ -522,7 +522,7 @@ def test_chat_timeout_renews_supersedes_clears_and_notifies_once(chat, monkeypat
     assert telegram_timer.expire(db, send.deadlines[0])["status"] == "superseded"
     assert not notices
     now += 25
-    assert "No Personal" in send("/balance")
+    assert "No Food" in send("/balance")
     assert send.deadlines[-1] == now + 300
     with pytest.raises(RuntimeError):
         telegram_timer.expire(db, send.deadlines[-1])
@@ -1227,3 +1227,96 @@ def test_private_shortcuts_resolve_only_the_paired_owners_topics(chat):
     assert "locked" in app.chat("/lock")
     with db.begin() as conn:
         assert topics(conn, other) == {"Lessons Expense": "lessons"}
+
+
+def test_auto_purchase_privacy_preview_correction_and_reuse(chat, monkeypatch):
+    from expense_ledgers import balances, topics
+    app, mail, db, owner = chat
+    send = app.chat
+    other = str(uuid4())
+    monkeypatch.setattr(telegram_private, "_answer", lambda *_: pytest.fail("file planner"))
+    with db.begin() as conn:
+        bot._save(conn, other, parse_note("-42 petrol", date.today())[0], "Other Garage")
+    assert "locked" in send("I spent ₹500 on petrol today.")
+    unlock(send, mail)
+    first = send("I spent ₹500 on petrol today.")
+    assert "Suggested topic · Car Fuel" in first and "₹500.00" in first
+    assert "Car Fuel" in send("/ledger")
+    corrected = send("/use Field Visits")
+    assert "Updated topic · Field Visits" in corrected and "₹500.00" in corrected
+    assert "latest preview" in send(save_cmd(first))
+    with db.begin() as conn:
+        assert topics(conn, owner) == {} and balances(conn, owner) == {}
+    assert "/field_visits" in send(save_cmd(corrected))
+    assert "Suggested topic · Field Visits" in send("petrol 35")
+    assert "Nothing added" in send("/cancel")
+    assert "Food" in send("Spent 75 on lunch")
+    assert "locked" in send("/lock")
+    with db.begin() as conn:
+        assert topics(conn, owner) == {"Field Visits": "field_visits"}
+        assert balances(conn, owner) == {"Field Visits": -50000}
+        assert balances(conn, other) == {"Other Garage": -4200}
+
+
+def test_auto_suggested_topics_save_and_manual_override(chat):
+    from expense_ledgers import balances
+    app, mail, db, owner = chat
+    send = app.chat
+    unlock(send, mail)
+    assert "/car_fuel" in send("Car Fuel Expense")
+    assert "/travel" in send("Travel Expense")
+    assert "Suggested" not in send("-20 petrol")
+    assert "Pending Travel Expense" in send("/use")
+    send("/cancel")
+    assert "Automatic topics" in send("/use")
+    for note, name, slug in (
+        ("I paid ₹14.50 for petorl", "Car Fuel Expense", "car_fuel"),
+        ("Today I spent 55 on train ticket", "Travel Expense", "travel"),
+        ("-100 pottery classes", "Pottery Classes", "pottery_classes"),
+    ):
+        draft = send(note)
+        assert f"Suggested topic · {name}" in draft
+        assert f"/{slug}" in send(save_cmd(draft))
+        send("/ledger")
+    with db.begin() as conn:
+        assert balances(conn, owner) == {"Car Fuel Expense": -1450, "Travel Expense": -5500,
+                                         "Pottery Classes": -10000}
+    assert "Food" in send("-23 lunch")
+    assert "Travel Expense" in send("/travel")
+    assert "Saved" in send(save_cmd(send("/car_fuel")))
+
+
+def test_auto_abstains_and_never_splits_statements(chat, monkeypatch):
+    import expense_classifier as classifier
+    app, mail, db, owner = chat
+    send = app.chat
+    unlock(send, mail)
+    assert "Topic unclear" in send("-90 petrol and lunch")
+    assert "Personal" in send("-50 something")
+    send("/cancel")
+    monkeypatch.setattr(classifier, "suggest", lambda *_: pytest.fail("not a single purchase"))
+    for note in ("-80 lunch\n-25 bus", "+80 salary", "Transfer out 40", "Opening balance 90"):
+        assert "Personal" in send(note)
+        send("/cancel")
+    send("/use Work")
+    assert "Work" in send("I spent 60 on coffee")
+    with db.begin() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM personal_finance.entries")) == 0
+
+
+def test_auto_history_ties_abstain_and_correction_rechecks_balance(chat):
+    from expense_ledgers import balances
+    app, mail, db, owner = chat
+    send = app.chat
+    unlock(send, mail)
+    with db.begin() as conn:
+        for name in ("Work", "Trips"):
+            bot._save(conn, owner, parse_note("-30 taxi", date.today())[0], name)
+    assert "Topic unclear" in send("taxi 40")
+    changed = send("/use Work")
+    assert "₹70.00" in changed
+    with db.begin() as conn:
+        bot._save(conn, owner, parse_note("-10 tea", date.today())[0], "Work")
+    assert "balance changed" in send(save_cmd(changed))
+    with db.begin() as conn:
+        assert balances(conn, owner)["Work"] == -4000

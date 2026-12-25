@@ -187,6 +187,11 @@ def parse_note(note, today):
         for x in note.splitlines()
         if x.strip()
     ]
+    if len(lines) == 1:
+        lines[0] = re.sub(
+            r"^(?:today,? )?(?:i )?(paid|spent) (?=(?:₹|\d|INR |Rs\.? ?\d))",
+            r"I \1 ", lines[0], flags=re.I,
+        )
     if len(lines) == 1 and _PROSE.search(lines[0]):
         lines = _spoken_lines(lines[0])
     elif (
