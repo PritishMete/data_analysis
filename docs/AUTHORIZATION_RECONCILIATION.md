@@ -20,6 +20,10 @@ The application runner locks and uses the full SQL file stem as its version. Sup
 
 Git history for 0046 starts at 1fa195213 on 2026-12-07, before 0048 at 262cffc85. The 0048 entry alone cannot prove a complete run. Possible explanations include a separate deployment path or subsequent history changes. No operator attribution or reason for the omission is established. Preserve all unmatched historical versions. Never insert a version solely because an object exists.
 
+### Read-only 0046 recheck
+
+The ten relations exist. Effective client TRUNCATE persists on dataset_authorization, dataset_change_proposals, identity_bindings, member_roles, organization_members, organizational_assignments, resource_grants, working_copy_assignments and working_copy_authorization. Only manager_dataset_upload_grants lacked it. No PUBLIC TRUNCATE entry or parent membership for anon, authenticated or service_role explained these results. Repeat tools/verify_0046_and_defaults.sql with the membership and effective privilege checks before any release. The intended end state is absent. Neither omission nor later regrant can be distinguished without archived deployment logs or a checksum-bearing manifest. Keep provenance unresolved.
+
 ## Preflight and stop conditions
 
 1. Review both ledgers, including duplicate names, timestamps and full versions. Compare tools/compare_authorization_schema.sql on the target and a clean local chain. Eight relations matched in the observed comparison for column types, nullability, defaults, primary, unique, check and foreign-key definitions, index definitions and RLS flags. This does not prove equivalence of triggers, ACLs, policy expressions, historical DDL or data. Compare those separately using tools/verify_application_privileges.sql and the migration files.
@@ -56,10 +60,24 @@ Have the release owner reconcile archived migration manifests and grant logs aro
 
 From the repository root with the backend test dependencies and local Docker available, run `python tools/local_session_check.py`. The launcher uses pinned Supabase Auth v2.180.0 and PostgreSQL 17 images, random local credentials, loopback ports and separate Auth and fixture databases. No hosted provider credentials are required. The gateway forwards the normal Auth user and key discovery requests to standalone Auth. The application router runs in a FastAPI test client with the normal Supabase verifier and disposable database sessions. The existing migration fixture resets the application test database only. Never point it at a hosted project.
 
-Expected checks in this environment:
+Observed in the disposable run of tools/local_session_case.py at da3c89ff3cf13f5baa77c8d087110e70e4ad2fc0
 
-1. Two signups, active management reads, normal token rotation and another management read succeed.
-2. The active branch head suspends the manager through the membership API. The manager's already issued token gets HTTP 403 on management. Provider refresh still succeeds. The new token also gets HTTP 403 on management.
-3. Explicit provider logout is a separate control. It returns HTTP 204 and the subsequent refresh fails with HTTP 400. The branch head can still read and refresh. The launcher removes the containers, databases, temporary accounts and network.
+1. Two real signups succeeded. The branch head could read management, create a section and revoke an invitation (200 each). Normal token rotation worked.
+2. The organization owner changed the head's membership through the status API to suspended and then removed. For each state the prior token and the newly rotated token received 403 on all three operations. The test compared section names, invitation states and audit counts around the denied operations. Auth continued to issue tokens (200). The control owner retained management access and could refresh.
+3. Separate provider logout returned 204 and subsequent refresh returned 400. The launcher reported cleanup. These results cover local workspace enforcement. Hosted configuration, other route families and account-wide session termination on membership changes remain unverified.
 
-This verifies tenant access denial on one protected route, not global session termination by the application. Do not treat account-wide logout as equivalent to an organization membership change. For a requirement to terminate all provider sessions, obtain a product decision about effects on other memberships, identify a supported admin revocation mechanism and verify it in an isolated hosted staging project. Do not use production identities.
+## Provider handoff checklist
+
+- Run tools/verify_0046_and_defaults.sql and tools/verify_application_privileges.sql in read-only mode. Capture creator, grantor, grantee, object kind and schema including global defaults. For public tables and sequences the following query found explicit grants to the three client roles on 49 tables and seven sequences in aggregate, all owned and granted by postgres. These counts include ordinary grants. They do not indicate that every grant should be removed.
+
+~~~sql
+SELECT pg_get_userbyid(a.grantor) AS grantor, pg_get_userbyid(c.relowner) AS owner,
+       c.relkind, count(DISTINCT c.oid) AS objects
+FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) a
+WHERE c.relnamespace = 'public'::regnamespace
+  AND a.grantee IN ('anon'::regrole, 'authenticated'::regrole, 'service_role'::regrole)
+GROUP BY 1,2,3;
+~~~
+
+- Have Supabase review supabase_admin as creator and grantor separately from postgres. Request before and after effective grants for new tables, sequences and functions, including PUBLIC and inherited rights. Include existing provider-owned objects in its review. The query above omits routines and internal schemas.
+- Require staging evidence of Auth signup, refresh, Storage access under RLS and internal maintenance after any provider change. Retain the prior ACL snapshot for provider rollback. Restrict application changes to controlled creators and reviewed objects. Keep provider changes blocked until support supplies evidence.

@@ -52,3 +52,9 @@ The current Supabase decision is checked on requests. This change does not revok
 The local PostgreSQL tests use the existing disposable migration fixture. API tests replace only token verification with test identities. They exercise distinct workspace and organization IDs, scoped management actions, disabled membership, expiration, unsharing, delegation and revocation. Storage isolation is tested with a second permissive SELECT policy. These checks do not certify deployed grants, direct customer database access, or provider-managed configuration.
 
 Further review is required for other FastAPI route families, exports, batch operations, legacy Firebase paths, platform administration, downstream copy controls, views and RPCs, client caches outside Management Cell, and signed-in native and browser sessions. Production release is blocked pending review and complete verification.
+
+## Additional verification for PR 412
+
+At da3c89ff3cf13f5baa77c8d087110e70e4ad2fc0, test_directory_http_role_transitions_and_scope uses a fixture identity with real PostgreSQL membership and assignment resolution. It checks the exact locations, sections and assignments returned to an owner, head, manager and team lead, foreign workspace denial, section reassignment and loss of membership. The stale manager role remains in the fixture across changes. test_revocation_and_membership_rollback_on_audit_failure forces a database error during auditing and checks transaction rollback for invitation and membership changes. Both are in tests/test_authz_assignment_index_postgres.py.
+
+The separate real Auth exercise is recorded in [reconciliation](AUTHORIZATION_RECONCILIATION.md). The [HTTP inventory](HTTP_AUTHORIZATION_INVENTORY.md) distinguishes middleware tests from domain outcomes. See [release status](RBAC_RELEASE_STATUS.md) for limits.
