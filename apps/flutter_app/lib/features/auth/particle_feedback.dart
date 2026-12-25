@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 /// A brief, non-blocking success burst for a small number of completed actions.
 void showParticleFeedback(BuildContext context) {
+  if (!context.mounted || MediaQuery.disableAnimationsOf(context)) return;
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
   late final OverlayEntry entry;

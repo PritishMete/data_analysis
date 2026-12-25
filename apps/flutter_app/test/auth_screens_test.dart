@@ -335,7 +335,11 @@ void main() {
     expect(find.byType(GlassPasswordField), findsNWidgets(2));
     expect(find.text('Save profile'), findsOneWidget);
     expect(find.text('Change password'), findsOneWidget);
-    expect(find.text('Delete account'), findsOneWidget);
+    expect(find.text('Hold to delete account'), findsOneWidget);
+    await tester.ensureVisible(find.text('Hold to delete account'));
+    await tester.tap(find.text('Hold to delete account'));
+    await tester.pump();
+    expect(find.text('Delete account?'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

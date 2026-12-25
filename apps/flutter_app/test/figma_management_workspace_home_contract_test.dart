@@ -195,10 +195,10 @@ void main() {
     expect(mobileNavbar, contains('ManagementMenuButton()'));
     expect(mobileNavbar, contains('_navbarSearch('));
     expect(mobileNavbar, contains('collapsedContent: Row('));
-    // The compact account menu stays outside the expanding search field.
+    // The bell and compact account menu stay outside the expanding search field.
     expect(
       mobileNavbar.replaceAll(RegExp(r'\s+'), ''),
-      contains('],),),),constSizedBox(width:8),_workspaceAccountActions(),'),
+      contains('],),),),constSizedBox(width:8),_workspaceBell(),constSizedBox(width:8),_workspaceAccountActions(),'),
     );
   });
 
@@ -206,7 +206,7 @@ void main() {
   test('all seven historical destinations use one role-filtered responsive navigation', () {
     final source = _shellSource();
     final start = source.indexOf('static const _figmaNavigation =');
-    final end = source.indexOf('Widget _workspaceAccountActions(', start);
+    final end = source.indexOf('Widget _workspaceBell(', start);
     expect(start, greaterThanOrEqualTo(0));
     expect(end, greaterThan(start));
     final model = source.substring(start, end);

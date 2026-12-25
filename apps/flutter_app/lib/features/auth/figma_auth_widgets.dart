@@ -225,12 +225,16 @@ class _FigmaAuthPasswordFieldState extends State<FigmaAuthPasswordField> {
 }
 
 /// Password policy shared by every website password-creation and change flow.
+List<(String, bool)> _passwordChecks(String value) => [
+  ('At least 8 characters', value.characters.length >= 8),
+  ('One uppercase letter', RegExp(r'[A-Z]').hasMatch(value)),
+  ('One lowercase letter', RegExp(r'[a-z]').hasMatch(value)),
+  ('One number', RegExp(r'[0-9]').hasMatch(value)),
+  ('One special character', RegExp(r'[\p{P}\p{S}]', unicode: true).hasMatch(value)),
+];
+
 bool insightFlowPasswordIsValid(String password) =>
-    password.length >= 8 &&
-    RegExp(r'[A-Z]').hasMatch(password) &&
-    RegExp(r'[a-z]').hasMatch(password) &&
-    RegExp(r'[0-9]').hasMatch(password) &&
-    RegExp(r'[^A-Za-z0-9]').hasMatch(password);
+    _passwordChecks(password).every((rule) => rule.$2);
 
 class FigmaAuthPasswordRequirements extends StatelessWidget {
   const FigmaAuthPasswordRequirements({super.key, required this.controller});
@@ -240,14 +244,7 @@ class FigmaAuthPasswordRequirements extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
     builder: (context, _) {
-      final value = controller.text;
-      final checks = <(String, bool)>[
-        ('At least 8 characters', value.length >= 8),
-        ('One uppercase letter', RegExp(r'[A-Z]').hasMatch(value)),
-        ('One lowercase letter', RegExp(r'[a-z]').hasMatch(value)),
-        ('One number', RegExp(r'[0-9]').hasMatch(value)),
-        ('One special character', RegExp(r'[^A-Za-z0-9]').hasMatch(value)),
-      ];
+      final checks = _passwordChecks(controller.text);
       final passed = checks.where((item) => item.$2).length;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -259,6 +256,7 @@ class FigmaAuthPasswordRequirements extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                   child: LinearProgressIndicator(
                     minHeight: 5,
+                    semanticsLabel: 'Password requirements, $passed of ${checks.length} met',
                     value: passed / checks.length,
                     backgroundColor: FigmaAuthColors.line,
                     valueColor: AlwaysStoppedAnimation<Color>(
@@ -286,10 +284,12 @@ class FigmaAuthPasswordRequirements extends StatelessWidget {
                   color: item.$2 ? FigmaAuthColors.primary : FigmaAuthColors.muted,
                 ),
                 const SizedBox(width: 8),
-                Text(item.$1, style: TextStyle(
+                Flexible(child: Text(item.$1,
+                  semanticsLabel: "${item.$1}, ${item.$2 ? 'met' : 'unmet'}",
+                  style: TextStyle(
                   color: item.$2 ? FigmaAuthColors.text : FigmaAuthColors.muted,
-                  fontSize: 11,
-                )),
+                  fontSize: 12,
+                ))),
               ],
             ),
           )),

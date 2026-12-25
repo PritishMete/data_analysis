@@ -17,6 +17,7 @@ class ManagementRecentAnalyses extends StatelessWidget {
   Widget build(BuildContext context) {
     final entries = rows;
     return ManagementDashboardCard(
+      placeholder: entries == null,
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       child: Column(
