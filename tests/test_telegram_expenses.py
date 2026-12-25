@@ -1438,3 +1438,17 @@ def test_split_cancel(chat):
     assert "₹60.25" in preview
     send("/cancel")
     assert "Nothing added" in send(save_cmd(preview))
+
+
+@pytest.mark.parametrize("mode", ["expenses", "all"])
+def test_owner_test_mode_preserves_replay_and_lock(chat, monkeypatch, mode):
+    app, mail, db, _ = chat
+    send = app.chat
+    monkeypatch.setenv("TELEGRAM_OWNER_TEST_MODE", mode)
+    for _ in range(32):
+        assert "locked" in send("/pdf")
+    assert not mail
+    for _ in range(10):
+        assert "CSV" in send("/start")
+    assert ("CSV" if mode == "all" else "limit reached") in send("/start")
+    assert "locked" in send("/lock")
