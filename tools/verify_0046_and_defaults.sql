@@ -69,3 +69,23 @@ WHERE p.pronamespace='public'::regnamespace AND a.privilege_type='EXECUTE'
   AND (a.grantee=0 OR a.grantee IN
        (SELECT oid FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role')))
 GROUP BY 1,2,3 ORDER BY 1,2,3;
+
+-- Owner/provider evidence, before and after. No table contents or function bodies.
+-- An absent schema produces no rows. Separate provider exceptions from app objects.
+WITH clients AS (
+  SELECT oid, rolname FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role')
+)
+SELECT n.nspname, pg_get_userbyid(n.nspowner) AS schema_owner,
+       pg_get_userbyid(c.relowner) AS object_owner, c.relkind, a.rolname,
+       has_schema_privilege(a.oid,n.oid,'USAGE') AS schema_usage,
+       has_schema_privilege(a.oid,n.oid,'CREATE') AS schema_create,
+       count(*) AS objects,
+       count(*) FILTER (WHERE CASE WHEN c.relkind='S'
+         THEN has_sequence_privilege(a.oid,c.oid,'USAGE,SELECT,UPDATE')
+         ELSE has_table_privilege(a.oid,c.oid,'TRUNCATE,REFERENCES,TRIGGER') END) AS objects_with_any_control,
+       count(*) FILTER (WHERE CASE WHEN c.relkind='S' THEN false
+         ELSE has_table_privilege(a.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE') END) AS objects_with_any_dml
+FROM pg_namespace n JOIN pg_class c ON n.oid=c.relnamespace CROSS JOIN clients a
+WHERE n.nspname IN ('public','auth','storage','realtime','supabase_migrations')
+  AND c.relkind IN ('r','p','S')
+GROUP BY 1,2,3,4,5,6,7 ORDER BY 1,3,4,5;
