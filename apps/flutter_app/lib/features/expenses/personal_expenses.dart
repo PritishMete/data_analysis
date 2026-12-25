@@ -727,7 +727,84 @@ class _SheetState extends State<PersonalExpensesScreen>
     ];
   }
 
+  bool _manageEntries = false;
+
+  Widget _statement(List<Fields> items) {
+    Widget amount(int value, Color color) => Text(
+      rupees(value),
+      style: TextStyle(
+        color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        const Text(
+          'Slice statement',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Closing balance ${rupees(items.last['balance'])}',
+          style: const TextStyle(color: _green),
+        ),
+        const Text(
+          'Swipe across for details. Transfers are shown separately from spending.',
+          style: TextStyle(color: _muted),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            columnSpacing: 16,
+            horizontalMargin: 4,
+            dataRowMinHeight: 38,
+            dataRowMaxHeight: 44,
+            columns: const [
+              DataColumn(label: Text('Date')),
+              DataColumn(label: Text('Debit'), numeric: true),
+              DataColumn(label: Text('Credit'), numeric: true),
+              DataColumn(label: Text('Balance'), numeric: true),
+              DataColumn(label: Text('Details')),
+            ],
+            rows: [
+              for (final item in items)
+                DataRow(
+                  cells: [
+                    DataCell(
+                      Text(
+                        DateFormat(
+                          'dd MMM',
+                          'en_US',
+                        ).format(DateTime.parse(item['date'])),
+                      ),
+                    ),
+                    DataCell(
+                      item['kind'] == 'expense' &&
+                              item['category'] != 'Slice / Opening'
+                          ? amount(item['paise'], _peach)
+                          : const Text('—'),
+                    ),
+                    DataCell(
+                      item['kind'] == 'income' &&
+                              item['category'] != 'Slice / Opening'
+                          ? amount(item['paise'], _green)
+                          : const Text('—'),
+                    ),
+                    DataCell(amount(item['balance'], Colors.white)),
+                    DataCell(Text(item['description'])),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _sheet(Ledger sheet, double width) {
+    final statement = sheet.statement;
     final overview = Column(children: _overview(sheet));
     final rows = _panel(
       Column(
@@ -758,6 +835,13 @@ class _SheetState extends State<PersonalExpensesScreen>
             icon: const Icon(Icons.add),
             label: const Text('Add entry'),
           ),
+          if (statement.isNotEmpty) ...[
+            TextButton(
+              onPressed: () => setState(() => _manageEntries = !_manageEntries),
+              child: Text(_manageEntries ? 'Show statement' : 'Manage entries'),
+            ),
+            if (!_manageEntries) _statement(statement),
+          ],
           if (sheet.rows.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 24, bottom: 12),
@@ -766,7 +850,7 @@ class _SheetState extends State<PersonalExpensesScreen>
                 style: TextStyle(color: _muted, height: 1.5),
               ),
             ),
-          for (final row in sheet.rows)
+          for (final row in sheet.rows.where((row) => _manageEntries || !Ledger.isStatement(row)))
             SwipeActions(
               key: ValueKey(row['id']),
               right: 'Edit',
