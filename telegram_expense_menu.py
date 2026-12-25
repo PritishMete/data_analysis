@@ -19,6 +19,7 @@ Choose a topic
 
 Record a purchase
 Send “Spent 80 on lunch” for a preview
+Mixed purchase? Reply with each amount in order, like 60, 30. Review both topics before saving.
 /expense 80 lunch · Debit
 /income 500 refund · Credit
 /save REF · Confirm using the latest preview reference

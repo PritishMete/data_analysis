@@ -192,8 +192,8 @@ def _save(db, owner, entries, book="Slice"):
                 r,
                 owner=owner,
                 entry=str(uuid4()),
-                book=book,
-                category=saved_category(book, r["category"]),
+                book=r.get("split_topic", book),
+                category=saved_category(r.get("split_topic", book), r["category"]),
                 kind="income" if r["paise"] > 0 else "expense",
                 occurred=datetime.fromisoformat(r["occurred"]).date(),
                 paise=abs(r["paise"]),
@@ -245,6 +245,8 @@ def _ledger(db, row, command, note, sent, *, chat=False):
             if draft.get("needs_choice") and command == "/balance":
                 return "Choose a topic with /topics before checking its balance."
             book = draft["ledger"]
+        if draft and draft.get("split_states") and command == "/save":
+            book = draft["ledger"]
         balance, has_opening = slice_state(db, owner, book)
     if command == "/balance":
         if balance is None:
@@ -264,11 +266,20 @@ def _ledger(db, row, command, note, sent, *, chat=False):
             return "Read-only preview. Nothing added. Use /cancel to see saved entries."
         if not hmac.compare_digest(draft["id"].encode(), note.upper().encode()):
             return "Use the /save command from your latest preview."
-        if draft["balance"] != balance or draft["opening"] != has_opening:
+        if not draft.get("split_states") and (draft["balance"] != balance or draft["opening"] != has_opening):
             raise NoteError(
                 "Your balance changed. Send the note again to review the new total."
             )
         entries = draft["entries"]
+        if draft.get("split_states"):
+            for name, state in draft["split_states"].items():
+                if list(slice_state(db, owner, name)) != state:
+                    raise NoteError("Balance changed. Review the purchase again.")
+            _save(db, owner, entries, book)
+            for name in draft["split_states"]:
+                ensure_topic(db, owner, name)
+            db.execute(text("UPDATE personal_finance.telegram_access SET draft=NULL WHERE singleton"))
+            return f"Saved {len(entries)} entries to My expenses. " + " · ".join(draft["split_states"])
         _save(db, owner, entries, book)
         _, slug = ensure_topic(db, owner, book)
         db.execute(
@@ -330,18 +341,16 @@ def _preview(db, row, book, entries, total, *, chat, intro="", choices=(), needs
         "total": total,
         "read_only": read_only,
     }
-    draft = _cipher(row).encrypt(json.dumps(details).encode()).decode()
-    db.execute(
-        text(
-            "UPDATE personal_finance.telegram_access SET draft=:draft WHERE singleton"
-        ),
-        {"draft": draft},
-    )
+    if needs_choice:
+        parts = re.split(r"\s+(?:and|&)\s+", entries[0]["description"], flags=re.I)
+        if len(parts) == len(choices):
+            details["parts"] = parts
+    _store_preview(db, row, details)
     if needs_choice:
         entry = entries[0]
         message = (f"Topic unclear · {money(abs(entry['paise']))} for {entry['description']}\n"
+                   + (_split_question(details) if details.get("parts") else "")
                    + "Choose one topic for the full amount · " + " or ".join(choices)
-                   + "\nFor a split, /cancel and send each amount separately."
                    + "\n/topics for other options. Nothing saved yet.")
         return {"message": review(message, details)}
     if chat and (len(entries) > 1 or read_only):
@@ -363,6 +372,60 @@ def _preview(db, row, book, entries, total, *, chat, intro="", choices=(), needs
             message += "\nOther options · " + " or ".join(choices)
         message += "\n/topics for your list or /use Name to change this topic."
     return {"message": message, "confirmation": ref, "choices": details["choices"]}
+
+
+def _store_preview(db, row, details):
+    draft = _cipher(row).encrypt(json.dumps(details).encode()).decode()
+    db.execute(
+        text(
+            "UPDATE personal_finance.telegram_access SET draft=:draft WHERE singleton"
+        ),
+        {"draft": draft},
+    )
+
+
+def _split_question(draft):
+    return ("How much for " + " and how much for ".join(draft["parts"])
+            + "? Reply with amounts in that order, separated by commas, or label each amount.\n")
+
+
+def _split_reply(db, row, draft, raw):
+    parts = draft["parts"]
+    original = draft["entries"][0]
+    total = -original["paise"]
+    hint = f"Enter positive amounts totaling {money(total)}. " + _split_question(draft)
+    labels = "|".join(re.escape(part) for part in sorted(parts, key=len, reverse=True))
+    amount = r"(?:₹|Rs\.?|INR)?\s*([0-9]{1,12}(?:\.[0-9]{1,2})?)"
+    sep = r"(?:\s*(?:,|&|\+|\band\b)\s*|\s+)"
+    for order, pattern in (("label", rf"({labels})\s*[:=]?\s*{amount}"),
+                           ("value", rf"{amount}\s*(?:for\s+)?({labels})"),
+                           ("plain", amount)):
+        match = re.fullmatch(sep.join([pattern] * len(parts)), raw, re.I)
+        if match:
+            break
+    else:
+        return hint
+    values = match.groups()
+    if order != "plain":
+        pairs = zip(values[::2], values[1::2])
+        named = {label.casefold(): value for label, value in
+                 (pairs if order == "label" else ((b, a) for a, b in pairs))}
+        values = [named.get(part.casefold()) for part in parts]
+        if not all(values):
+            return hint
+    amounts = [int(v.partition(".")[0]) * 100 + int(v.partition(".")[2].ljust(2, "0"))
+               for v in values]
+    if min(amounts) <= 0 or sum(amounts) != total:
+        return f"That adds up to {money(sum(amounts))}. " + hint
+    entries = [dict(original, description=part, paise=-value, split_topic=name)
+               for part, value, name in zip(parts, amounts, draft["choices"])]
+    states = {name: list(slice_state(db, row.owner_id, name)) for name in draft["choices"]}
+    ref = secrets.token_hex(4).upper()
+    _store_preview(db, row, dict(draft, id=ref, entries=entries, split_states=states,
+                                  auto=False, needs_choice=False, ledger="Split", choices=[]))
+    lines = [f"{e['description']} · {e['split_topic']} · {money(e['paise'])}" for e in entries]
+    return _chat_reply({"message": "\n".join(["Review split", *lines, f"Total {money(total)}"]),
+                        "confirmation": ref})
 
 
 def _command(db, row, raw, now, *, chat=False):
@@ -636,6 +699,16 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
             # A delayed update from before this unlock cannot read or write.
             if msg["date"] < (test_start or row.grant_expires - _WINDOW):
                 return "That message was delayed. Send it again."
+            if row.draft and command not in ("/cancel", "/topics", "/save"):
+                pending = _read_draft(row)
+                if pending.get("split_states"):
+                    return f"Review the split above. Send /save {pending['id']} or /cancel."
+                if (pending.get("parts") and not raw.startswith("/") and command != "choose_topic"
+                        and not re.match(r"^[+-]\d+\s+[a-zA-Z]+$", raw)):
+                    if len(raw) > 500:
+                        return _split_question(pending)
+                    _renew_chat(db, row, now, schedule)
+                    return _split_reply(db, row, pending, raw)
             if command == "/topics":
                 draft = _read_draft(row)
                 page = int(raw.split()[1]) if " " in raw else 1
