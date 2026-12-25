@@ -11,6 +11,8 @@ def route_ledger(raw):
     """Return a named request before the generic expense or file planner."""
     line = raw.strip().rstrip(".?!").strip()
     flags = re.I
+    if line.lower() == "/use":
+        return "/use", "resume_auto", None
     if re.fullmatch(r"/ledgers|(?:show (?:me )?)?(?:my |all )?(?:ledgers|balances)", line, flags):
         return "/ledgers", "/ledgers", None
     if re.fullmatch(r"(?:show (?:me )?|check |what(?:'s| is) )?(?:my |your |the |current |entered )*balance", line, flags):

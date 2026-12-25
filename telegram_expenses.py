@@ -17,7 +17,7 @@ from sqlalchemy import text
 from expense_ledgers import balances, ensure_topic, saved_category, topics
 from telegram_ledger_routes import route_ledger
 from slice_ledger import Table, export_command, from_draft, saved
-from slice_notes import OPENING, NoteError, money, parse_note, preview, slice_state
+from slice_notes import OPENING, SPENDING, NoteError, money, parse_note, preview, slice_state
 
 _WINDOW = 300
 _CHAT = "chat-v1"
@@ -209,7 +209,10 @@ def _cipher(row):
 def current_view(db, row):
     if row.draft:
         return from_draft(json.loads(_cipher(row).decrypt(row.draft.encode())))
-    return saved(db, row.owner_id, row.active_ledger or "Slice")
+    if row.active_ledger:
+        return saved(db, row.owner_id, row.active_ledger)
+    books = list(balances(db, row.owner_id))
+    return saved(db, row.owner_id, books[0]) if len(books) == 1 else None
 
 
 def _ledger(db, row, command, note, sent, *, chat=False):
@@ -230,8 +233,12 @@ def _ledger(db, row, command, note, sent, *, chat=False):
         """),
             {"owner": owner},
         )
-    book = row.active_ledger or "Slice"
-    balance, has_opening = slice_state(db, owner, book)
+    book = row.active_ledger or ("Personal" if chat else "Slice")
+    if command in ("/balance", "/save"):
+        draft = json.loads(_cipher(row).decrypt(row.draft.encode())) if row.draft else None
+        if chat and not row.active_ledger and draft and draft.get("auto"):
+            book = draft["ledger"]
+        balance, has_opening = slice_state(db, owner, book)
     if command == "/balance":
         if balance is None:
             if row.draft:
@@ -239,11 +246,9 @@ def _ledger(db, row, command, note, sent, *, chat=False):
             return f"No {book} entries yet. Send an opening balance or a transaction."
         return f"{book} · {money(balance)} from your saved entries. This is not a bank feed."
 
-    cipher = _cipher(row)
     if command == "/save":
-        if not row.draft:
+        if not draft:
             return "No pending preview. Nothing added."
-        draft = json.loads(cipher.decrypt(row.draft.encode()))
         if draft.get("ledger", "Slice") != book:
             return "Ledger changed. Nothing added. Review the note again."
         if draft.get("read_only"):
@@ -255,8 +260,8 @@ def _ledger(db, row, command, note, sent, *, chat=False):
                 "Your balance changed. Send the note again to review the new total."
             )
         entries = draft["entries"]
-        ensure_topic(db, owner, book)
         _save(db, owner, entries, book)
+        _, slug = ensure_topic(db, owner, book)
         db.execute(
             text(
                 "UPDATE personal_finance.telegram_access SET draft=NULL WHERE singleton"
@@ -264,6 +269,8 @@ def _ledger(db, row, command, note, sent, *, chat=False):
         )
         message = f"Saved {len(entries)} entries to My expenses. {book} balance {money(slice_state(db, owner, book)[0])}."
         if chat:
+            if draft.get("auto"):
+                message += f" Use /{slug} to select this topic."
             message += "\n/ledger for daily balances · /sheet for a one-use link · /pdf or /image for a copy."
         return message
 
@@ -280,6 +287,20 @@ def _ledger(db, row, command, note, sent, *, chat=False):
             if sign not in note:
                 raise NoteError("Use /expense 80 lunch or /income 500 refund.")
     entries, total = parse_note(note, datetime.fromtimestamp(sent, _IST).date())
+    automatic = (chat and not row.active_ledger and total is None and len(entries) == 1
+                 and entries[0]["category"] == SPENDING and entries[0]["paise"] < 0)
+    intro = ""
+    if automatic:
+        from expense_classifier import suggest
+
+        proposed = suggest(db, owner, entries[0]["description"])
+        book = proposed or "Personal"
+        intro = "Suggested topic" if proposed else "Topic unclear. Default"
+    return _preview(db, row, book, entries, total, chat=chat, intro=intro)
+
+
+def _preview(db, row, book, entries, total, *, chat, intro=""):
+    balance, has_opening = slice_state(db, row.owner_id, book)
     read_only = entries[0]["category"] == OPENING and balance is not None
     if read_only and not chat:
         raise NoteError(
@@ -289,13 +310,14 @@ def _ledger(db, row, command, note, sent, *, chat=False):
     details = {
         "id": ref,
         "ledger": book,
+        "auto": bool(intro),
         "entries": entries,
         "balance": balance,
         "opening": has_opening,
         "total": total,
         "read_only": read_only,
     }
-    draft = cipher.encrypt(json.dumps(details).encode()).decode()
+    draft = _cipher(row).encrypt(json.dumps(details).encode()).decode()
     db.execute(
         text(
             "UPDATE personal_finance.telegram_access SET draft=:draft WHERE singleton"
@@ -314,7 +336,10 @@ def _ledger(db, row, command, note, sent, *, chat=False):
             ),
             "confirmation": ref,
         }
-    return {"message": preview(entries, total, balance, book=book), "confirmation": ref}
+    message = preview(entries, total, balance, book=book)
+    if intro:
+        message = f"{intro} · {message}\nSend /use Name to change this entry’s topic."
+    return {"message": message, "confirmation": ref}
 
 
 def _command(db, row, raw, now, *, chat=False):
@@ -407,8 +432,8 @@ def panel_action(engine, data):
 
 _LOCKED = "Expenses locked. Send /expenses for a new email code."
 _CHAT_HELP = (
-    "Send a topic name ending in Expense or use /use followed by any name. "
-    "Use /ledgers for balances or send -80 lunch. Review before saving. "
+    "Send -80 lunch for a topic suggestion. Use /use Name to choose a topic, "
+    "/use alone to resume suggestions or /ledgers for balances. Review before saving. "
     "Use /ledger for daily balances, /sheet for a temporary link or /pdf and /image for copies that stay in chat. "
     "Send /lock to end access now."
 )
@@ -519,6 +544,18 @@ def _select(db, row, name):
     return _access(db)
 
 
+def _chat_reply(result):
+    reply = result["message"]
+    if "confirmation" in result:
+        reply += f"\n\nSend /save {result['confirmation']} or /cancel. Nothing saved yet."
+    return Table(reply) if isinstance(result["message"], Table) else reply
+
+
+def _pending(row):
+    name = row.active_ledger or json.loads(_cipher(row).decrypt(row.draft.encode()))["ledger"]
+    return f"Pending {name} preview. Save it or /cancel before switching ledgers."
+
+
 def _chat_action(engine, msg, raw, command, schedule, book=None):
     with engine.begin() as db:
         row = _access(db)
@@ -572,6 +609,12 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
                 return "That message was delayed. Send it again."
             if command == "invalid_ledger":
                 return "Send /use followed by your topic. Names start with a letter and allow up to 24 letters, numbers, spaces or hyphens."
+            if command == "resume_auto":
+                if row.draft:
+                    return _pending(row)
+                row = _select(db, row, None)
+                _renew_chat(db, row, now, schedule)
+                return "Automatic topics on. Send a purchase like -80 lunch."
             if book:
                 names = topics(db, row.owner_id)
                 aliases = {slug: name for name, slug in names.items()}
@@ -580,7 +623,7 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
                     book = aliases.get(slug)
                     if not book:
                         if row.draft:
-                            return f"Pending {row.active_ledger or 'Slice'} preview. Save it or /cancel before switching ledgers."
+                            return _pending(row)
                         # Unknown shortcuts must never post to the previous topic.
                         return "No such shortcut in your ledgers. Use /ledgers or create a topic with /use Name."
                 elif command != "/use" and book not in names:
@@ -589,18 +632,17 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
                 _renew_chat(db, row, now, schedule)
                 return _summary(db, row)
             exports = ("/ledger", "/pdf", "/image", "/sheet")
-            if not book and not row.active_ledger and not row.draft:
-                if command in exports:
-                    names = list(balances(db, row.owner_id))
-                    if len(names) != 1:
-                        _renew_chat(db, row, now, schedule)
-                        return _summary(db, row)
-                    book = names[0]
-                elif command not in ("/save", "/cancel"):
-                    book = "Personal"
             if book and book != row.active_ledger:
                 if row.draft:
-                    return f"Pending {row.active_ledger or 'Slice'} preview. Save it or /cancel before switching ledgers."
+                    if command == "/use" and not row.active_ledger:
+                        draft = json.loads(_cipher(row).decrypt(row.draft.encode()))
+                        if draft.get("auto"):
+                            # A correction is a new review, never an implicit save or pin.
+                            result = _preview(db, row, book, draft["entries"], None,
+                                              chat=True, intro="Updated topic")
+                            _renew_chat(db, row, now, schedule)
+                            return _chat_reply(result)
+                    return _pending(row)
                 row = _select(db, row, book)
             if command == "/use":
                 _renew_chat(db, row, now, schedule)
@@ -610,7 +652,9 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
                 view = current_view(db, row)
                 if not view:
                     _renew_chat(db, row, now, schedule)
-                    return f"No {row.active_ledger or 'Slice'} entries yet. Send a note first."
+                    if not row.active_ledger:
+                        return _summary(db, row)
+                    return f"No {row.active_ledger} entries yet. Send a note first."
                 _renew_chat(db, row, now, schedule)
                 if command == "/ledger":
                     return view.table()
@@ -625,10 +669,7 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
             if "message" not in result:
                 return _CHAT_HELP
             _renew_chat(db, row, now, schedule)
-            reply = result["message"]
-            if "confirmation" in result:
-                reply += f"\n\nSend /save {result['confirmation']} or /cancel. Nothing saved yet."
-            return Table(reply) if isinstance(result["message"], Table) else reply
+            return _chat_reply(result)
 
     from firebase_authz.oracle_email import send_email
 
