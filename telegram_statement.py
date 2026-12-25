@@ -115,7 +115,7 @@ def render(attachment):
         rect(0, 0, width, 78, navy)
         rect(0, 0, 6, 78, "#41cbb7")
         label(24, 25, "INSIGHTFLOW    /    PERSONAL FINANCE", 9, True, "#89e5d5")
-        label(24, 57, "Slice ledger", 23, True, "#ffffff")
+        label(24, 57, data["ledger"] + " ledger", 23, True, "#ffffff", limit=540)
         label(596, 29, data["source"], 11, True, "#ffffff", True)
         label(
             596,
@@ -230,7 +230,8 @@ def deliver(owner, attachment):
             f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
             for k, v in fields.items()
         )
-        body += f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="slice-ledger.{ext}"\r\nContent-Type: {mime}\r\n\r\n'
+        slug = attachment.ledger.book.lower().replace(" ", "-")
+        body += f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{slug}-ledger.{ext}"\r\nContent-Type: {mime}\r\n\r\n'
         payload = body.encode() + blob + f"\r\n--{boundary}--\r\n".encode()
         conn = http.client.HTTPSConnection("api.telegram.org", timeout=8)
         try:

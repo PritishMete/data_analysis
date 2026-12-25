@@ -1,4 +1,4 @@
-"""Single-use, read-only Slice statement. GET has no side effects or private data."""
+"""Single-use, read-only personal statement. GET has no side effects or private data."""
 
 import base64
 import hashlib
@@ -173,7 +173,7 @@ dl>dt:nth-of-type(5),dl>dd:nth-of-type(5){color:#086960;border-top:2px solid #df
   tr.day-end td:first-child,tr.day-end td:last-child{grid-row:1;color:#08574e;min-width:0;font-size:14px}
   tr.day-end td:last-child{grid-column:2;text-align:right}
 }
-</style></head><body><main><small>INSIGHTFLOW &nbsp; / &nbsp; PRIVATE</small><h1>Slice ledger</h1>
+</style></head><body><main><small>INSIGHTFLOW &nbsp; / &nbsp; PRIVATE</small><h1 id="ledger">Private ledger</h1>
 <p id="status" role="status">Enter the separate code sent to your email. This read-only link works once.</p>
 <form><label for="otp">Sheet code</label><input required id="otp" type="password" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10">
 <button>Open ledger</button></form><div hidden id="view"><dl></dl>
@@ -204,6 +204,7 @@ form.onsubmit=async e=>{
     if(ended)return;
     if(!response.ok){info.textContent="Code or link unavailable. Check the email code, or request a new /sheet.";return;}
     const data=await response.json();
+    document.getElementById("ledger").textContent=data.ledger+" ledger";
     if(ended||document.hidden)return end();
     token="";form.hidden=true;
     for(const [k,v] of data.summary){cell(get("dl"),"dt",k);cell(get("dl"),"dd",v);}

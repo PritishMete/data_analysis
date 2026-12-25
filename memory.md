@@ -2,6 +2,14 @@
 
 ## Current verified state
 
+### Named personal ledgers
+
+My Expenses filters monthly rows and CSV by ledger. The paired chat uses
+/ledgers, /use Name and named statement requests. Previews, openings and
+exports belong to one ledger. See docs/personal-expenses.md for the optional
+expense_ledgers_v1 migration. Telegram test access requires separate opt-in
+and a fresh code. It ends with the website test, never on a sliding deadline.
+
 ### Telegram ledger review
 
 The owner-only chat supports deterministic spoken expense summaries, a

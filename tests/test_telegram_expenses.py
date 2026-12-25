@@ -130,6 +130,9 @@ def chat(monkeypatch):
             )
         )
         conn.exec_driver_sql(
+            "ALTER TABLE personal_finance.telegram_access ADD COLUMN active_ledger text"
+        )
+        conn.exec_driver_sql(
             "INSERT INTO personal_finance.telegram_access(singleton,owner_id,binding) VALUES(1,?,?)",
             (owner, bot.binding(owner, email)),
         )
@@ -457,7 +460,7 @@ def test_chat_end_to_end_without_panel(chat, monkeypatch):
     assert "Already unlocked" in send(code)
     draft = send(NOTE)
     assert "₹1,315.27" in draft and "Nothing saved yet" in draft
-    assert "No Slice" in send("/balance")
+    assert "No Personal" in send("/balance")
     assert "Saved 8" in send(save_cmd(draft))
     assert "Nothing added" in send(save_cmd(draft))
     assert "₹1,315.27" in send("/balance")
@@ -498,7 +501,7 @@ def test_chat_otp_cannot_reach_planner_or_panel(chat, monkeypatch):
     assert panel(db, action="request", initData=launch(app.token)) == {
         "error": "locked"
     }
-    assert "No Slice" in send("/balance")
+    assert "No saved entries" in send("/balance")
     assert "locked" in send("/lock")
     assert "locked" in send(code)
 
@@ -519,7 +522,7 @@ def test_chat_timeout_renews_supersedes_clears_and_notifies_once(chat, monkeypat
     assert telegram_timer.expire(db, send.deadlines[0])["status"] == "superseded"
     assert not notices
     now += 25
-    assert "No Slice" in send("/balance")
+    assert "No Personal" in send("/balance")
     assert send.deadlines[-1] == now + 300
     with pytest.raises(RuntimeError):
         telegram_timer.expire(db, send.deadlines[-1])
@@ -544,7 +547,7 @@ def test_chat_manual_lock_cancels_notice_even_at_limit(chat, monkeypatch):
     monkeypatch.setattr(telegram_timer, "_notify", lambda: pytest.fail("extra notice"))
     unlock(send, mail)
     for _ in range(28):
-        assert "No Slice" in send("/balance")
+        assert "No saved entries" in send("/balance")
     assert "expense chat limit reached" in send("/balance")
     assert "CSV" in send("/start")
     assert "locked" in send("/lock")
@@ -729,7 +732,7 @@ def test_sheet_needs_own_code_and_is_single_use(chat):
     data = json.loads(result["body"])
     assert data["rows"][-1][-1] == "₹2,500.63" and len(data["rows"]) == 8
     assert redeem(db, token, code)["statusCode"] == 403
-    assert "No Slice" in app.chat("/balance")
+    assert "No Personal" in app.chat("/balance")
 
 
 @pytest.mark.parametrize(
@@ -981,8 +984,8 @@ def test_expenses_unavailable_quota_does_not_increase_file_quota(chat, monkeypat
         assert send("Top 5 items", reply_to_message=previous) == "profile"
     assert "limit reached" in send("What about top 3?", reply_to_message=previous)
     unlock(send, mail)
-    assert "No Slice" in send("/balance")
-    assert "No Slice" in send("show my ledger")
+    assert "No saved entries" in send("/balance")
+    assert "No saved entries" in send("show my ledger")
     assert "Nothing saved yet" in send("-80 lunch")
     assert send("profile", document=previous["document"]) == ""
     assert len(mail) == 1 and len(profile_calls) == 10
@@ -1018,3 +1021,151 @@ def test_expense_quota_duplicate_global_and_next_day(chat, monkeypatch):
     monkeypatch.setattr(time, "time", lambda: now + 86400)
     assert "email" in send("/expenses")
     assert len(mail) == 1
+
+
+def test_named_ledgers_scope_chat_and_website(chat, monkeypatch):
+    app, mail, db, owner = chat
+    send = app.chat
+    monkeypatch.setattr(telegram_private, "_answer", lambda *_: pytest.fail("planner"))
+    for command in ("/use Picnic", "Bank statement", "/ledgers", "/ledger Bank"):
+        assert "locked" in send(command)
+    unlock(send, mail)
+    for book, command, opening, note in [
+        ("Slice", "/slice", 1000, "-20 snack"),
+        ("Bank", "Bank statement", 2000, "+10 salary"),
+        ("Picnic", "for picnic", 3000, "-50 taxi"),
+        ("Weekend Trip", "/use weekend trip", 4000, "-40 food"),
+    ]:
+        assert book in send(command)
+        preview = send(f"Opening balance {opening}\n{note}")
+        assert book in preview
+        assert book + " balance" in send(save_cmd(preview))
+    summary = send("/ledgers")
+    assert all(s in summary for s in ("Slice · ₹980.00", "Bank · ₹2,010.00",
+                                        "Picnic · ₹2,950.00", "Weekend Trip · ₹3,960.00"))
+    bank = send("show me my bank statement")
+    assert "salary" in bank and "Bank  /" in bank and "Day close" in bank
+    assert "taxi" not in bank and "snack" not in bank and "food" not in bank
+    assert "snack" in send("/ledger Slice")
+    assert "taxi" in send("Picnic ledger")
+    assert "₹3,960.00" in send("/balance Weekend Trip")
+    with db.begin() as conn:
+        month = conn.scalar(text("SELECT substr(occurred,1,7) FROM personal_finance.entries LIMIT 1"))
+        req = {"action": "list", "month": month}
+        sheet = json.loads(personal_expenses._sheet(conn, owner, req).body)
+        assert sheet["balances"] == {"Slice":98000,"Bank":201000,"Picnic":295000,"Weekend Trip":396000}
+        assert {r["ledger"] for r in sheet["entries"]} == set(sheet["balances"])
+        assert json.loads(personal_expenses._sheet(conn, str(uuid4()), req).body)["balances"] == {}
+
+
+def test_preview_cannot_be_saved_to_a_different_ledger(chat):
+    app, mail, db, owner = chat
+    send = app.chat
+    unlock(send, mail)
+    note = send("Picnic: -80 lunch")
+    assert "Picnic" in note
+    assert "Pending Picnic" in send("/bank")
+    assert "Pending Picnic" in send("/sheet Bank")
+    assert "Picnic balance -₹80.00" in send(save_cmd(note))
+    assert "No Bank" in send("Bank statement")
+    assert "Bank" in send("/income 50 refund")
+    assert "cleared" in send("/cancel")
+    assert "No Bank" in send("/balance")
+    assert "₹80.00" in send("/balance Picnic")
+    assert "locked" in send("/lock")
+    with db.begin() as conn:
+        assert conn.scalar(text("SELECT active_ledger FROM personal_finance.telegram_access")) is None
+        assert conn.scalar(text("SELECT ledger FROM personal_finance.entries")) == "Picnic"
+
+
+def test_named_sheet_and_statement_copies(chat):
+    import telegram_statement
+    import pypdfium2 as pdfium
+
+    app, mail, db, owner = chat
+    send = app.chat
+    unlock(send, mail)
+    for note in ("Slice: -70 medicine", "Bank: -70 lunch"):
+        assert "Saved 1" in send(save_cmd(send(note)))
+    link = send("/sheet Bank")
+    code = re.search(r"\b[0-9]{6,10}\b", mail[-1])[0]
+    data = json.loads(redeem(db, link.split("#")[-1], code)["body"])
+    assert data["ledger"] == "Bank" and data["rows"][0][1] == "lunch"
+    with db.begin() as conn:
+        view = bot.current_view(conn,bot._access(conn))
+    assert view.book == "Bank" and len(view.entries) == 1
+    with pdfium.PdfDocument(telegram_statement.render(telegram_statement.Attachment(view,"pdf"))) as pdf:
+        page = pdf[0].get_textpage().get_text_bounded()
+        assert "Bank ledger" in page and "medicine" not in page
+    assert telegram_statement.render(telegram_statement.Attachment(view,"image")).startswith(b"\x89PNG")
+
+
+def test_ledger_validation_and_website_category_isolation(chat):
+    app, mail, db, owner = chat
+    unlock(app.chat, mail)
+    assert "Names start" in app.chat("/use bad/name")
+    with db.begin() as conn:
+        entry = dict(action="add", id=str(uuid4()), kind="expense", category="Travel",
+                     description="Local bus", date="2026-04-21",month="2026-04",paise=5140)
+        with pytest.raises(ValueError):
+            personal_expenses._sheet(conn, owner, dict(entry,ledger="A"*25))
+        result = json.loads(personal_expenses._sheet(conn,owner,dict(entry,ledger="bank")).body)
+        assert result["balances"] == {"Bank":-5140}
+        edited = dict(entry,action="edit",revision=1,ledger="Slice",category="Food")
+        assert json.loads(personal_expenses._sheet(conn,owner,edited).body)["entries"][0]["ledger"] == "Bank"
+    assert "Local bus" in app.chat("bank statement")
+    assert "No Slice" in app.chat("/ledger Slice")
+
+
+def enable_chat_test(monkeypatch, owner, start):
+    import hashlib
+
+    digest = hashlib.sha256(f"{owner}:test@example.invalid".encode()).hexdigest()
+    for name in ("INSIGHTFLOW_EXPENSE_TEST", "INSIGHTFLOW_TELEGRAM_TEST"):
+        monkeypatch.setenv(name, f"{start}:{digest}")
+
+
+def test_chat_test_period_requires_code_and_cannot_extend_or_unlock_sheets(chat, monkeypatch):
+    app, mail, db, owner = chat
+    send = app.chat
+    now = start = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    enable_chat_test(monkeypatch, owner, start)
+    assert "locked" in send("/balance")
+    unlock(send, mail)
+    assert "Idle lock paused" in send("/expenses")
+    now += 601
+    assert "No saved entries" in send("check your entered balance")
+    assert "Using Slice" in send("for my slice account")
+    assert "Saved" in send(save_cmd(send("Picnic: -25 bus")))
+    link = send("/sheet Picnic")
+    code = re.search(r"\b[0-9]{6,10}\b", mail[-1])[0]
+    now += 301
+    assert redeem(db, link.split("#")[-1], code)["statusCode"] == 403
+    now = start + 86399
+    assert "Picnic" in send("/balance")
+    assert not send.deadlines
+    now += 1
+    assert "locked" in send("/balance")
+    unlock(send, mail)
+    assert send.deadlines == [now + 300]
+
+
+@pytest.mark.parametrize("mode", ["manual", "disabled", "wrong_user", "website_only"])
+def test_test_grant_is_owner_only_revocable_and_manually_lockable(chat, monkeypatch, mode):
+    app, mail, db, owner = chat
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    enable_chat_test(monkeypatch, "other" if mode == "wrong_user" else owner, now)
+    if mode == "website_only":
+        monkeypatch.delenv("INSIGHTFLOW_TELEGRAM_TEST")
+    send = app.chat
+    unlock(send, mail)
+    if mode in ("website_only", "wrong_user"):
+        assert send.deadlines == [now + 300]
+    elif mode == "manual":
+        assert "locked" in send("/lock")
+    else:
+        monkeypatch.delenv("INSIGHTFLOW_TELEGRAM_TEST")
+    now += 301
+    assert "locked" in send("/balance")

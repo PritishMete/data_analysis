@@ -17,7 +17,7 @@ from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
 from core.db import engine
-from slice_notes import slice_state
+from expense_ledgers import LEDGER_SQL, balances, ledger_name
 from firebase_authz.oracle_email import send_email
 from firebase_authz.supabase_auth import (
     AuthenticationRequired,
@@ -218,11 +218,16 @@ def _sheet(db, owner, data):
                 paise=_amount(data["paise"]),
             )
         if action == "add":
+            # A legacy website did not have a ledger picker.
+            default = "Slice" if args["category"] in {
+                "Slice / Opening", "Slice / Transfer", "Slice / Spending", "Slice / Income"
+            } else "Personal"
+            args["ledger"] = ledger_name(data.get("ledger", default))
             result = db.execute(
                 text("""
                 INSERT INTO personal_finance.entries
-                  (owner_id,entry_id,occurred,kind,category,description,paise)
-                VALUES(:owner,:entry,:occurred,:kind,:category,:description,:paise)
+                  (owner_id,entry_id,occurred,kind,category,description,paise,ledger)
+                VALUES(:owner,:entry,:occurred,:kind,:category,:description,:paise,:ledger)
                 ON CONFLICT(owner_id,entry_id) DO NOTHING
             """),
                 args,
@@ -256,8 +261,8 @@ def _sheet(db, owner, data):
         args,
     ).scalar_one_or_none()
     rows = db.execute(
-        text("""
-        SELECT entry_id,occurred,kind,category,description,paise,revision
+        text(f"""
+        SELECT entry_id,occurred,kind,category,description,paise,revision,{LEDGER_SQL} AS book
         FROM personal_finance.entries WHERE owner_id=:owner AND occurred>=:start AND occurred<:end
         ORDER BY occurred DESC, entry_id LIMIT 5001
     """),
@@ -266,6 +271,7 @@ def _sheet(db, owner, data):
     entries = [
         {
             "id": str(r.entry_id),
+            "ledger": r.book,
             "date": str(r.occurred),
             "kind": r.kind,
             "category": r.category,
@@ -277,8 +283,9 @@ def _sheet(db, owner, data):
     ]
     if len(entries) > 5000:
         raise OverflowError
-    balance, _ = slice_state(db, owner)
-    return _response(200, budget=budget or 0, entries=entries,
+    totals = balances(db, owner)
+    balance = totals.get("Slice")
+    return _response(200, budget=budget or 0, entries=entries, balances=totals,
                      **({"slice_paise": balance} if balance is not None else {}))
 
 

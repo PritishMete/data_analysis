@@ -80,18 +80,34 @@ class Ledger {
     );
   }
 
+  static String book(Fields row) =>
+      row['ledger'] as String? ??
+      ((row['category'] as String).startsWith('Slice / ')
+          ? 'Slice'
+          : 'Personal');
+
+  Ledger forLedger(String? name) => name == null
+      ? this
+      : Ledger(
+          rows.where((row) => book(row) == name).toList(),
+          0,
+          slicePaise: name == 'Slice' ? slicePaise : null,
+        );
+
   final List<Fields> rows;
   final int budget;
   final int? slicePaise;
   static bool _cashFlow(Fields row) =>
-      row['category'] != 'Slice / Opening' &&
-      row['category'] != 'Slice / Transfer';
+      row['category'] != '${book(row)} / Opening' &&
+      row['category'] != '${book(row)} / Transfer';
   int get spent => _total('expense');
   int get income => _total('income');
   int get transfersIn => _transfers('income');
   int get transfersOut => _transfers('expense');
   int _transfers(String kind) => rows
-      .where((r) => r['kind'] == kind && r['category'] == 'Slice / Transfer')
+      .where(
+        (r) => r['kind'] == kind && r['category'] == '${book(r)} / Transfer',
+      )
       .fold<int>(0, (sum, r) => sum + (r['paise'] as int));
   int _total(String kind) => rows
       .where((r) => r['kind'] == kind && _cashFlow(r))
@@ -111,12 +127,14 @@ class Ledger {
       return '"${safe.replaceAll('"', '""')}"';
     }
 
-    final out = StringBuffer('\uFEFFDate,Type,Category,Description,INR\r\n');
+    final out = StringBuffer(
+      '\uFEFFDate,Type,Category,Description,INR,Ledger\r\n',
+    );
     for (final row in rows) {
       out.write(
         '${row['date']},${row['kind']},${cell(row['category'])},${cell(row['description'])},',
       );
-      out.write('${rupees(row['paise'], plain: true)}\r\n');
+      out.write('${rupees(row['paise'], plain: true)},${cell(book(row))}\r\n');
     }
     return Uint8List.fromList(utf8.encode(out.toString()));
   }

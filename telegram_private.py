@@ -46,7 +46,7 @@ def _reply(status=200, owner=None, message=None, *, expenses=False):
                 **(
                     {
                         "reply_markup": {
-                            "keyboard": [["/expenses", "/balance"], ["/cancel", "/lock"]],
+                            "keyboard": [["/expenses", "/balance"], ["/ledgers", "/ledger"], ["/cancel", "/lock"]],
                             "resize_keyboard": True,
                             "is_persistent": True,
                         }
@@ -200,15 +200,15 @@ def handle(event, engine, *, schedule=None):
                 "Hi, I'm InsightFlow, your private data analyst.\n\n"
                 + _HELP
                 + "\n\nSend /expenses to unlock expenses by email here in chat. "
-                "Use /ledger, /sheet, /pdf or /image while unlocked. Telegram keeps message history. Use /lock before switching chats "
-                "or I lock after 5 minutes without an expense command.",
+                "Choose /bank, /slice, /personal or /use Picnic. List with /ledgers. Use /ledger, /sheet, /pdf or /image while unlocked. Telegram keeps message history. Use /lock before switching chats "
+                "or I normally lock after 5 minutes without an expense command.",
                 expenses=True,
             )
         caption = str(msg.get("caption") or "").strip()
         if msg.get("document") and (
             export_command(caption)
             or re.match(
-                r"^(?:/(?:verify|unlock|slice|save|income|expenses?|balance|lock|cancel|sheet|pdf|image|ledger)\b|\d{6,10}$)",
+                r"^(?:/(?:verify|unlock|slice|bank|personal|picnic|ledgers|use|save|income|expenses?|balance|lock|cancel|sheet|pdf|image|ledger)\b|\d{6,10}$)",
                 caption, re.I
             )
         ):
