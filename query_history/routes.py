@@ -21,10 +21,20 @@ def _verified_scope(request: Request) -> tuple[str, str]:
     these values before a memory request can reach this router.
     """
     claims = getattr(request.state, "verified_claims", None)
-    principal_id = str(getattr(request.state, "firebase_uid", "") or "").strip()
-    workspace_id = str(getattr(request.state, "workspace_id", "") or "").strip()
-    if not isinstance(claims, dict) or not principal_id or not workspace_id:
+    requested_workspace = str(getattr(request.state, "workspace_id", "") or "").strip()
+    if not isinstance(claims, dict) or not requested_workspace:
         raise HTTPException(status_code=401, detail="Authenticated workspace context is required.")
+    from firebase_authz.supabase_provider import authorization_context
+
+    context = authorization_context(claims, requested_workspace)
+    if not context.get("workspace_authorized"):
+        raise HTTPException(status_code=403, detail="Authenticated workspace access is required.")
+    principal_id = str(context.get("principal_id") or "").strip()
+    workspace_id = str(context.get("workspace_id") or "").strip()
+    if not principal_id or not workspace_id or workspace_id != requested_workspace:
+        raise HTTPException(status_code=403, detail="Authenticated workspace access is required.")
+    request.state.user_id = principal_id
+    request.state.verified_workspace_id = workspace_id
     return principal_id, workspace_id
 
 
