@@ -3485,6 +3485,14 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
           });
           return;
         }
+        if (action == 'dataset_profile') {
+          if (!mounted) return;
+          setState(() {
+            isSearchingChat = false;
+            chatHistory.add({'sender': 'system', 'text': localResult['message']});
+          });
+          return;
+        }
         if (action == 'supply_summary') {
           var note = '';
           if (dataSourceMode != DataSourceMode.uploadedFile) {

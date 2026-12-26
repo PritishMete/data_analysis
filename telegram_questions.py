@@ -24,8 +24,20 @@ _MONTHS = {
 }
 
 
+_QUERY_TYPOS = {
+    "shw": "show", "hw": "how", "mny": "many",
+    "debitss": "debits", "debtis": "debits", "deibts": "debits",
+    "credtis": "credits", "credts": "credits", "expnses": "expenses",
+    "expences": "expenses", "transactons": "transactions", "totl": "total",
+}
+
+
+def _read_question(raw):
+    return re.sub(r"\b[a-z]+\b", lambda m: _QUERY_TYPOS.get(m[0], m[0]), raw.lower())
+
+
 def question(raw):
-    q = raw.lower()
+    q = _read_question(raw)
     return (
         not q.startswith("/")
         and bool(
@@ -126,7 +138,7 @@ def reconcile(rows):
 
 
 def answer(db, row, raw):
-    q = re.sub(r"(?<=\d),(?=\d)", "", raw.lower().replace("–", "-").replace("—", "-"))
+    q = re.sub(r"(?<=\d),(?=\d)", "", _read_question(raw).replace("–", "-").replace("—", "-"))
     history = memory.read(row)
     if q in {"forget context", "clear context", "/forget"}:
         memory.write(db, row, [])
@@ -142,7 +154,7 @@ def answer(db, row, raw):
         return "Ask a ledger question first, for example: Show my debits under 500."
     books = list(balances(db, row.owner_id))
     named = [
-        b for b in books if re.search(r"(?<!\w)" + re.escape(b.lower()) + r"(?!\w)", q)
+        b for b in books if re.search(r"(?<!\w)" + re.escape(b.lower()) + r"(?!\w)", raw.lower())
     ]
     book = (
         named[0]

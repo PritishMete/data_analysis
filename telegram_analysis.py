@@ -3,6 +3,7 @@
 import asyncio
 import csv
 import io
+import re
 import zipfile
 from xml.etree.ElementTree import ParseError
 
@@ -195,7 +196,63 @@ def _aggregate(decision, frame):
     )
 
 
+# Closed grammar shared with private_profile.dart. No question leaves Lambda.
+_PROFILE_WORDS = set("""please show tell me give list describe check count find report what is are there how many number of the total and in for each per by this dataset data file sheet table with rows columns missing values cells null blank empty fields records also do we have it has does my can you a breakdown""".split())
+_PROFILE_ALIASES = {
+  'shw': 'show',
+  'sho': 'show',
+  'hw': 'how',
+  'mny': 'many',
+  'manny': 'many',
+  'hwo': 'how',
+  'mnay': 'many',
+  'rws': 'rows',
+  'row': 'rows',
+  'roes': 'rows',
+  'col': 'columns',
+  'cols': 'columns',
+  'column': 'columns',
+  'colums': 'columns',
+  'coloumns': 'columns',
+  'colmns': 'columns',
+  'collumns': 'columns',
+  'colomns': 'columns',
+  'cloumns': 'columns',
+  'mising': 'missing',
+  'missng': 'missing',
+  'missin': 'missing',
+  'misssing': 'missing',
+  'missign': 'missing',
+  'misisng': 'missing',
+  'valus': 'values',
+  'value': 'values',
+  'vaues': 'values',
+  'vales': 'values',
+  'adn': 'and',
+  'eahc': 'each',
+  'datset': 'dataset',
+}
+
+
+def _profile_question(question):
+    if len(question) > 350 or re.search(r"[^a-zA-Z\s?.,!]", question):
+        return False
+    words = {_PROFILE_ALIASES.get(w, w) for w in re.findall("[a-z]+", question.lower())}
+    return words <= _PROFILE_WORDS and ("missing" in words or {"rows", "columns"} <= words)
+
+
 def analyze(question, frame):
+    if _profile_question(question):
+        lines = [f"{len(frame):,} rows · {len(frame.columns)} columns", "Missing values"]
+        for name, series in frame.items():
+            missing = series.isna() | series.astype(str).str.strip().eq("")
+            line = f"{str(name)[:60]}: {missing.sum()}"
+            if sum(map(len, lines)) + len(lines) + len(line) > 1900:
+                lines.append("… additional columns omitted")
+                break
+            lines.append(line)
+        return "\n".join(lines)
+
     from query_router import PlanError, _run_router_agent
 
     if not strict_enabled():
