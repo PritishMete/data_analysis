@@ -188,7 +188,8 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
             # misclassify fixed route names as resource IDs.
             return await call_next(request)
         schema_metadata = request.url.path.startswith("/v2/schema-intelligence/")
-        if schema_metadata:
+        memory_request = request.url.path == "/v2/conversation-memory"
+        if schema_metadata or memory_request:
             # FastAPI binds the dataset path parameter. The router authorizes that
             # dataset and any linked originals after this workspace capability check.
             policy = ("analysis.run", False)
@@ -282,7 +283,7 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
                 request.state.verified_claims = claims
             elif is_multipart_upload:
                 provider_authorize(claims, workspace_id, "dataset.upload", None)
-            if schema_metadata:
+            if schema_metadata or memory_request:
                 request.state.verified_claims = claims
             request.state.firebase_uid = uid
             request.state.workspace_id = workspace_id
