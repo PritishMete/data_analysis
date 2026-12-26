@@ -130,6 +130,16 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
         assert before == snapshot()
         print("CHECK invitation mailbox complete")
 
+    def denied_section(session, expected=403, *, workspace="workspace-a", **extra):
+        body = {"location_id": "branch-a", "name": "Denied section", **extra}
+        auth = headers(session) if session else {}
+        auth["X-InsightFlow-Workspace-ID"] = workspace
+        before = state()
+        response = api.post("/v1/authz/management/sections", headers=auth, json=body)
+        print("CHECK section contract", expected, response.status_code)
+        assert response.status_code == expected
+        assert state() == before
+
     def self_reads(session, status):
         for route in ("me", "membership"):
             path = "/v1/authz/" + route
@@ -626,11 +636,14 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
         assert result.status_code == 200
         assert [r["location_id"] for r in result.json()["locations"]] == ["branch-b"]
         denied_actions()
+        denied_section(member)
         # Migration 0031 retired employee. Use a current non-management role.
         change("""UPDATE organizational_assignments SET location_id='branch-a',role_id='data_analyst'
                   WHERE assignment_id='assignment-b';
                   UPDATE member_roles SET role_id='data_analyst' WHERE principal_id='person-b'""")
         denied_actions()
+        denied_section(member)
+        denied_section(member, 422, role_id="organization_owner", permissions=["users.manage"])
         change("""UPDATE organizational_assignments SET role_id='branch_head'
                   WHERE assignment_id='assignment-b';
                   UPDATE member_roles SET role_id='branch_head' WHERE principal_id='person-b'""")
@@ -703,6 +716,10 @@ def test_session(postgres_engine, monkeypatch, tmp_path):
             manager_upload_lifecycle()
             from tools.local_publication_case import verify_publication
             verify_publication(postgres_engine, monkeypatch, tmp_path, signup, headers, member, owner, viewer)
+            denied_section(None, 401)
+            denied_section(viewer)
+            denied_section(member, workspace="workspace-z")
+            denied_section(member, 422, organization_id="org-z")
             transition_checks()
             dispatch_matrix(member, 204)
             dispatch_matrix(member, 403, "workspace-z")

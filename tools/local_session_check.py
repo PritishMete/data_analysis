@@ -82,6 +82,14 @@ def run():
                "SUPABASE_PUBLISHABLE_KEY": "local-only", "DATABASE_URL": "",
                "AUTHZ_TEST_DATABASE_URL":
                    f"postgresql+psycopg://postgres:{pw}@127.0.0.1:{port}/insightflow_authz_test"}
+        # Separate local PostgreSQL 17 rehearsal exercises MAINTAIN and restores ACLs.
+        acl = subprocess.run([sys.executable, "-m", "pytest", "-q", "--tb=no",
+                              "tests/test_authz_assignment_index_postgres.py",
+                              "-k", "reviewed_browser_acl_roundtrip"], env=env,
+                             capture_output=True, text=True, timeout=180)
+        if acl.returncode or "1 passed" not in acl.stdout:
+            raise RuntimeError("Local ACL roundtrip failed")
+        print("CHECK local ACL roundtrip passed")
         result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-s", "--tb=no",
                                  "tools/local_session_case.py"], env=env, capture_output=True,
                                 text=True, timeout=600)

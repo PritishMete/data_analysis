@@ -1572,3 +1572,94 @@ def test_diagnostic_owner_http_scope_and_export(postgres_engine, monkeypatch):
         db.execute(text("UPDATE organization_members SET status='removed' WHERE principal_id='person-a'"))
     for path in paths:
         denied(path, owner, 409)
+
+
+@pytest.fixture
+def isolated_acl_connection():
+    # Keep the shared test database exactly as it was for later integration suites.
+    _assert_disposable_test_url(DATABASE_URL)
+    engine = create_engine(DATABASE_URL)
+    try:
+        with engine.connect() as db:
+            transaction = db.begin()
+            try:
+                db.exec_driver_sql("ALTER SCHEMA public RENAME TO preserved_acl_fixture")
+                db.exec_driver_sql("CREATE SCHEMA public")
+                for role in ("anon", "authenticated", "service_role"):
+                    if not db.scalar(text("SELECT 1 FROM pg_roles WHERE rolname=:role"), {"role": role}):
+                        db.exec_driver_sql(f"CREATE ROLE {role} NOLOGIN")
+                yield db
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_reviewed_browser_acl_roundtrip(isolated_acl_connection):
+    """Reconstruct the hosted ACL shape only on disposable relations."""
+    from sqlalchemy.exc import DBAPIError
+
+    folder = ROOT / "tools" / "production_review"
+    forward = (folder / "browser_acl.sql").read_text(encoding="utf-8")
+    rollback = (folder / "browser_acl_rollback.sql").read_text(encoding="utf-8")
+    tables = "api_rate_limit_buckets approved_employees audit_events authorization_requests authorization_resources branch_email_settings column_role_detections dataset_authorization dataset_change_proposals dataset_relationships delegations duplicate_column_pairs identity_bindings insightflow_schema_migrations invitations locations management_assignment_requests member_roles organization_members organizational_assignments organizations permissions plan_cache_invalidations principals query_history resource_grants role_permissions roles sections working_copy_assignments working_copy_authorization workspaces".split()
+    sequences = "column_role_detections_id_seq dataset_columns_id_seq dataset_relationships_id_seq dataset_rows_row_id_seq duplicate_column_pairs_id_seq plan_cache_invalidations_id_seq query_history_id_seq".split()
+    db = isolated_acl_connection
+    for name in tables:
+        db.exec_driver_sql(f"CREATE TABLE public.{name} (id integer)")
+        db.exec_driver_sql(f"ALTER TABLE public.{name} ENABLE ROW LEVEL SECURITY")
+        db.exec_driver_sql(f"GRANT ALL ON public.{name} TO anon, authenticated, service_role")
+    for name in sequences:
+        db.exec_driver_sql(f"CREATE SEQUENCE public.{name}")
+        db.exec_driver_sql(f"GRANT ALL ON SEQUENCE public.{name} TO anon, authenticated, service_role")
+    db.exec_driver_sql("GRANT SELECT(id) ON public.organization_members TO service_role")
+    db.exec_driver_sql("CREATE TABLE public.datasets (id integer)")
+    db.exec_driver_sql("ALTER TABLE public.datasets ENABLE ROW LEVEL SECURITY")
+    db.exec_driver_sql("GRANT SELECT ON public.datasets TO authenticated")
+    db.exec_driver_sql("""CREATE POLICY sample ON public.datasets FOR SELECT TO authenticated
+        USING (EXISTS (SELECT FROM public.dataset_authorization)
+           AND EXISTS (SELECT FROM public.resource_grants))""")
+    db.exec_driver_sql("GRANT USAGE ON SCHEMA public TO anon, authenticated")
+
+    def acl():
+        return db.exec_driver_sql("""SELECT relname, relrowsecurity, a.grantor, a.grantee,
+            a.privilege_type, a.is_grantable FROM pg_class c,
+            LATERAL aclexplode(c.relacl) a WHERE relnamespace='public'::regnamespace
+            ORDER BY 1,2,3,4,5,6""").all()
+
+    original = acl()
+    with db.begin_nested() as probe:
+        db.exec_driver_sql("REVOKE UPDATE ON SEQUENCE query_history_id_seq FROM authenticated")
+        changed = acl()
+        with pytest.raises(DBAPIError, match="ACL drift"):
+            with db.begin_nested():
+                db.exec_driver_sql(forward)
+        assert acl() == changed
+        probe.rollback()
+    db.exec_driver_sql(forward)
+    hardened = acl()
+    clients = set(db.scalars(text(
+        "SELECT oid FROM pg_roles WHERE rolname IN ('anon','authenticated')"
+    )))
+    assert [r for r in original if r[3] not in clients] == [r for r in hardened if r[3] not in clients]
+    assert db.scalar(text("SELECT has_column_privilege('service_role','public.organization_members','id','SELECT')"))
+    for role in ("anon", "authenticated"):
+        reads = db.execute(text("""SELECT relname FROM pg_class
+            WHERE relnamespace='public'::regnamespace AND relkind='r'
+              AND has_table_privilege(:role,oid,'SELECT')"""), {"role": role})
+        expected_reads = {"dataset_authorization", "resource_grants", "datasets"}
+        assert set(reads.scalars()) == (expected_reads if role == "authenticated" else set())
+        with db.begin_nested() as scope:
+            db.exec_driver_sql(f"SET LOCAL ROLE {role}")
+            if role == "authenticated":
+                assert db.exec_driver_sql("SELECT * FROM public.datasets").all() == []
+            for stmt in ("SELECT * FROM public.organization_members",
+                         "SELECT nextval('public.dataset_rows_row_id_seq')",
+                         "TRUNCATE public.invitations"):
+                with pytest.raises(DBAPIError) as denied:
+                    with db.begin_nested():
+                        db.exec_driver_sql(stmt)
+                assert denied.value.orig.sqlstate == "42501"
+            scope.rollback()
+    db.exec_driver_sql(rollback)
+    assert acl() == original
