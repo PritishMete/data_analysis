@@ -629,8 +629,10 @@ def main() -> int:
     if args.telegram_context_only:
         if "expense_ledgers_v1" not in applied:
             raise RuntimeError("Install private ledger support first.")
-        changed = _apply_private_module(engine, "telegram_context_v1.sql")
-        print("TELEGRAM_CONTEXT=" + ("APPLIED" if changed else "ALREADY_APPLIED"))
+        changed_context = _apply_private_module(engine, "telegram_context_v1.sql")
+        changed_memory = _apply_private_module(engine, "telegram_conversation_memory_v1.sql")
+        print("TELEGRAM_CONTEXT=" + ("APPLIED" if changed_context else "ALREADY_APPLIED"))
+        print("TELEGRAM_CONVERSATION_MEMORY=" + ("APPLIED" if changed_memory else "ALREADY_APPLIED"))
         return 0
     if args.expense_topics_only:
         if "expense_ledgers_v1" not in applied:

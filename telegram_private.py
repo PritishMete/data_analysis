@@ -199,6 +199,19 @@ def handle(event, engine, *, schedule=None):
         return _reply(200, owner, f"Daily {scope} limit reached. Try again after midnight UTC.")
     command = str(msg.get("text") or "").strip().casefold()
     try:
+        text_message = str(msg.get("text") or "").strip()
+        if not msg.get("document") and text_message.casefold() in {"/memory", "memory", "show memory"}:
+            from telegram_conversation_memory import recall
+            notes = recall(engine, owner)
+            return _reply(200, owner, "No saved conversation memory." if not notes else "Saved memory:\n" + "\n".join(f"• {n}" for n in notes[:20]))
+        if not msg.get("document") and text_message.casefold() in {"/forget-memory", "forget memory", "clear memory"}:
+            from telegram_conversation_memory import clear
+            clear(engine, owner)
+            return _reply(200, owner, "Telegram conversation memory cleared.")
+        if not msg.get("document") and text_message.casefold().startswith("remember "):
+            from telegram_conversation_memory import save
+            note = text_message[9:].strip(" :.-")
+            return _reply(200, owner, "Memory saved." if save(engine, owner, note) else "Nothing to remember.")
         if not msg.get("document") and command in {
             "/help", "help", "menu", "commands", "triggers", "show commands", "show all triggers"
         }:
