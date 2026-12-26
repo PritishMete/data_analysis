@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/auth/authenticated_http.dart';
+import '../analysis/private_recall.dart';
 import 'primary_key_answer.dart';
 import '../../core/config/backend_origin.dart';
 import '../../core/interop/excel_mutation_authorization.dart';
@@ -1963,6 +1964,19 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
       chatHistory.add({"sender": "user", "text": query});
       chatController.clear();
     });
+
+    final recall = recallRequest(query);
+    if (recall != null) {
+      final answer = await readMemory(recall);
+      if (!mounted) return;
+      setState(() {
+        isSearchingChat = false;
+        chatHistory.add({'sender': 'system', 'text': answer});
+      });
+      return;
+    }
+    final summary = memoryIntent(query);
+    if (summary != null) unawaited(rememberIntent(summary));
 
     // Managed rows stay server-side. Never calculate an answer from a preview.
     if (isManagedDatasetSession) {

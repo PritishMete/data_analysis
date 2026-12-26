@@ -51,7 +51,7 @@ jobs:
         env:
           IMAGE_URI: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
         run: |
-          aws lambda update-function-code \
+          aws lambda update-function-code --query 'Version' --output text \
             --function-name "$LAMBDA_FUNCTION" \
             --image-uri "$IMAGE_URI" \
             --publish

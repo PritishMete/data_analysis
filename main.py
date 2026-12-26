@@ -2814,6 +2814,8 @@ app.include_router(query_history_router)
 app.include_router(plan_cache_router)
 app.include_router(sql_cache_router)
 app.include_router(memory_engine_router)
+from memory_engine.private_chat import router as private_chat_router
+app.include_router(private_chat_router)
 app.include_router(secure_excel_router)
 app.include_router(personal_expenses_router)
 app.include_router(authz_router)
