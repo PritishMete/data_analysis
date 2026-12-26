@@ -3322,7 +3322,17 @@ class ManagedDatasetAccessWorkspaceState extends State<ManagedDatasetAccessWorks
           ).withManagementGlass()),
         if (!widget.readOnly && _analysisAllowed)
           _action('OPEN AI ANALYTICS', Icons.auto_awesome,
-            () => openInsightFlowAnalysis(context, initialView: 'AI_ANALYTICS', authorized: _analysisAllowed && !widget.readOnly),
+            // If the user has selected a managed dataset, preserve that
+            // selection through the same authorized working-copy handoff used
+            // by the dataset action panel.  The old top-level action opened a
+            // blank analyst and silently discarded the selected dataset.
+            selected == null
+                ? () => openInsightFlowAnalysis(
+                    context,
+                    initialView: 'AI_ANALYTICS',
+                    authorized: _analysisAllowed && !widget.readOnly,
+                  )
+                : _startWorking,
             active: true),
         if (_directoryFailed) _action('RETRY PEOPLE', Icons.refresh, _load),
         if (canManage && _directoryReady) _action('MANAGER UPLOAD GRANTS', Icons.admin_panel_settings_outlined, _grantManagerUpload),
