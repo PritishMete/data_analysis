@@ -3,6 +3,7 @@ import json
 from scripts.security.hosted.evidence_scaffold import build
 from scripts.security.hosted.preflight import aws, oracle, supabase
 from scripts.security.hosted.run_preflight import main
+from scripts.security.hosted.fixtures import PRODUCTION_PROJECT, plan, validate_target
 
 
 def test_preflights_fail_closed_without_configuration(monkeypatch):
@@ -35,3 +36,13 @@ def test_unified_runner_reports_blocked_and_nonzero(monkeypatch, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["overall"] == "BLOCKED"
     assert all(item["status"] == "BLOCKED" for item in payload["results"])
+
+
+def test_fixture_target_rejects_production_and_unknown_projects():
+    assert validate_target(PRODUCTION_PROJECT, "staging", PRODUCTION_PROJECT)[0] is False
+    assert validate_target("unknown", "staging", "other")[0] is False
+
+
+def test_fixture_plan_contains_all_existing_roles():
+    roles = {item.role for item in plan("phase32")}
+    assert roles == {"organization_owner", "branch_head", "manager", "team_lead", "employee", "external_viewer", "suspended", "revoked"}
