@@ -9,6 +9,7 @@ import '../../widgets/overlays/synthetic_data_confirmation_dialog.dart';
 import 'synthetic_data_result_decoder.dart';
 
 import 'delivery_query.dart';
+import 'private_profile.dart';
 import 'link_extraction.dart';
 
 @JS('executeSecureExcelQuery')
@@ -38,7 +39,7 @@ class SecureExcelLocalService {
   }
 
   static bool supportsQuery(String text) {
-    if (isLinkExtraction(text)) return true;
+    if (isProfileQuestion(text) || isLinkExtraction(text)) return true;
     final lower = text.trim().toLowerCase();
     if (isDeliveryAnalysis(text)) return true;
     if (RegExp(r'\b(median|mode|most common)\s+.+\s+by\s+').hasMatch(lower)) return true;
@@ -83,6 +84,13 @@ class SecureExcelLocalService {
     if (!kIsWeb) return {'success': false, 'route': 'operation', 'error': 'Secure Excel worksheet operations require the Office web host.'};
     if (sourceRows.length < 2 || sourceRows.first.isEmpty) return {'success': false, 'route': 'operation', 'error': 'Dataset is empty or has no header row.'};
     try {
+      if (isProfileQuestion(query)) {
+        return {
+          'success': true,
+          'operation': {'action': 'dataset_profile', 'source_mutated': false},
+          'message': profileAnswer(sourceRows),
+        };
+      }
       final lower = query.trim().toLowerCase();
       final synthetic = RegExp(r'\b(?:create|add|generate|make|fill|populate)\b').hasMatch(lower) &&
           (RegExp(r'\b(?:hypothetical|hypothesis|synthetic|simulated|simulation|fake|sample)\b').hasMatch(lower) || RegExp(r'\bjust\s+fill\b').hasMatch(lower)) &&
