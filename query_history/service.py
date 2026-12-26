@@ -63,6 +63,7 @@ class QueryHistoryService:
         rows_returned: int | None = None,
         dataset_id: str | None = None,
         organization_id: str | None = None,
+        principal_id: str | None = None,
         success: bool = True,
         error_message: str | None = None,
         planner_version: str | None = None,
@@ -70,6 +71,7 @@ class QueryHistoryService:
         entry = QueryHistory(
             dataset_id=dataset_id,
             organization_id=self._resolve_organization_id(dataset_id, organization_id),
+            principal_id=principal_id,
             schema_hash=self._resolve_schema_hash(dataset_id),
             user_query=user_query,
             intent=intent,
@@ -90,6 +92,7 @@ class QueryHistoryService:
         user_query: str,
         dataset_id: str | None = None,
         organization_id: str | None = None,
+        principal_id: str | None = None,
         intent: str | None = None,
         planner_version: str | None = None,
     ) -> "QueryExecutionTracker":
@@ -100,12 +103,13 @@ class QueryHistoryService:
             user_query=user_query,
             dataset_id=dataset_id,
             organization_id=organization_id,
+            principal_id=principal_id,
             intent=intent,
             planner_version=planner_version,
         )
 
-    def record_feedback(self, entry_id: int, feedback_score: int) -> QueryHistory | None:
-        return self.repository.set_feedback(entry_id, feedback_score)
+    def record_feedback(self, entry_id: int, feedback_score: int, *, organization_id: str | None = None) -> QueryHistory | None:
+        return self.repository.set_feedback(entry_id, feedback_score, organization_id=organization_id)
 
     def get_history(
         self,
@@ -124,10 +128,10 @@ class QueryHistoryService:
             limit=limit,
         )
 
-    def get_training_examples(self, *, schema_hash: str | None = None, only_successful: bool = True, limit: int = 5000) -> list[QueryHistory]:
+    def get_training_examples(self, *, schema_hash: str | None = None, organization_id: str | None = None, only_successful: bool = True, limit: int = 5000) -> list[QueryHistory]:
         """See QueryHistoryRepository.list_for_training — the entry point a
         future ML training job would call."""
-        return self.repository.list_for_training(schema_hash=schema_hash, only_successful=only_successful, limit=limit)
+        return self.repository.list_for_training(schema_hash=schema_hash, organization_id=organization_id, only_successful=only_successful, limit=limit)
 
     def find_reusable_plan(self, *, user_query: str, dataset_id: str | None) -> QueryHistory | None:
         """Deterministic exact-match lookup against past SUCCESSFUL runs —
@@ -160,6 +164,7 @@ class QueryExecutionTracker:
         user_query: str,
         dataset_id: str | None,
         organization_id: str | None,
+        principal_id: str | None,
         intent: str | None,
         planner_version: str | None = None,
     ):
@@ -167,6 +172,7 @@ class QueryExecutionTracker:
         self.user_query = user_query
         self.dataset_id = dataset_id
         self.organization_id = organization_id
+        self.principal_id = principal_id
         self.intent = intent
         self.planner_version = planner_version
 
@@ -233,6 +239,7 @@ class QueryExecutionTracker:
                 rows_returned=self.rows_returned,
                 dataset_id=self.dataset_id,
                 organization_id=self.organization_id,
+                principal_id=self.principal_id,
                 success=success,
                 error_message=error_message,
                 planner_version=self.planner_version,
