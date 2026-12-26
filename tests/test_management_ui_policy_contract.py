@@ -116,3 +116,12 @@ def test_organization_owner_analysis_permission_does_not_grant_original_upload()
     assert "analysis.run" in policy["capabilities"]
     assert "dataset.upload" not in policy["capabilities"]
     assert "dataset.upload.direct" not in policy["capabilities"]
+
+
+def test_analyst_is_a_non_management_member_role():
+    from firebase_authz.management_domain import _management_ui_policy
+
+    policy = _management_ui_policy("analyst")
+    assert policy["management_tier"] == "member"
+    assert policy["role_label"] == "Analyst"
+    assert policy["capabilities"] == []

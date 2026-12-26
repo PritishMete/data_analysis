@@ -618,6 +618,10 @@ class DelegationRequest(BaseModel):
     permissions: list[str]
     expires_at: int | None = None
 
+
+class DelegationRevokeRequest(BaseModel):
+    workspace_id: str
+
 @router.post("/approved-employees")
 def approved_employee(req: ApprovedEmployee, authorization: str = Header(default=None)):
     try:
@@ -660,6 +664,30 @@ def delegation(req: DelegationRequest, authorization: str = Header(default=None)
     except SupabaseAuthUnavailable as exc:
         raise HTTPException(503, "Supabase authentication is temporarily unavailable.") from exc
     except AuthenticationRequired as exc: raise HTTPException(401, str(exc))
+    except AuthzError as exc:
+        raise HTTPException(403, str(exc))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.post("/delegations/{delegation_id}/revoke")
+def delegation_revoke(
+    delegation_id: str,
+    req: DelegationRevokeRequest,
+    authorization: str = Header(default=None),
+):
+    try:
+        if os.environ.get("AUTHZ_PERSISTENCE_PROVIDER", "firebase").strip().lower() != "supabase":
+            raise AuthzError("Delegation revocation requires the configured Supabase authorization provider.")
+        claims = require_email_verified(verify_id_token(_token(authorization)))
+        from .supabase_provider import revoke_delegation as provider_revoke_delegation
+        return {"success": provider_revoke_delegation(
+            claims, req.workspace_id, delegation_id,
+        )}
+    except SupabaseAuthUnavailable as exc:
+        raise HTTPException(503, "Supabase authentication is temporarily unavailable.") from exc
+    except AuthenticationRequired as exc:
+        raise HTTPException(401, str(exc))
     except AuthzError as exc:
         raise HTTPException(403, str(exc))
     except ValueError as exc:
