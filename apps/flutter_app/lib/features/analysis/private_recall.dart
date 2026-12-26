@@ -43,11 +43,17 @@ String? recallRequest(String query) {
   if (q == '/forget') return 'clear';
   if (q == '/memory' ||
       RegExp(
-        r'what (did|have) i (ask|request)|previous question|first question|last question|do you remember',
+        r'what (did|have) i (ask|request|tell)|previous question|first question|last question|do you remember|what test label|what did i ask you to remember',
       ).hasMatch(q)) {
     return q;
   }
   return null;
+}
+
+String? memoryNote(String query) {
+  final match = RegExp(r'^remember(?: this)?(?: note| label)?\s*[:\-]?\s*(.+)$', caseSensitive: false)
+      .firstMatch(query.trim());
+  return match?.group(1)?.trim();
 }
 
 Uri get _uri => Uri.parse('$insightFlowBackendOrigin/v2/conversation-memory');
@@ -79,6 +85,16 @@ Future<void> rememberIntent(String label) {
   });
 }
 
+Future<void> rememberNote(String note) async {
+  final workspace = insightFlowWorkspaceId;
+  try {
+    final h = await authHeaders();
+    if (h['X-InsightFlow-Workspace-ID'] != workspace) return;
+    await http.post(_uri, headers: {...h, 'Content-Type': 'application/json'},
+        body: jsonEncode({'note': note})).timeout(const Duration(seconds: 12));
+  } catch (_) {}
+}
+
 Future<String> readMemory(String request) async {
   const unavailable =
       'Conversation memory is unavailable. Your local data is unchanged.';
@@ -102,18 +118,22 @@ Future<String> readMemory(String request) async {
         .timeout(const Duration(seconds: 12));
     if (workspace != insightFlowWorkspaceId || response.statusCode != 200)
       return unavailable;
-    final items = (jsonDecode(response.body) as List).map(
-      (r) => r['intent'] as String,
-    );
+    final items = (jsonDecode(response.body) as List)
+        .map((r) => Map<String, dynamic>.from(r as Map));
     return describeMemory(request, items, _failed);
   } catch (_) {
     return unavailable;
   }
 }
 
-String describeMemory(String request, Iterable<String> items, bool incomplete) {
+String describeMemory(String request, Iterable<Map<String, dynamic>> items, bool incomplete) {
   final topic = memoryIntent(request);
-  final matching = items
+  final notes = items.map((item) => item['note']?.toString()).whereType<String>();
+  if (notes.isNotEmpty && (topic == null || request.contains('remember') || request.contains('label'))) {
+    return '${incomplete ? 'The latest request may be missing. ' : ''}You asked me to remember: ${notes.first}.';
+  }
+  final matching = items.map((item) => item['intent']?.toString())
+      .whereType<String>()
       .map((key) => descriptions[key])
       .whereType<String>()
       .where((s) => topic == null || s.contains(descriptions[topic]!));

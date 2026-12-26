@@ -1977,6 +1977,8 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     }
     final summary = memoryIntent(query);
     if (summary != null) unawaited(rememberIntent(summary));
+    final note = memoryNote(query);
+    if (note != null && note.isNotEmpty) unawaited(rememberNote(note));
 
     // Managed rows stay server-side. Never calculate an answer from a preview.
     if (isManagedDatasetSession) {

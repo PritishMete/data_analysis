@@ -20,7 +20,8 @@ router = APIRouter(prefix="/v2/conversation-memory")
 class Summary(BaseModel):
     model_config = ConfigDict(extra="forbid")
     intent: Literal["missing", "shape", "shape_missing", "duplicates", "deduplicate",
-                    "median", "mean", "mode", "filter", "sort", "pivot"]
+                    "median", "mean", "mode", "filter", "sort", "pivot"] | None = None
+    note: str | None = None
 
 
 def encryption(scope):
@@ -39,9 +40,12 @@ def params(scope):
 
 @router.post("", status_code=204)
 def remember(item: Summary, scope=Depends(_verified_scope), db=Depends(get_db)):
+    if not item.intent and not item.note:
+        raise HTTPException(422, "A memory intent or note is required.")
     cipher, aad = encryption(scope)
     nonce = secrets.token_bytes(12)
-    blob = nonce + cipher.encrypt(nonce, item.intent.encode(), aad)
+    payload = json.dumps({'intent': item.intent, 'note': item.note}, ensure_ascii=False).encode()
+    blob = nonce + cipher.encrypt(nonce, payload, aad)
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:owner),hashtext(:workspace))"),
                    params(scope))
@@ -63,8 +67,15 @@ def recall(response: Response, scope=Depends(_verified_scope), db=Depends(get_db
         ORDER BY created_at DESC, id DESC LIMIT 100
     """), params(scope)).scalars()
     try:
-        return [Summary(intent=cipher.decrypt(b[:12], b[12:], aad).decode())
-                for b in map(bytes, rows)]
+        result = []
+        for b in map(bytes, rows):
+            payload = cipher.decrypt(b[:12], b[12:], aad).decode()
+            try:
+                value = json.loads(payload)
+            except json.JSONDecodeError:
+                value = {'intent': payload}
+            result.append(Summary(**value).model_dump(exclude_none=True))
+        return result
     except (InvalidTag, ValueError):
         raise HTTPException(503, "Memory verification failed.") from None
 
