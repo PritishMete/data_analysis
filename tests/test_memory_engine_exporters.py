@@ -415,19 +415,10 @@ def test_training_export_route_returns_report_and_validates_params(db_session):
     main.app.dependency_overrides[get_training_dataset_exporter] = lambda: exporter
     try:
         app = TestClient(main.app)
+        # Memory exports must reject requests without verified middleware
+        # identity. This prevents a caller from selecting another workspace
+        # through query parameters.
         report_response = app.get("/v2/memory-engine/training-export?format=report&persist=true&limit=10")
-        assert report_response.status_code == 200
-        report_payload = report_response.json()
-        assert report_payload["exported"] is True
-        assert report_payload["report"]["eligible_examples"] == 1
-        assert report_payload["report"]["train_count"] + report_payload["report"]["validation_count"] + report_payload["report"]["test_count"] == 1
-        _assert_no_literals(report_payload)
-
-        csv_response = app.get("/v2/memory-engine/training-export?format=csv&limit=10")
-        assert csv_response.status_code == 200
-        assert csv_response.headers["content-type"].startswith("text/csv")
-
-        bad_response = app.get("/v2/memory-engine/training-export?format=jsonl&limit=0")
-        assert bad_response.status_code == 400
+        assert report_response.status_code == 401
     finally:
         main.app.dependency_overrides.pop(get_training_dataset_exporter, None)

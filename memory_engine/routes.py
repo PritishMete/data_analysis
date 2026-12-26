@@ -11,7 +11,7 @@
 # means changing that one function, not any route body.
 # ─────────────────────────────────────────────────────────────────────────────
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
@@ -19,6 +19,7 @@ from datasets.repository import DatasetRepository
 from datasets.routes import get_dataset_repository
 from query_history.repository import QueryHistoryRepository
 from query_history.routes import get_query_history_repository
+from query_history.routes import _verified_scope
 
 from .exporters import SUPPORTED_EXPORT_FORMATS, TrainingDatasetExporter
 from .service import AnalyticsMemoryEngine
@@ -98,10 +99,12 @@ async def similar_query(
     organization_id: str | None = None,
     schema_hash: str | None = None,
     min_confidence: float | None = None,
+    request: Request = None,
     engine: AnalyticsMemoryEngine = Depends(get_memory_engine),
 ):
+    _principal_id, workspace_id = _verified_scope(request)
     match = engine.find_similar_query(
-        user_query=user_query, dataset_id=dataset_id, organization_id=organization_id,
+        user_query=user_query, dataset_id=dataset_id, organization_id=workspace_id,
         schema_hash=schema_hash, min_confidence=min_confidence,
     )
     if match is None:
@@ -116,10 +119,12 @@ async def best_sql(
     organization_id: str | None = None,
     schema_hash: str | None = None,
     min_confidence: float | None = None,
+    request: Request = None,
     engine: AnalyticsMemoryEngine = Depends(get_memory_engine),
 ):
+    _principal_id, workspace_id = _verified_scope(request)
     sql = engine.find_best_sql(
-        user_query=user_query, dataset_id=dataset_id, organization_id=organization_id,
+        user_query=user_query, dataset_id=dataset_id, organization_id=workspace_id,
         schema_hash=schema_hash, min_confidence=min_confidence,
     )
     return BestSqlResponse(hit=sql is not None, generated_sql=sql)
@@ -132,10 +137,12 @@ async def best_pipeline(
     organization_id: str | None = None,
     schema_hash: str | None = None,
     min_confidence: float | None = None,
+    request: Request = None,
     engine: AnalyticsMemoryEngine = Depends(get_memory_engine),
 ):
+    _principal_id, workspace_id = _verified_scope(request)
     pipeline = engine.find_best_pipeline(
-        user_query=user_query, dataset_id=dataset_id, organization_id=organization_id,
+        user_query=user_query, dataset_id=dataset_id, organization_id=workspace_id,
         schema_hash=schema_hash, min_confidence=min_confidence,
     )
     return BestPipelineResponse(hit=pipeline is not None, python_pipeline=pipeline)
@@ -145,9 +152,11 @@ async def best_pipeline(
 async def feedback(
     query_history_id: int,
     payload: FeedbackRequest,
+    request: Request,
     engine: AnalyticsMemoryEngine = Depends(get_memory_engine),
 ):
-    entry = engine.record_feedback(query_history_id, payload.feedback_score)
+    _principal_id, workspace_id = _verified_scope(request)
+    entry = engine.history_repository.set_feedback(query_history_id, payload.feedback_score, organization_id=workspace_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"Query history entry #{query_history_id} not found.")
     return MemoryMatchOut(
@@ -183,6 +192,7 @@ async def export_training_dataset(
     limit: int = 5000,
     persist: bool = False,
     output_dir: str | None = None,
+    request: Request = None,
     exporter: TrainingDatasetExporter = Depends(get_training_dataset_exporter),
 ):
     """Privacy-safe, structure-only export of query_history for future ML use.
@@ -191,6 +201,10 @@ async def export_training_dataset(
     The exporter applies the shared TrainingExportPolicy, so the route never
     bypasses the privacy gate or returns raw query/sql text.
     """
+    _principal_id, workspace_id = _verified_scope(request)
+    # The workspace is derived from verified middleware state. A supplied
+    # organization_id is ignored so it cannot broaden the export scope.
+    organization_id = workspace_id
     fmt = format.lower()
     if fmt not in SUPPORTED_EXPORT_FORMATS:
         raise HTTPException(

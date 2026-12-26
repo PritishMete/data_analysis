@@ -1,5 +1,5 @@
 # query_history/routes.py
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from core.db import get_db
@@ -11,6 +11,21 @@ from .schemas import FeedbackUpdate, QueryHistoryCreate, QueryHistoryOut
 from .service import QueryHistoryService
 
 query_history_router = APIRouter(prefix="/v2/query-history", tags=["query-history"])
+
+
+def _verified_scope(request: Request) -> tuple[str, str]:
+    """Return the authenticated principal and workspace from middleware state.
+
+    Identity and workspace are deliberately not accepted from query strings or
+    request bodies. The auth middleware must verify the bearer token and set
+    these values before a memory request can reach this router.
+    """
+    claims = getattr(request.state, "verified_claims", None)
+    principal_id = str(getattr(request.state, "firebase_uid", "") or "").strip()
+    workspace_id = str(getattr(request.state, "workspace_id", "") or "").strip()
+    if not isinstance(claims, dict) or not principal_id or not workspace_id:
+        raise HTTPException(status_code=401, detail="Authenticated workspace context is required.")
+    return principal_id, workspace_id
 
 
 def get_query_history_repository(db: Session = Depends(get_db)) -> QueryHistoryRepository:
@@ -30,6 +45,7 @@ def get_query_history_service(
 @query_history_router.post("", response_model=QueryHistoryOut)
 async def log_query(
     payload: QueryHistoryCreate,
+    request: Request,
     service: QueryHistoryService = Depends(get_query_history_service),
 ):
     """Manual/explicit logging endpoint. For AUTOMATIC logging wrapped around
@@ -38,6 +54,7 @@ async def log_query(
     the class docstring on QueryExecutionTracker in service.py, and
     INTEGRATION.md for where to drop it into query_router.py/command_agent.py.
     """
+    _principal_id, workspace_id = _verified_scope(request)
     return service.log_execution(
         user_query=payload.user_query,
         intent=payload.intent,
@@ -47,7 +64,7 @@ async def log_query(
         execution_time_ms=payload.execution_time_ms,
         rows_returned=payload.rows_returned,
         dataset_id=payload.dataset_id,
-        organization_id=payload.organization_id,
+        organization_id=workspace_id,
         success=payload.success,
         error_message=payload.error_message,
         planner_version=payload.planner_version,
@@ -56,15 +73,16 @@ async def log_query(
 
 @query_history_router.get("", response_model=list[QueryHistoryOut])
 async def list_query_history(
-    organization_id: str | None = None,
     dataset_id: str | None = None,
     success: bool | None = None,
     planner_version: str | None = None,
     limit: int = 50,
+    request: Request = None,
     service: QueryHistoryService = Depends(get_query_history_service),
 ):
+    _principal_id, workspace_id = _verified_scope(request)
     return service.get_history(
-        organization_id=organization_id,
+        organization_id=workspace_id,
         dataset_id=dataset_id,
         success=success,
         planner_version=planner_version,
@@ -77,6 +95,7 @@ async def export_training_examples(
     schema_hash: str | None = None,
     only_successful: bool = True,
     limit: int = 5000,
+    request: Request = None,
     service: QueryHistoryService = Depends(get_query_history_service),
 ):
     """Bulk export shaped for a future ML training job — see
@@ -85,16 +104,19 @@ async def export_training_examples(
     like this one"), which is exactly the grouping key a model generalizing
     across datasets would want to train on.
     """
-    return service.get_training_examples(schema_hash=schema_hash, only_successful=only_successful, limit=limit)
+    _principal_id, workspace_id = _verified_scope(request)
+    return service.get_training_examples(schema_hash=schema_hash, organization_id=workspace_id, only_successful=only_successful, limit=limit)
 
 
 @query_history_router.patch("/{entry_id}/feedback", response_model=QueryHistoryOut)
 async def submit_feedback(
     entry_id: int,
     payload: FeedbackUpdate,
+    request: Request,
     service: QueryHistoryService = Depends(get_query_history_service),
 ):
-    entry = service.record_feedback(entry_id, payload.feedback_score)
+    _principal_id, workspace_id = _verified_scope(request)
+    entry = service.record_feedback(entry_id, payload.feedback_score, organization_id=workspace_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"Query history entry #{entry_id} not found.")
     return entry

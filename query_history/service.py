@@ -104,8 +104,8 @@ class QueryHistoryService:
             planner_version=planner_version,
         )
 
-    def record_feedback(self, entry_id: int, feedback_score: int) -> QueryHistory | None:
-        return self.repository.set_feedback(entry_id, feedback_score)
+    def record_feedback(self, entry_id: int, feedback_score: int, *, organization_id: str | None = None) -> QueryHistory | None:
+        return self.repository.set_feedback(entry_id, feedback_score, organization_id=organization_id)
 
     def get_history(
         self,
@@ -124,10 +124,10 @@ class QueryHistoryService:
             limit=limit,
         )
 
-    def get_training_examples(self, *, schema_hash: str | None = None, only_successful: bool = True, limit: int = 5000) -> list[QueryHistory]:
+    def get_training_examples(self, *, schema_hash: str | None = None, organization_id: str | None = None, only_successful: bool = True, limit: int = 5000) -> list[QueryHistory]:
         """See QueryHistoryRepository.list_for_training — the entry point a
         future ML training job would call."""
-        return self.repository.list_for_training(schema_hash=schema_hash, only_successful=only_successful, limit=limit)
+        return self.repository.list_for_training(schema_hash=schema_hash, organization_id=organization_id, only_successful=only_successful, limit=limit)
 
     def find_reusable_plan(self, *, user_query: str, dataset_id: str | None) -> QueryHistory | None:
         """Deterministic exact-match lookup against past SUCCESSFUL runs —

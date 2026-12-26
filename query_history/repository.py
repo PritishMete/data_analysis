@@ -18,8 +18,10 @@ class QueryHistoryRepository:
     def get_by_id(self, entry_id: int) -> QueryHistory | None:
         return self.db.get(QueryHistory, entry_id)
 
-    def set_feedback(self, entry_id: int, feedback_score: int) -> QueryHistory | None:
+    def set_feedback(self, entry_id: int, feedback_score: int, *, organization_id: str | None = None) -> QueryHistory | None:
         entry = self.get_by_id(entry_id)
+        if entry is not None and organization_id is not None and entry.organization_id != organization_id:
+            return None
         if entry is not None:
             entry.feedback_score = feedback_score
             self.db.commit()
@@ -51,6 +53,7 @@ class QueryHistoryRepository:
         self,
         *,
         schema_hash: str | None = None,
+        organization_id: str | None = None,
         only_successful: bool = True,
         limit: int = 5000,
     ) -> list[QueryHistory]:
@@ -65,6 +68,8 @@ class QueryHistoryRepository:
         stmt = select(QueryHistory)
         if schema_hash is not None:
             stmt = stmt.where(QueryHistory.schema_hash == schema_hash)
+        if organization_id is not None:
+            stmt = stmt.where(QueryHistory.organization_id == organization_id)
         if only_successful:
             stmt = stmt.where(QueryHistory.success.is_(True))
         stmt = stmt.order_by(QueryHistory.created_at.desc()).limit(limit)
