@@ -711,22 +711,84 @@ def test_diagnostic_http_claim_is_single_winner_under_concurrency(postgres_engin
         assert dict(event_row) == {"organization_id": "concurrent-org", "user_principal_id": "concurrent-principal", "session_id": created["support_reference"]}
 
 
-def test_dataset_control_table_migration_removes_only_client_truncate(postgres_engine):
+CONTROL_TABLES = (
+    "identity_bindings",
+    "organization_members",
+    "member_roles",
+    "organizational_assignments",
+    "dataset_authorization",
+    "resource_grants",
+    "working_copy_authorization",
+    "working_copy_assignments",
+    "manager_dataset_upload_grants",
+    "dataset_change_proposals",
+)
+
+
+@pytest.mark.parametrize("client_role", ["anon", "authenticated"])
+def test_control_relation_administration_denied(postgres_engine, client_role):
+    """Exercise all ten migrated relations in rollback-only savepoints."""
+    from sqlalchemy.exc import DBAPIError
+
     runner.apply_pending(postgres_engine)
-    tables = (
-        "identity_bindings",
-        "organization_members",
-        "member_roles",
-        "organizational_assignments",
-        "dataset_authorization",
-        "resource_grants",
-        "working_copy_authorization",
-        "working_copy_assignments",
-        "manager_dataset_upload_grants",
-        "dataset_change_proposals",
-    )
-    migration = (MIGRATIONS / "0046_restrict_dataset_control_table_privileges.sql").read_text(encoding="utf-8")
     with postgres_engine.begin() as conn:
+        for table in CONTROL_TABLES:
+            qualified = f"public.{table}"
+            first_column = conn.scalar(text(
+                "SELECT quote_ident(attname) FROM pg_attribute "
+                "WHERE attrelid=to_regclass(:name) AND attnum>0 AND NOT attisdropped "
+                "AND attgenerated='' AND attidentity='' ORDER BY attnum LIMIT 1"
+            ), {"name": qualified})
+            assert first_column
+            for operation in (
+                f"INSERT INTO {qualified} ({first_column}) SELECT NULL WHERE false",
+                f"UPDATE {qualified} SET {first_column}=DEFAULT WHERE false",
+                f"DELETE FROM {qualified} WHERE false",
+                f"TRUNCATE TABLE {qualified}",
+                f"ALTER TABLE {qualified} ADD COLUMN disposable_probe integer",
+            ):
+                with pytest.raises(DBAPIError) as denied:
+                    with conn.begin_nested():
+                        conn.exec_driver_sql(f"SET LOCAL ROLE {client_role}")
+                        conn.exec_driver_sql(operation)
+                assert denied.value.orig.sqlstate == "42501", (client_role, table, operation)
+            assert conn.scalar(text(
+                "SELECT relrowsecurity FROM pg_class WHERE oid=to_regclass(:name)"
+            ), {"name": qualified}), table
+
+
+@pytest.mark.parametrize("script", [
+    MIGRATIONS / "0046_restrict_dataset_control_table_privileges.sql",
+    MIGRATIONS.parent / "tools" / "reconcile_0046_forward.sql",
+])
+def test_dataset_control_table_migration_removes_only_client_truncate(postgres_engine, script):
+    runner.apply_pending(postgres_engine)
+    tables = CONTROL_TABLES
+    migration = script.read_text(encoding="utf-8")
+    with postgres_engine.begin() as conn:
+        # Rehearse the observed nine-of-ten effective permission pattern.
+        exposed = set(tables) - {"manager_dataset_upload_grants"}
+        for name in sorted(exposed):
+            conn.exec_driver_sql(f"GRANT TRUNCATE ON public.{name} TO anon, authenticated")
+
+        def check_effective(expected):
+            for role in ("anon", "authenticated"):
+                actual = set(conn.scalars(text("""
+                    SELECT relname FROM pg_class
+                    WHERE relnamespace='public'::regnamespace AND relname=ANY(:names)
+                      AND has_table_privilege(:role, oid, 'TRUNCATE')
+                """), {"names": list(tables), "role": role}))
+                assert actual == expected
+
+        check_effective(exposed)
+        rehearsal = conn.begin_nested()
+        conn.exec_driver_sql(migration)
+        check_effective(set())
+        conn.exec_driver_sql(migration)
+        check_effective(set())
+        rehearsal.rollback()
+        check_effective(exposed)
+
         # Recreate broad historical grants on these disposable, migrated tables.
         for name in tables:
             conn.exec_driver_sql(f"GRANT TRUNCATE ON public.{name} TO PUBLIC, anon, authenticated, service_role")
@@ -783,3 +845,821 @@ def test_invitation_swipes(postgres_engine, monkeypatch):
     with pytest.raises(provider.AuthzError):
         act("here", False)
     assert sent == ["a@example.test"]
+
+
+def test_copy_delegation_requires_live_issuer_and_recipient_scope(postgres_engine):
+    from firebase_authz import supabase_provider as provider
+    from firebase_authz.management_domain import _permissions
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO sections(section_id,organization_id,location_id,name)
+            VALUES ('team-a','org-a','branch-a','A'), ('team-b','org-a','branch-a','B');
+            INSERT INTO member_roles(organization_id,principal_id,role_id)
+            VALUES ('org-a','person-a','branch_head'), ('org-a','person-b','team_lead');
+            UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+            UPDATE organizational_assignments SET role_id='team_lead',section_id='team-a'
+            WHERE assignment_id='assignment-b';
+            INSERT INTO authorization_resources(organization_id,resource_id,resource_type,owner_principal_id)
+            VALUES ('org-a','dataset-a','dataset','person-a');
+            INSERT INTO dataset_authorization(organization_id,dataset_id,owner_principal_id,location_id)
+            VALUES ('org-a','dataset-a','person-a','branch-a');
+            INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+            VALUES ('supabase','person-a','person-a');
+            INSERT INTO delegations(delegation_id,organization_id,workspace_id,team_lead_principal_id,
+                issuer_principal_id,issuer_assignment_id,lead_assignment_id,scope_location_id,scope_section_id,dataset_ids,permissions)
+            VALUES ('d','org-a','workspace-a','person-b','person-a','assignment-a','assignment-b','branch-a','team-a',
+                    '["dataset-a"]','["dataset.create_working_copy"]');
+        """))
+        for role in ("anon", "authenticated"):
+            assert not db.execute(text("""
+                SELECT has_table_privilege(:role, 'delegations', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+            """), {"role": role}).scalar_one()
+        assert db.execute(text("SELECT relrowsecurity FROM pg_class WHERE oid='delegations'::regclass")).scalar_one()
+
+        # Simulate a second permissive bucket policy in the disposable fixture.
+        db.execute(text("""
+            INSERT INTO storage.objects(bucket_id, name) VALUES ('managed-datasets','a'), ('other','b');
+            CREATE POLICY test_other_buckets ON storage.objects FOR SELECT TO authenticated USING (true);
+            SET LOCAL ROLE authenticated;
+        """))
+        assert db.execute(text("SELECT bucket_id FROM storage.objects")).scalars().all() == ["other"]
+        db.execute(text("RESET ROLE"))
+
+        def allowed(org="org-a", workspace="workspace-a", dataset="dataset-a"):
+            return provider._active_copy_delegation(db, org, workspace, "person-b", dataset)
+
+        assert allowed()
+        assert not allowed(org="other")
+        assert not allowed(workspace="other")
+        assert not allowed(dataset="other")
+        for change in (
+            "UPDATE delegations SET status='revoked'",
+            "UPDATE delegations SET expires_at=now()",
+            "UPDATE delegations SET issuer_assignment_id=NULL",
+            "UPDATE identity_bindings SET status='inactive'",
+            "DELETE FROM role_permissions WHERE permission_id='delegation.manage'",
+            "UPDATE organization_members SET status='suspended' WHERE principal_id='person-a'",
+            "UPDATE organization_members SET status='suspended' WHERE principal_id='person-b'",
+            "UPDATE organizational_assignments SET section_id='team-b' WHERE role_id='team_lead'",
+            "UPDATE organizational_assignments SET status='inactive' WHERE role_id='branch_head'",
+            "UPDATE dataset_authorization SET location_id=NULL",
+            "DELETE FROM member_roles WHERE role_id='branch_head'",
+        ):
+            savepoint = db.begin_nested()
+            db.execute(text(change))
+            assert not allowed(), change
+            savepoint.rollback()
+
+        db.execute(text("""
+            UPDATE organizational_assignments SET role_id='manager' WHERE assignment_id='assignment-a';
+            INSERT INTO member_roles(organization_id,principal_id,role_id) VALUES ('org-a','person-a','manager');
+            INSERT INTO role_permissions(role_id,permission_id) VALUES ('manager','users.manage')
+            ON CONFLICT DO NOTHING;
+        """))
+        permissions = _permissions(db, 'org-a', 'person-a')
+        assert 'users.manage' not in permissions
+        assert 'team_lead.request' in permissions
+
+
+def test_management_api_uses_current_scope_and_expiring_shares(postgres_engine, monkeypatch):
+    import time
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import routes, supabase_provider as provider, management_domain
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    sessions = sessionmaker(bind=postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessions)
+    monkeypatch.setattr(management_domain, "SessionLocal", sessions)
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+
+    def claims(subject):
+        return {"provider": "supabase", "uid": subject, "sub": subject, "email_verified": True}
+
+    monkeypatch.setattr(routes, "verify_id_token", claims)
+    app = FastAPI()
+    app.include_router(routes.router)
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer person-a", "X-InsightFlow-Workspace-ID": "workspace-a"}
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+            VALUES ('supabase','person-a','person-a'), ('supabase','person-b','person-b');
+            INSERT INTO member_roles(organization_id,principal_id,role_id)
+            VALUES ('org-a','person-a','manager'), ('org-a','person-b','external_viewer');
+            UPDATE organizational_assignments SET role_id='external_viewer' WHERE assignment_id='assignment-b';
+            INSERT INTO authorization_resources(organization_id,resource_id,resource_type,owner_principal_id)
+            VALUES ('org-a','dataset-a','dataset','person-a');
+            INSERT INTO dataset_authorization(organization_id,dataset_id,owner_principal_id,location_id)
+            VALUES ('org-a','dataset-a','person-a','branch-a');
+        """))
+    root = "/v1/authz"
+    status = {"workspace_id": "workspace-a", "target_uid": "person-b", "status": "suspended"}
+    assert client.post(root + "/membership/status", json=status).status_code == 401
+    assert client.post(root + "/membership/status", json=status, headers=headers).status_code == 403
+    approve = {"workspace_id": "workspace-a", "target_uid": "person-b", "employee_id": "EMP-B"}
+    assert client.post(root + "/approved-employees", json=approve, headers=headers).status_code == 403
+
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+            UPDATE member_roles SET role_id='branch_head' WHERE principal_id='person-a';
+            INSERT INTO locations(location_id,organization_id,name,branch_identifier)
+            VALUES ('branch-b','org-a','Branch B','BRANCH-B');
+            INSERT INTO delegations(delegation_id,organization_id,workspace_id,scope_location_id,team_lead_principal_id)
+            VALUES ('other','org-a','workspace-a','branch-b','person-b');
+        """))
+    snapshot = client.get(root + "/management", headers=headers)
+    assert snapshot.status_code == 200
+    assert snapshot.json()["delegations"] == []
+    assert management_domain.management_overview(claims("person-a"), "workspace-a")["actor"]["role_id"] == "branch_head"
+
+    viewer = claims("person-b")
+    def view():
+        return provider.authorize_dataset(viewer, "workspace-a", "dataset-a", "dataset.view_original")
+
+    with pytest.raises(provider.AuthzError):
+        view()
+    grant = {"workspace_id": "workspace-a", "resource_id": "dataset-a", "target_uid": "person-b",
+             "permissions": ["dataset.view_original"], "expires_at": int(time.time()*1000)+60000}
+    assert client.post(root + "/resource-grants", json=grant, headers=headers).status_code == 200
+    assert view()["authorized"]
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE resource_grants SET expires_at=now()"))
+    with pytest.raises(provider.AuthzError):
+        view()
+    assert client.post(root + "/resource-grants", json=grant, headers=headers).status_code == 200
+    assert client.post(root + "/resource-grants", json={**grant, "permissions": [], "expires_at": None},
+                       headers=headers).status_code == 200
+    with pytest.raises(provider.AuthzError):
+        view()
+    assert client.post(root + "/resource-grants", json=grant, headers=headers).status_code == 200
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE organizational_assignments SET location_id='branch-b' WHERE principal_id='person-b'"))
+    assert client.post(root + "/approved-employees", json=approve, headers=headers).status_code == 403
+    assert client.post(root + "/membership/status", json=status, headers=headers).status_code == 403
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE organizational_assignments SET location_id='branch-a' WHERE principal_id='person-b'"))
+    assert client.post(root + "/membership/status", json=status, headers=headers).status_code == 200
+    with postgres_engine.connect() as db:
+        events = db.execute(text("""SELECT organization_id, actor_principal_id, metadata
+            FROM audit_events WHERE action='membership.status' AND outcome='succeeded'""")).all()
+        assert events == [("org-a", "person-a", {"workspace_id": "workspace-a",
+                          "target_principal_id": "person-b", "status": "suspended"})]
+    with pytest.raises(provider.AuthzError):
+        view()
+
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO sections(section_id,organization_id,location_id,name)
+            VALUES ('team-a','org-a','branch-a','A');
+            UPDATE organization_members SET status='active' WHERE principal_id='person-b';
+            UPDATE member_roles SET role_id='team_lead' WHERE principal_id='person-b';
+            UPDATE organizational_assignments SET role_id='team_lead', section_id='team-a'
+              WHERE principal_id='person-b';
+        """))
+    delegate = {"workspace_id": "workspace-a", "team_lead_uid": "person-b", "member_ids": [],
+                "dataset_ids": ["dataset-a"], "permissions": ["dataset.create_working_copy"]}
+    assert client.post(root + "/delegations", json={**delegate, "section_id": "other"},
+                       headers=headers).status_code == 403
+    result = client.post(root + "/delegations", json=delegate, headers=headers)
+    assert result.status_code == 200
+    assert provider.authorize_dataset(viewer, "workspace-a", "dataset-a", "dataset.create_working_copy")["authorized"]
+    assert client.post(root + "/delegations", json=delegate,
+                       headers={"Authorization": "Bearer person-b"}).status_code == 403
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE delegations SET status='revoked' WHERE delegation_id=:id"),
+                   {"id": result.json()["delegation_id"]})
+    with pytest.raises(provider.AuthzError):
+        provider.authorize_dataset(viewer, "workspace-a", "dataset-a", "dataset.create_working_copy")
+
+
+def test_privilege_reconciliation_and_future_defaults(postgres_engine):
+    engine = postgres_engine
+    with engine.begin() as conn:
+        conn.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role"))
+        conn.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated"))
+    runner.apply_pending(engine)
+    with engine.begin() as conn:
+        # Simulate the separate ledgers, preserving all existing objects.
+        conn.execute(text("DELETE FROM public.insightflow_schema_migrations WHERE left(version,4) BETWEEN '0042' AND '0047' OR left(version,4)='0050'"))
+        conn.execute(text("GRANT TRUNCATE ON public.roles, public.member_roles TO anon, authenticated, service_role"))
+        conn.execute(text("GRANT TRUNCATE ON public.audit_events TO PUBLIC"))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS public.query_history (id bigserial PRIMARY KEY)"))
+        conn.execute(text("GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated"))
+        before = conn.scalar(text("SELECT 'public.diagnostic_sessions'::regclass::oid"))
+        assert conn.scalar(text("SELECT has_table_privilege('anon','public.roles','TRUNCATE')"))
+    applied, _ = runner.apply_pending(engine)
+    assert [v[:4] for v in applied] == ["0042","0043","0044","0045","0046","0047","0050"]
+    assert runner.apply_pending(engine)[0] == []
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT 'public.diagnostic_sessions'::regclass::oid")) == before
+        conn.execute(text("CREATE TABLE public.future_test (id bigserial PRIMARY KEY)"))
+        for role in ("anon", "authenticated", "service_role"):
+            assert not conn.scalar(text("""
+                SELECT count(*) FROM pg_class
+                WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p')
+                  AND has_table_privilege(:role,oid,'TRUNCATE, TRIGGER, REFERENCES')
+            """), {"role":role})
+        for role in ("anon","authenticated"):
+            assert not conn.scalar(text("""
+                SELECT count(*) FROM pg_class
+                WHERE relnamespace='public'::regnamespace AND relkind='S'
+                  AND CASE WHEN relkind='S' THEN has_sequence_privilege(:role,oid,'SELECT, USAGE, UPDATE') ELSE false END
+            """), {"role":role})
+            assert not conn.scalar(text("""
+                SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace
+                AND prosecdef AND has_function_privilege(:role,oid,'EXECUTE')
+            """), {"role":role})
+        assert conn.scalar(text("SELECT has_table_privilege('authenticated','public.datasets','SELECT')"))
+        assert conn.scalar(text("SELECT has_table_privilege('service_role','public.roles','SELECT')"))
+
+
+def test_current_membership_on_invitation_execution(postgres_engine, monkeypatch):
+    """Exercise actual JWT verification with local keys, never a production session."""
+    import time
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from firebase_authz import routes, supabase_auth, supabase_provider as provider
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessionmaker(bind=postgres_engine))
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+    monkeypatch.setenv("SUPABASE_URL", "https://fixture.invalid")
+    monkeypatch.setenv("SUPABASE_AUTH_ISSUER", "https://fixture.invalid/auth/v1")
+    monkeypatch.setenv("SUPABASE_AUTH_AUDIENCE", "authenticated")
+    key = ec.generate_private_key(ec.SECP256R1())
+    jwks = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=key.public_key()))
+    monkeypatch.setattr(supabase_auth, "_jwks_client", lambda _: jwks)
+    monkeypatch.setattr(supabase_auth, "_fetch_supabase_user", lambda token, subject: {
+        "id": subject, "email_confirmed_at": "2026-01-01T00:00:00Z",
+    })
+    app = FastAPI()
+    app.include_router(routes.router)
+    client = TestClient(app)
+    session = str(uuid4())
+
+    def issue():
+        now = int(time.time())
+        return jwt.encode({
+            "sub": "head", "session_id": session, "jti": str(uuid4()), "iat": now,
+            "exp": now + 600, "iss": "https://fixture.invalid/auth/v1",
+            "aud": "authenticated", "role": "authenticated",
+        }, key, algorithm="ES256")
+
+    def revoke(token):
+        return client.post("/v1/authz/invitations/revoke",
+                           json={"workspace_id": "org-a", "invitation_id": "pending"},
+                           headers={"Authorization": "Bearer " + token}).status_code
+
+    def change(sql):
+        with postgres_engine.begin() as db:
+            db.execute(text(sql))
+
+    change("""
+        INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+            VALUES ('supabase','head','person-a');
+        INSERT INTO member_roles(organization_id,principal_id,role_id)
+            VALUES ('org-a','person-a','branch_head');
+        UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+        INSERT INTO locations(location_id,organization_id,name,branch_identifier)
+            VALUES ('branch-b','org-a','Branch B','BRANCH-B');
+        INSERT INTO invitations(invitation_id,organization_id,email,employee_id,role_id,location_id)
+            VALUES ('pending','org-a','pending@example.test','EMP-C','manager','branch-a');
+    """)
+    current = issue()
+    changes = [
+        ("organization_members", "status='suspended'", "status='active'"),
+        ("organization_members", "status='removed'", "status='active'"),
+        ("organization_members", "status='revoked'", "status='active'"),
+        ("organizational_assignments", "status='inactive'", "status='active'"),
+        ("organizational_assignments", "location_id='branch-b'", "location_id='branch-a'"),
+        ("member_roles", "role_id='manager'", "role_id='branch_head'"),
+        ("identity_bindings", "status='inactive'", "status='active'"),
+    ]
+    for table, disable, restore in changes:
+        change(f"UPDATE {table} SET {disable} WHERE principal_id='person-a'")
+        assert revoke(current) == 403, (table, disable)
+        assert revoke(issue()) == 403, (table, disable)
+        change(f"UPDATE {table} SET {restore} WHERE principal_id='person-a'")
+    with postgres_engine.connect() as db:
+        assert db.scalar(text("SELECT status FROM invitations WHERE invitation_id='pending'")) == "invited"
+        assert db.scalar(text("SELECT count(*) FROM audit_events WHERE action='invitation.revoke'")) == 0
+    assert revoke(current) == 200
+    assert revoke(issue()) == 403
+    with postgres_engine.connect() as db:
+        assert db.scalar(text("SELECT status FROM invitations WHERE invitation_id='pending'")) == "revoked"
+        assert db.scalar(text("""SELECT count(*) FROM audit_events WHERE action='invitation.revoke'
+            AND actor_principal_id='person-a' AND organization_id='org-a' AND outcome='succeeded'""")) == 1
+
+
+def test_direct_reapplication_preserves_scope_and_role_privileges(postgres_engine):
+    engine = postgres_engine
+    runner.apply_pending(engine)
+    _seed_manager_assignments(engine)
+    with engine.begin() as db:
+        db.execute(text("GRANT SELECT, INSERT, UPDATE, DELETE ON public.locations TO service_role"))
+        db.execute(text("CREATE TABLE IF NOT EXISTS public.query_history (id bigserial PRIMARY KEY)"))
+        db.execute(text("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role"))
+        db.execute(text("GRANT TRUNCATE ON public.locations TO PUBLIC,service_role"))
+        for _ in range(2):
+            for version in ("0049", "0050"):
+                db.exec_driver_sql(next(p for p in runner.migration_files()
+                                        if p.stem.startswith(version)).read_text(encoding="utf-8"))
+            assert db.scalar(text("SELECT count(*) FROM public.locations WHERE location_id='branch-a'")) == 1
+            for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                assert db.scalar(text("SELECT has_table_privilege('service_role','public.locations',:p)"),
+                                 {"p": privilege})
+            assert not db.scalar(text("""SELECT has_table_privilege('service_role','public.locations','TRUNCATE')
+                OR has_table_privilege('anon','public.locations','TRUNCATE')"""))
+            assert db.scalar(text("""SELECT count(*) FROM pg_policies
+                WHERE (schemaname,tablename,policyname) IN
+                (('public','resource_grants','current_resource_grant'),
+                 ('storage','objects','managed_archive_backend_only'))
+                AND permissive='RESTRICTIVE'""")) == 2
+            assert db.scalar(text("""SELECT has_sequence_privilege('service_role',
+                pg_get_serial_sequence('public.query_history','id'),'USAGE')"""))
+
+
+def test_inherited_privilege_aborts_without_changing_parent_role(postgres_engine):
+    from sqlalchemy.exc import DBAPIError
+
+    runner.apply_pending(postgres_engine)
+    sql = next(p for p in runner.migration_files() if p.stem.startswith("0050")).read_text(encoding="utf-8")
+    # All role changes are transaction-local to this disposable cluster.
+    with postgres_engine.connect() as db:
+        with db.begin() as transaction:
+            db.execute(text("CREATE ROLE fixture_parent_412 NOLOGIN"))
+            db.execute(text("GRANT fixture_parent_412 TO authenticated"))
+            db.execute(text("GRANT TRUNCATE ON public.locations TO fixture_parent_412"))
+            with pytest.raises(DBAPIError, match="Review inherited administrative privileges"):
+                with db.begin_nested():
+                    db.exec_driver_sql(sql)
+            assert db.scalar(text("SELECT has_table_privilege('fixture_parent_412','public.locations','TRUNCATE')"))
+            transaction.rollback()
+
+
+def test_invitation_role_and_organization_boundaries(postgres_engine, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import routes, supabase_provider as provider
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessionmaker(bind=postgres_engine))
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+    monkeypatch.setattr(routes, "verify_id_token", lambda uid: {
+        "provider": "supabase", "sub": uid, "uid": uid, "email_verified": True,
+    })
+    app = FastAPI()
+    app.include_router(routes.router)
+    client = TestClient(app)
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+              VALUES ('supabase','actor','person-a');
+            INSERT INTO sections(section_id,organization_id,location_id,name)
+              VALUES ('section-a','org-a','branch-a','A');
+            INSERT INTO organizations(organization_id,name,created_by_principal_id)
+              VALUES ('org-b','Second','person-b');
+            INSERT INTO locations(location_id,organization_id,name,branch_identifier)
+              VALUES ('branch-b','org-b','Second','SECOND-B');
+            INSERT INTO invitations(invitation_id,organization_id,email,employee_id,role_id,location_id)
+              VALUES ('same','org-a','first@example.test','EMP-X','manager','branch-a'),
+                     ('other','org-b','second@example.test','EMP-Y','manager','branch-b');
+        """))
+
+    def revoke(org, invite, authenticated=True):
+        return client.post("/v1/authz/invitations/revoke",
+                           headers={"Authorization": "Bearer actor"} if authenticated else {},
+                           json={"workspace_id": org, "invitation_id": invite}).status_code
+
+    assert revoke("org-a", "same", False) == 401
+    for role in ("manager", "team_lead", "data_analyst", "data_engineer", "business_analyst",
+                 "external_viewer", "organization_owner"):
+        with postgres_engine.begin() as db:
+            db.execute(text("DELETE FROM member_roles WHERE principal_id='person-a'"))
+            db.execute(text("""INSERT INTO member_roles(organization_id,principal_id,role_id)
+                VALUES ('org-a','person-a',:role)"""), {"role": role})
+            db.execute(text("""UPDATE organizational_assignments SET role_id=:role,
+                section_id=CASE WHEN :role='team_lead' THEN 'section-a' ELSE NULL END,
+                location_id=CASE WHEN :role='organization_owner' THEN NULL ELSE 'branch-a' END
+                WHERE assignment_id='assignment-a'"""), {"role": role})
+        assert revoke("org-b", "other") == 403
+        assert revoke("org-a", "other") == 403
+        assert revoke("org-a", "same") == (200 if role == "organization_owner" else 403)
+    with postgres_engine.connect() as db:
+        assert db.scalar(text("SELECT status FROM invitations WHERE invitation_id='other'")) == "invited"
+        assert db.scalar(text("SELECT count(*) FROM audit_events WHERE action='invitation.revoke'")) == 1
+
+
+def test_revocation_and_membership_rollback_on_audit_failure(postgres_engine, monkeypatch):
+    """Both writes must roll back if the success record cannot commit."""
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import supabase_provider as provider
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(provider, "SessionLocal", sessionmaker(bind=postgres_engine))
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            INSERT INTO identity_bindings(provider, provider_subject, principal_id)
+            VALUES ('supabase','head','person-a'), ('supabase','member','person-b');
+            INSERT INTO member_roles(organization_id,principal_id,role_id)
+            VALUES ('org-a','person-a','branch_head'), ('org-a','person-b','manager');
+            UPDATE organizational_assignments SET role_id='branch_head' WHERE assignment_id='assignment-a';
+            INSERT INTO invitations(invitation_id,organization_id,email,employee_id,role_id,location_id)
+            VALUES ('pending','org-a','pending@example.test','EMP-C','manager','branch-a');
+            ALTER TABLE audit_events ADD CONSTRAINT fixture_reject_event
+            CHECK (action NOT IN ('membership.status','invitation.revoke'));
+        """))
+    claims = {"provider": "supabase", "uid": "head", "sub": "head", "email_verified": True}
+    with pytest.raises(IntegrityError, match="fixture_reject_event"):
+        provider.set_membership_status(claims, "workspace-a", "member", "suspended")
+    with pytest.raises(IntegrityError, match="fixture_reject_event"):
+        provider.manage_invitation(claims, "org-a", "pending", revoke=True)
+    with postgres_engine.connect() as db:
+        assert db.scalar(text("SELECT status FROM organization_members WHERE principal_id='person-b'")) == "active"
+        assert db.scalar(text("SELECT status FROM invitations WHERE invitation_id='pending'")) == "invited"
+        assert db.scalar(text("SELECT count(*) FROM audit_events")) == 0
+
+
+def test_directory_http_role_transitions_and_scope(postgres_engine, monkeypatch):
+    """Keep one identity while the database changes role, branch and membership."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import management_domain, management_routes
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(management_domain, "SessionLocal", sessionmaker(bind=postgres_engine))
+    monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
+    monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
+
+    def verified_subject(token, require_email_verified):
+        assert token == "fixture" and require_email_verified
+        return {"sub": "actor", "uid": "actor", "email_verified": True, "provider": "supabase"}
+
+    monkeypatch.setattr(management_routes, "verify_supabase_access_token", verified_subject)
+    app = FastAPI()
+    app.include_router(management_routes.router)
+    client = TestClient(app)
+    prefix = "/v1/authz/management/"
+    headers = {"Authorization": "Bearer fixture", "X-InsightFlow-Workspace-ID": "workspace-a"}
+
+    def execute(sql, **params):
+        with postgres_engine.begin() as db:
+            db.execute(text(sql), params)
+
+    execute("""
+        INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+          VALUES ('supabase','actor','person-a');
+        INSERT INTO organizations(organization_id,name,created_by_principal_id)
+          VALUES ('org-z','Unrelated','person-b');
+        INSERT INTO workspaces(workspace_id,organization_id) VALUES ('workspace-z','org-z');
+        INSERT INTO locations(location_id,organization_id,name,branch_identifier)
+          VALUES ('branch-b','org-a','Branch B','BRANCH-B'),('branch-z','org-z','Unrelated','BRANCH-Z');
+        INSERT INTO sections(section_id,organization_id,location_id,name)
+          VALUES ('a1','org-a','branch-a','First'), ('a2','org-a','branch-a','Second'),
+                 ('b1','org-a','branch-b','Third'), ('z1','org-z','branch-z','Other');
+        INSERT INTO member_roles(organization_id,principal_id,role_id)
+          VALUES ('org-a','person-a','manager'), ('org-a','person-b','manager');
+        UPDATE organizational_assignments SET location_id='branch-b' WHERE assignment_id='assignment-b';
+    """)
+    execute("""
+        INSERT INTO audit_events(event_id,organization_id,actor_principal_id,action,outcome,metadata)
+        VALUES ('ea','org-a','person-a','fixture','success','{"location_id":"branch-a"}'),
+               ('eb','org-a','person-b','fixture','success','{"location_id":"branch-b"}'),
+               ('ez','org-z','person-b','fixture','success','{"location_id":"branch-z"}')
+    """)
+    routes = ("locations", "sections", "assignments", "people", "audit", "overview")
+    for route in routes:
+        assert client.get(prefix + route).status_code == 401
+
+    for role, locations, sections in (
+        ("organization_owner", {"branch-a", "branch-b"}, {"a1", "a2", "b1"}),
+        ("branch_head", {"branch-a"}, {"a1", "a2"}),
+        ("manager", {"branch-a"}, {"a1", "a2"}),
+        ("team_lead", {"branch-a"}, {"a1"}),
+    ):
+        execute("UPDATE member_roles SET role_id=:role WHERE principal_id='person-a'", role=role)
+        execute("""UPDATE organizational_assignments SET role_id=:role,
+            location_id=CASE WHEN :role='organization_owner' THEN NULL ELSE 'branch-a' END,
+            section_id=CASE WHEN :role='team_lead' THEN 'a1' ELSE NULL END
+            WHERE assignment_id='assignment-a'""", role=role)
+        for route, column, expected in (
+            ("locations", "location_id", locations),
+            ("sections", "section_id", sections),
+            ("people", "employee_id", {"EMP-A", "EMP-B"} if role == "organization_owner" else {"EMP-A"}),
+            ("assignments", "assignment_id", {"assignment-a", "assignment-b"}
+             if role == "organization_owner" else {"assignment-a"}),
+        ):
+            response = client.get(prefix + route, headers=headers)
+            assert response.status_code == 200, (role, route, response.status_code)
+            assert {row[column] for row in response.json()[route]} == expected, (role, route)
+            foreign = {**headers, "X-InsightFlow-Workspace-ID": "workspace-z"}
+            assert client.get(prefix + route, headers=foreign).status_code == 403
+
+        for route in ("overview", "audit"):
+            assert client.get(prefix + route, headers=foreign).status_code == 403
+        overview = client.get(prefix + "overview", headers=headers)
+        assert overview.status_code == 200
+        payload = overview.json()
+        assert payload["actor"]["role_id"] == role
+        assert payload["summary"]["location_count"] == len(locations)
+        assert {row["location_id"] for row in payload["locations"]} == locations
+        audit = client.get(prefix + "audit", headers=headers)
+        if role in {"organization_owner", "branch_head"}:
+            assert audit.status_code == 200
+            expected_events = {"ea", "eb"} if role == "organization_owner" else {"ea"}
+            assert {row["event_id"] for row in audit.json()["audit"]} == expected_events
+        else:
+            assert audit.status_code == 403
+
+    execute("UPDATE organizational_assignments SET section_id='a2' WHERE assignment_id='assignment-a'")
+    assert [s["section_id"] for s in client.get(prefix+"sections", headers=headers).json()["sections"]] == ["a2"]
+    for status in ("suspended", "removed", "revoked"):
+        execute("UPDATE organization_members SET status=:status WHERE principal_id='person-a'", status=status)
+        for route in routes:
+            assert client.get(prefix + route, headers=headers).status_code == 403
+
+    def location_state():
+        with postgres_engine.connect() as db:
+            return (
+                dict(db.execute(text("SELECT location_id, name FROM locations")).all()),
+                db.scalar(text("SELECT count(*) FROM audit_events")),
+            )
+
+    def write(method, suffix, expected_status, context):
+        before, events = location_state()
+        body = {"name": "Updated " + str(events)}
+        if method == "POST":
+            body["branch_identifier"] = "BRANCH-NEW"
+        response = client.request(method, prefix + "locations" + suffix, headers=context, json=body)
+        assert response.status_code == expected_status, (method, suffix, response.status_code)
+        after, updated_events = location_state()
+        if expected_status == 200:
+            expected = {**before, response.json()["location_id"]: body["name"]}
+            assert after == expected and updated_events == events + 1
+            if suffix:
+                assert response.json()["location_id"] == suffix[1:]
+            else:
+                assert len(after) == len(before) + 1
+        else:
+            assert (after, updated_events) == (before, events)
+
+    for method, suffix in (("POST", ""), ("PATCH", "/branch-a")):
+        write(method, suffix, 401, {})
+        write(method, suffix, 403, headers)  # revoked
+    execute("UPDATE organization_members SET status='active' WHERE principal_id='person-a'")
+    for role in ("data_analyst", "external_viewer", "team_lead", "manager", "branch_head", "organization_owner"):
+        execute("""UPDATE organizational_assignments SET role_id=:role,
+                     location_id=CASE WHEN :role='organization_owner' THEN NULL ELSE 'branch-a' END,
+                     section_id=CASE WHEN :role='team_lead' THEN 'a1' ELSE NULL END
+                     WHERE assignment_id='assignment-a';
+        """, role=role)
+        execute("UPDATE member_roles SET role_id=:role WHERE principal_id='person-a'", role=role)
+        write("POST", "", 403, foreign)
+        write("PATCH", "/branch-z", 403, headers)
+        write("PATCH", "/branch-a", 403, foreign)
+        write("PATCH", "/branch-b", 200 if role == "organization_owner" else 403, headers)
+        write("PATCH", "/branch-a", 200 if role in {"organization_owner", "branch_head"} else 403, headers)
+        write("POST", "", 200 if role == "organization_owner" else 403, headers)
+
+
+def test_diagnostic_owner_http_scope_and_export(postgres_engine, monkeypatch):
+    import csv
+    import io
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+    from firebase_authz import admin_diagnostics as diagnostics
+
+    runner.apply_pending(postgres_engine)
+    _seed_manager_assignments(postgres_engine)
+    monkeypatch.setattr(diagnostics, "SessionLocal", sessionmaker(bind=postgres_engine))
+
+    def identity(token, require_email_verified):
+        assert require_email_verified and token in {"owner", "manager"}
+        return {"sub": token, "email_verified": True}
+
+    monkeypatch.setattr(diagnostics, "verify_supabase_access_token", identity)
+    with postgres_engine.begin() as db:
+        db.execute(text("""
+            ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email TEXT;
+            UPDATE organizational_assignments SET role_id='organization_owner', location_id=NULL
+              WHERE assignment_id='assignment-a';
+            INSERT INTO member_roles(organization_id,principal_id,role_id)
+              VALUES ('org-a','person-a','organization_owner'),('org-a','person-b','manager');
+            INSERT INTO identity_bindings(provider,provider_subject,principal_id)
+              VALUES ('supabase','owner','person-a'),('supabase','manager','person-b');
+            INSERT INTO organizations(organization_id,name,created_by_principal_id)
+              VALUES ('org-z','Other','person-b');
+            INSERT INTO diagnostic_sessions(session_id,claimed_at,expires_at)
+              VALUES ('local',now(),now()+interval '1 hour'),('other',now(),now()+interval '1 hour');
+            INSERT INTO diagnostic_events(event_id,session_id,organization_id,user_principal_id,
+              branch_id,correlation_id,category,status)
+              VALUES ('ea','local','org-a','person-b','branch-a','reference-a','stage','started'),
+                     ('ez','other','org-z','person-b','branch-z','reference-z','stage','started');
+        """))
+
+    app = FastAPI()
+    app.include_router(diagnostics.router)
+    client = TestClient(app)
+    owner = {"Authorization": "Bearer owner"}
+    manager = {"Authorization": "Bearer manager"}
+    paths = ("overview", "users", "users/person-b/timeline", "support/search?q=reference",
+             "export", "export?format=csv", "audit")
+
+    def records():
+        with postgres_engine.connect() as db:
+            return tuple(db.execute(text("SELECT * FROM audit_events ORDER BY event_id")).all()), tuple(
+                db.execute(text("SELECT * FROM diagnostic_events ORDER BY event_id")).all())
+
+    def denied(path, headers, status):
+        before = records()
+        response = client.get("/v1/admin/" + path, headers=headers)
+        assert response.status_code == status, (path, response.status_code)
+        assert records() == before
+        assert "reference-a" not in response.text and "reference-z" not in response.text
+
+    for path in paths:
+        denied(path, {}, 401)
+        denied(path, manager, 403)
+        denied(path + ("&" if "?" in path else "?") + "organization_id=org-z", owner, 409)
+        response = client.get("/v1/admin/" + path, headers=owner)
+        assert response.status_code == 200
+        assert "reference-z" not in response.text
+        if path == "overview":
+            assert response.json() == {"organization_id": "org-a", "total_events": 1, "users": 1}
+        elif path == "users":
+            assert {r["principal_id"] for r in response.json()["users"]} == {"person-a", "person-b"}
+        elif path == "audit":
+            assert "diagnostic.report.exported" in {r["action"] for r in response.json()["audit"]}
+        else:
+            if path == "export?format=csv":
+                rows = list(csv.DictReader(io.StringIO(response.text)))
+            elif path == "export":
+                rows = response.json()
+            else:
+                rows = response.json()["events" if path.startswith("users/") else "references"]
+            assert [row["event_id"] for row in rows] == ["ea"]
+
+    from firebase_authz import company_admin_diagnostics as company
+    monkeypatch.setattr(company, "SessionLocal", sessionmaker(bind=postgres_engine))
+    app.include_router(company.router)
+    internal = ("overview", "users", "users/person-b/timeline", "events/search?q=reference",
+                "companies", "backend-requests", "audit")
+
+    def company_audit():
+        with postgres_engine.connect() as db:
+            return db.execute(text("SELECT * FROM insightflow_company_admin_audit ORDER BY audit_id")).all()
+
+    def company_denials():
+        before = records(), company_audit()
+        for suffix in internal:
+            path = "/v1/company-admin/" + suffix
+            assert client.get(path).status_code == 401
+            for actor in (owner, manager):
+                assert client.get(path, headers=actor).status_code == 403
+                assert (records(), company_audit()) == before
+
+    company_denials()
+    with postgres_engine.begin() as db:
+        db.execute(text("INSERT INTO insightflow_company_admins(principal_id) VALUES ('person-b')"))
+    for suffix in internal:
+        size = len(company_audit())
+        response = client.get("/v1/company-admin/" + suffix, headers=manager)
+        assert response.status_code == 200
+        data = response.json()
+        assert len(company_audit()) == size + 1
+        if suffix == "overview":
+            assert data["organizations"] == data["total_events"] == 2
+        elif suffix == "companies":
+            assert {r["organization_id"] for r in data["companies"]} == {"org-a", "org-z"}
+        elif suffix == "users":
+            assert {r["principal_id"] for r in data["users"]} == {"person-a", "person-b"}
+        elif suffix == "backend-requests":
+            assert data["requests"] == []
+        elif suffix == "audit":
+            assert data["audit"]
+        else:
+            assert {r["event_id"] for r in data["events"]} == {"ea", "ez"}
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE insightflow_company_admins SET active=false, revoked_at=now()"))
+    company_denials()
+
+    with postgres_engine.begin() as db:
+        db.execute(text("UPDATE organization_members SET status='removed' WHERE principal_id='person-a'"))
+    for path in paths:
+        denied(path, owner, 409)
+
+
+@pytest.fixture
+def isolated_acl_connection():
+    # Keep the shared test database exactly as it was for later integration suites.
+    _assert_disposable_test_url(DATABASE_URL)
+    engine = create_engine(DATABASE_URL)
+    try:
+        with engine.connect() as db:
+            transaction = db.begin()
+            try:
+                db.exec_driver_sql("ALTER SCHEMA public RENAME TO preserved_acl_fixture")
+                db.exec_driver_sql("CREATE SCHEMA public")
+                for role in ("anon", "authenticated", "service_role"):
+                    if not db.scalar(text("SELECT 1 FROM pg_roles WHERE rolname=:role"), {"role": role}):
+                        db.exec_driver_sql(f"CREATE ROLE {role} NOLOGIN")
+                yield db
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_reviewed_browser_acl_roundtrip(isolated_acl_connection):
+    """Reconstruct the hosted ACL shape only on disposable relations."""
+    from sqlalchemy.exc import DBAPIError
+
+    folder = ROOT / "tools" / "production_review"
+    forward = (folder / "browser_acl.sql").read_text(encoding="utf-8")
+    rollback = (folder / "browser_acl_rollback.sql").read_text(encoding="utf-8")
+    tables = "api_rate_limit_buckets approved_employees audit_events authorization_requests authorization_resources branch_email_settings column_role_detections dataset_authorization dataset_change_proposals dataset_relationships delegations duplicate_column_pairs identity_bindings insightflow_schema_migrations invitations locations management_assignment_requests member_roles organization_members organizational_assignments organizations permissions plan_cache_invalidations principals query_history resource_grants role_permissions roles sections working_copy_assignments working_copy_authorization workspaces".split()
+    sequences = "column_role_detections_id_seq dataset_columns_id_seq dataset_relationships_id_seq dataset_rows_row_id_seq duplicate_column_pairs_id_seq plan_cache_invalidations_id_seq query_history_id_seq".split()
+    db = isolated_acl_connection
+    for name in tables:
+        db.exec_driver_sql(f"CREATE TABLE public.{name} (id integer)")
+        db.exec_driver_sql(f"ALTER TABLE public.{name} ENABLE ROW LEVEL SECURITY")
+        db.exec_driver_sql(f"GRANT ALL ON public.{name} TO anon, authenticated, service_role")
+    for name in sequences:
+        db.exec_driver_sql(f"CREATE SEQUENCE public.{name}")
+        db.exec_driver_sql(f"GRANT ALL ON SEQUENCE public.{name} TO anon, authenticated, service_role")
+    db.exec_driver_sql("GRANT SELECT(id) ON public.organization_members TO service_role")
+    db.exec_driver_sql("CREATE TABLE public.datasets (id integer)")
+    db.exec_driver_sql("ALTER TABLE public.datasets ENABLE ROW LEVEL SECURITY")
+    db.exec_driver_sql("GRANT SELECT ON public.datasets TO authenticated")
+    db.exec_driver_sql("""CREATE POLICY sample ON public.datasets FOR SELECT TO authenticated
+        USING (EXISTS (SELECT FROM public.dataset_authorization)
+           AND EXISTS (SELECT FROM public.resource_grants))""")
+    db.exec_driver_sql("GRANT USAGE ON SCHEMA public TO anon, authenticated")
+
+    def acl():
+        return db.exec_driver_sql("""SELECT relname, relrowsecurity, a.grantor, a.grantee,
+            a.privilege_type, a.is_grantable FROM pg_class c,
+            LATERAL aclexplode(c.relacl) a WHERE relnamespace='public'::regnamespace
+            ORDER BY 1,2,3,4,5,6""").all()
+
+    original = acl()
+    with db.begin_nested() as probe:
+        db.exec_driver_sql("REVOKE UPDATE ON SEQUENCE query_history_id_seq FROM authenticated")
+        changed = acl()
+        with pytest.raises(DBAPIError, match="ACL drift"):
+            with db.begin_nested():
+                db.exec_driver_sql(forward)
+        assert acl() == changed
+        probe.rollback()
+    db.exec_driver_sql(forward)
+    hardened = acl()
+    clients = set(db.scalars(text(
+        "SELECT oid FROM pg_roles WHERE rolname IN ('anon','authenticated')"
+    )))
+    assert [r for r in original if r[3] not in clients] == [r for r in hardened if r[3] not in clients]
+    assert db.scalar(text("SELECT has_column_privilege('service_role','public.organization_members','id','SELECT')"))
+    for role in ("anon", "authenticated"):
+        reads = db.execute(text("""SELECT relname FROM pg_class
+            WHERE relnamespace='public'::regnamespace AND relkind='r'
+              AND has_table_privilege(:role,oid,'SELECT')"""), {"role": role})
+        expected_reads = {"dataset_authorization", "resource_grants", "datasets"}
+        assert set(reads.scalars()) == (expected_reads if role == "authenticated" else set())
+        with db.begin_nested() as scope:
+            db.exec_driver_sql(f"SET LOCAL ROLE {role}")
+            if role == "authenticated":
+                assert db.exec_driver_sql("SELECT * FROM public.datasets").all() == []
+            for stmt in ("SELECT * FROM public.organization_members",
+                         "SELECT nextval('public.dataset_rows_row_id_seq')",
+                         "TRUNCATE public.invitations"):
+                with pytest.raises(DBAPIError) as denied:
+                    with db.begin_nested():
+                        db.exec_driver_sql(stmt)
+                assert denied.value.orig.sqlstate == "42501"
+            scope.rollback()
+    db.exec_driver_sql(rollback)
+    assert acl() == original

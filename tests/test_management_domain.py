@@ -27,7 +27,7 @@ def _claims(uid: str) -> dict:
     }
 
 
-def _add_member(session, organization_id: str, uid: str, employee_id: str, role: str = "employee") -> str:
+def _add_member(session, organization_id: str, uid: str, employee_id: str, role: str = "data_analyst") -> str:
     principal_id = f"prn_test_{uuid.uuid4().hex}"
     session.execute(
         text("INSERT INTO principals(principal_id) VALUES (:id)"),
@@ -35,7 +35,7 @@ def _add_member(session, organization_id: str, uid: str, employee_id: str, role:
     )
     session.execute(
         text("""INSERT INTO identity_bindings(provider, provider_subject, firebase_uid, principal_id)
-                VALUES ('firebase', :uid, :uid, :principal)"""),
+                VALUES ('password', :uid, :uid, :principal)"""),
         {"uid": uid, "principal": principal_id},
     )
     session.execute(
@@ -50,6 +50,25 @@ def _add_member(session, organization_id: str, uid: str, employee_id: str, role:
         {"org": organization_id, "principal": principal_id, "role": role},
     )
     return principal_id
+
+
+def _other_location(org, name, identifier):
+    # Branch heads cannot provision siblings. Seed the independent target.
+    location = "loc_" + uuid.uuid4().hex
+    with SessionLocal.begin() as db:
+        db.execute(text("INSERT INTO locations(location_id,organization_id,name,branch_identifier) "
+                        "VALUES (:id,:org,:name,:identifier)"),
+                   dict(id=location, org=org["organization_id"], name=name, identifier=identifier))
+    return {"location_id": location}
+
+
+def _assert_scoped_people(rows, org):
+    assert rows
+    with SessionLocal() as db:
+        for row in rows:
+            assert db.execute(text("SELECT organization_id, principal_id FROM organizational_assignments "
+                                   "WHERE assignment_id=:id"), {"id": row["assignment_id"]}).one() == (
+                org["organization_id"], row["principal_id"])
 
 
 def _seed_org(owner_uid: str, name: str, branch_id: str) -> dict:
@@ -116,10 +135,7 @@ def test_management_reads_are_organization_scoped():
             item["organization_id"] == a["organization_id"]
             for item in list_sections(_claims(f"management-owner-a-{suffix}"), a["workspace_id"])
         )
-        assert all(
-            item["organization_id"] == a["organization_id"]
-            for item in list_people(_claims(f"management-owner-a-{suffix}"), a["workspace_id"])
-        )
+        _assert_scoped_people(list_people(_claims(f"management-owner-a-{suffix}"), a["workspace_id"]), a)
         assert all(
             item["organization_id"] == a["organization_id"]
             for item in list_assignments(_claims(f"management-owner-a-{suffix}"), a["workspace_id"])
@@ -157,19 +173,18 @@ def test_branch_head_population_is_branch_scoped_and_all_scope_binds_are_supplie
             other_employee = _add_member(
                 session, org["organization_id"], other_employee_uid, "EMP-OTHER"
             )
-        second = create_location(
-            owner,
-            org["workspace_id"],
-            "Other Branch",
-            f"OTHER-{suffix}",
-        )
+        from firebase_authz.service import AuthzError
+        from firebase_authz.management_domain import create_location
+        with pytest.raises(AuthzError):
+            create_location(owner, org["workspace_id"], "Other Branch", f"OTHER-{suffix}")
+        second = _other_location(org, "Other Branch", f"OTHER-{suffix}")
 
         with SessionLocal.begin() as session:
             session.execute(
                 text("""
                     INSERT INTO organizational_assignments
                       (assignment_id, organization_id, principal_id, location_id, role_id, status)
-                    VALUES (:assignment, :org, :principal, :location, 'employee', 'active')
+                    VALUES (:assignment, :org, :principal, :location, 'data_analyst', 'active')
                 """),
                 {
                     "assignment": f"asg_branch_{uuid.uuid4().hex}",
@@ -182,7 +197,7 @@ def test_branch_head_population_is_branch_scoped_and_all_scope_binds_are_supplie
                 text("""
                     INSERT INTO organizational_assignments
                       (assignment_id, organization_id, principal_id, location_id, role_id, status)
-                    VALUES (:assignment, :org, :principal, :location, 'employee', 'active')
+                    VALUES (:assignment, :org, :principal, :location, 'data_analyst', 'active')
                 """),
                 {
                     "assignment": f"asg_other_{uuid.uuid4().hex}",
@@ -193,14 +208,14 @@ def test_branch_head_population_is_branch_scoped_and_all_scope_binds_are_supplie
             )
 
         overview = management_overview(owner, org["workspace_id"])
-        assert overview["locations"][0]["employee_count"] == 1
+        assert overview["locations"][0]["member_count"] == 1
         assert overview["locations"][0]["location_id"] == org["location_id"]
         assert overview["actor"]["role_id"] == "branch_head"
         assert overview["actor"]["location_id"] == org["location_id"]
         assert overview["summary"]["location_count"] == 1
         assert overview["summary"]["total_people"] == 2
         assert overview["summary"]["branch_head_count"] == 1
-        assert overview["summary"]["employee_count"] == 1
+        assert overview["summary"]["member_count"] == 1
         assert {item["location_id"] for item in overview["locations"]} == {org["location_id"]}
 
         locations = list_locations(owner, org["workspace_id"])
@@ -211,7 +226,7 @@ def test_branch_head_population_is_branch_scoped_and_all_scope_binds_are_supplie
 
         people = list_people(owner, org["workspace_id"])
         assert people
-        assert all(item["organization_id"] == org["organization_id"] for item in people)
+        _assert_scoped_people(people, org)
         assert all(item["location_id"] == org["location_id"] for item in people)
         assert {item["employee_id"] for item in people} == {
             org["employee_id"],
@@ -245,10 +260,10 @@ def test_invitation_visibility_is_recipient_private_and_branch_head_scoped():
                 session, org["organization_id"], branch_head_uid, "BH-VIS", role="branch_head"
             )
             employee = _add_member(
-                session, org["organization_id"], employee_uid, "EMP-VIS", role="employee"
+                session, org["organization_id"], employee_uid, "EMP-VIS", role="data_analyst"
             )
             _add_member(
-                session, org["organization_id"], other_recipient_uid, "EMP-OTHER-VIS", role="employee"
+                session, org["organization_id"], other_recipient_uid, "EMP-OTHER-VIS", role="data_analyst"
             )
             session.execute(
                 text("""
@@ -279,7 +294,7 @@ def test_invitation_visibility_is_recipient_private_and_branch_head_scoped():
             owner_principal = session.execute(
                 text("""
                     SELECT principal_id FROM identity_bindings
-                    WHERE provider='firebase' AND provider_subject=:uid
+                    WHERE provider='password' AND provider_subject=:uid
                 """),
                 {"uid": owner_uid},
             ).scalar_one()
@@ -289,9 +304,9 @@ def test_invitation_visibility_is_recipient_private_and_branch_head_scoped():
                       (invitation_id, organization_id, email, role_id, status,
                        created_by_principal_id, location_id)
                     VALUES
-                      (:main_id, :org, :main_email, 'employee', 'invited', :creator, :main_location),
+                      (:main_id, :org, :main_email, 'data_analyst', 'invited', :creator, :main_location),
                       (:other_id, :org, :other_email, 'manager', 'invited', :creator, :other_location),
-                      (:recipient_id, :org, :recipient_email, 'employee', 'invited', :creator, :other_location)
+                      (:recipient_id, :org, :recipient_email, 'data_analyst', 'invited', :creator, :other_location)
                 """),
                 {
                     "main_id": f"inv_{uuid.uuid4().hex}",
@@ -315,16 +330,19 @@ def test_invitation_visibility_is_recipient_private_and_branch_head_scoped():
         assert branch_head_invitations[0]["location_id"] == org["location_id"]
         assert branch_head_invitations[0]["sender_name"] == f"Owner {owner_uid}"
         assert branch_head_invitations[0]["sender_role_id"] == "branch_head"
-        assert branch_head_invitations[0]["recipient_role_id"] == "employee"
+        assert branch_head_invitations[0]["recipient_role_id"] == "data_analyst"
         assert branch_head_invitations[0]["recipient_display"] == f"branch-recipient-{suffix}@example.com"
 
-        employee_result = management_snapshot(
-            _claims(employee_uid), org["workspace_id"]
-        )
-        employee_invitations = employee_result["invitations"]
+        from firebase_authz.supabase_provider import pending_invitations
+        from firebase_authz.service import AuthzError
+        with pytest.raises(AuthzError):
+            management_snapshot(_claims(employee_uid), org["workspace_id"])
+        employee_invitations = pending_invitations(_claims(employee_uid))
         assert len(employee_invitations) == 1
         assert employee_invitations[0]["email"] == f"{employee_uid}@example.com"
-        assert employee_invitations[0]["location_id"] == second
+        with SessionLocal() as db:
+            assert db.scalar(text("SELECT location_id FROM invitations WHERE invitation_id=:id"),
+                             {"id": employee_invitations[0]["invitation_id"]}) == second
         assert employee_invitations[0]["email"] != f"branch-recipient-{suffix}@example.com"
     finally:
         _cleanup(org["organization_id"])
@@ -349,8 +367,8 @@ def test_manager_assignment_conflict_replacement_and_audit_are_atomic():
         assert first["role_id"] == "manager"
         assert first["status"] == "active"
 
-        with pytest.raises(AuthzError, match="already has an active manager"):
-            assign_manager(owner, org["workspace_id"], org["location_id"], manager_two)
+        repeated = assign_manager(owner, org["workspace_id"], org["location_id"], manager_one)
+        assert repeated["assignment_id"] == first["assignment_id"]
 
         replacement = replace_manager(owner, org["workspace_id"], org["location_id"], manager_two)
         assert replacement["principal_id"] == manager_two
@@ -378,6 +396,10 @@ def test_manager_assignment_conflict_replacement_and_audit_are_atomic():
             "management.manager.changed",
         ]
         assert all(row.outcome == "succeeded" for row in audit)
+        # Migration 0033 permits concurrent managers but disallows ambiguous replacement.
+        assign_manager(owner, org["workspace_id"], org["location_id"], manager_one)
+        with pytest.raises(AuthzError, match="multiple active managers"):
+            replace_manager(owner, org["workspace_id"], org["location_id"], manager_two)
     finally:
         _cleanup(org["organization_id"])
 
@@ -405,7 +427,7 @@ def test_manager_scope_and_team_lead_reporting_relationships():
             lead = _add_member(session, org["organization_id"], lead_uid, "LEAD-SCOPE")
             employee = _add_member(session, org["organization_id"], employee_uid, "EMP-SCOPE")
 
-        second_location = create_location(owner, org["workspace_id"], "North Branch", f"NORTH-{suffix}")
+        second_location = _other_location(org, "North Branch", f"NORTH-{suffix}")
         manager_assignment = assign_manager(owner, org["workspace_id"], org["location_id"], manager)
         main_section = create_section(owner, org["workspace_id"], org["location_id"], "Sales")
 
@@ -433,7 +455,7 @@ def test_manager_scope_and_team_lead_reporting_relationships():
             )
         assert lead_assignment["reports_to_assignment_id"] == manager_assignment["assignment_id"]
 
-        with pytest.raises(AuthzError, match="same location"):
+        with pytest.raises(AuthzError, match="permission to manage this location"):
             assign_team_lead(
                 owner,
                 org["workspace_id"],
@@ -448,7 +470,7 @@ def test_manager_scope_and_team_lead_reporting_relationships():
             session.execute(
                 text("""INSERT INTO organizational_assignments
                         (assignment_id, organization_id, principal_id, location_id, role_id, section_id, status)
-                        VALUES (:assignment, :org, :principal, :location, 'employee', :section, 'active')"""),
+                        VALUES (:assignment, :org, :principal, :location, 'data_analyst', :section, 'active')"""),
                 {
                     "assignment": employee_assignment_id,
                     "org": org["organization_id"],
@@ -465,6 +487,10 @@ def test_manager_scope_and_team_lead_reporting_relationships():
             lead_assignment["assignment_id"],
         )
         assert employee_assignment["reports_to_assignment_id"] == lead_assignment["assignment_id"]
+        with SessionLocal() as db:
+            assert db.scalar(text("""SELECT reports_to_assignment_id FROM organizational_assignments
+                WHERE organization_id=:org AND assignment_id=:id"""),
+                {"org": org["organization_id"], "id": employee_assignment_id}) == lead_assignment["assignment_id"]
 
         with pytest.raises(AuthzError, match="higher organizational role"):
             set_reporting_relationship(

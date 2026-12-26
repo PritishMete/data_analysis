@@ -1,3 +1,4 @@
+import '../../theme/flat_glass_settings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -112,7 +113,7 @@ class _ChatComposerState extends State<ChatComposer> {
           useOwnLayer: true,
           // Standard passes the calibrated thickness through unchanged on web.
           quality: GlassQuality.standard,
-          settings: AnalysisWorkspaceTheme.glassSettings,
+          settings: flatGlassSettings,
           interactionBehavior: GlassInteractionBehavior.full,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           bottom: Padding(

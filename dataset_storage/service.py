@@ -873,7 +873,7 @@ def stream_managed_dataset_csv(
                 batch_size=5000,
             ):
                 line = io.StringIO()
-                writer = csv.writer(line, lineterminator="\\r\\n")
+                writer = csv.writer(line, lineterminator="\r\n")
                 writer.writerow([
                     "" if item["row_data"].get(column.column_name) is None
                     else item["row_data"].get(column.column_name)

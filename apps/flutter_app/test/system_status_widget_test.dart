@@ -1,7 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/features/dashboard/app_bar_actions.dart';
+import 'package:liquid_glass_widgets/features/dashboard/app_bar_actions.dart';
 
 void main() {
   testWidgets('system status button renders without narrow viewport overflow', (tester) async {
