@@ -702,7 +702,10 @@ def _chat_action(engine, msg, raw, command, schedule, book=None):
             if command == "ledger_question":
                 from telegram_questions import answer
 
+                from telegram_conversation_memory import remember_question
+
                 reply = answer(db, row, raw)
+                remember_question(db, row, raw)
                 refreshed = int(time.time())
                 if refreshed >= row.grant_expires:
                     _reset(db)

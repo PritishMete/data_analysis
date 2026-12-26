@@ -1,5 +1,15 @@
 # Personal Telegram analyst
 
+The paired account retains the last 100 eligible incoming chat messages
+encrypted under its account UUID. Use /memory, /memory 100, or ask
+“What did I say about colour?” for local keyword recall. Active expense
+questions are hidden after lock. Unlock before using /forget_memory to
+erase this history. /forget resets the separate short-lived query filters.
+Files, authentication commands and bot responses are excluded. Avoid
+sending credentials. Rotating the webhook secret requires re-encryption.
+Use the manual production migration workflow with telegram_memory_only
+and confirmation selected on main before testing.
+
 This opt-in integration receives direct messages in the existing Lambda.
 Only send files you have permission to share with Telegram. The bot can
 analyze a UTF-8 CSV or the first worksheet of an XLSX file. Send it with a

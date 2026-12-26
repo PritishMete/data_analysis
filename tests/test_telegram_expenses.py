@@ -137,7 +137,7 @@ def chat(monkeypatch):
             "INSERT INTO personal_finance.telegram_access(singleton,owner_id,binding) VALUES(1,?,?)",
             (owner, bot.binding(owner, email)),
         )
-    counter = iter(range(100))
+    counter = iter(range(200))
     deadlines = []
 
     def send(message, **fields):
