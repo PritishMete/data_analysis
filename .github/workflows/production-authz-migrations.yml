@@ -6,6 +6,11 @@ name: InsightFlow Production Authz Migrations
 on:
   workflow_dispatch:
     inputs:
+      telegram_memory_only:
+        description: "Apply only the reviewed Telegram memory module"
+        required: false
+        type: boolean
+        default: false
       confirm_production_migration:
         description: "Confirm the production migration has been reviewed and is intended."
         required: true
@@ -60,6 +65,7 @@ jobs:
           esac
 
       - name: Require profile PII encryption key when legacy PII exists
+        if: ${{ !inputs.telegram_memory_only }}
         run: |
           set -euo pipefail
           if [ -z "${INSIGHTFLOW_PROFILE_PII_KEY:-}" ]; then
@@ -68,4 +74,9 @@ jobs:
           fi
 
       - name: Apply and verify authz migrations
+        if: ${{ !inputs.telegram_memory_only }}
         run: python tools/run_authz_migrations.py
+
+      - name: Apply Telegram memory only
+        if: inputs.telegram_memory_only
+        run: python tools/run_authz_migrations.py --telegram-memory-only --confirm-production

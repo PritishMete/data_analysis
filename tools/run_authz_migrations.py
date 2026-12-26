@@ -605,6 +605,7 @@ def main() -> int:
     feature = parser.add_mutually_exclusive_group()
     feature.add_argument("--personal-finance-only", action="store_true", help="apply only the isolated Supabase expense tables")
     feature.add_argument("--telegram-context-only", action="store_true", help="add encrypted chat context")
+    feature.add_argument("--telegram-memory-only", action="store_true", help="add paired chat memory only")
     feature.add_argument("--expense-topics-only", action="store_true", help="add private expense topics and shortcuts")
     feature.add_argument("--expense-ledgers-only", action="store_true", help="name expense ledgers and remember chat selection")
     feature.add_argument("--telegram-expenses-only", action="store_true", help="pair the private Telegram expense chat")
@@ -625,6 +626,14 @@ def main() -> int:
     print("AUTHORIZATION_TABLES_PRESENT=" + str(len(tables & EXPECTED_TABLES)))
     print("AUTHORIZATION_TABLES_EXPECTED=" + str(len(EXPECTED_TABLES)))
     if args.inspect:
+        return 0
+    if args.telegram_memory_only:
+        if "telegram_context_v1" not in applied:
+            raise RuntimeError("Install Telegram context first.")
+        changed = _apply_private_module(engine, "telegram_conversation_memory_v1.sql")
+        with engine.connect() as conn:
+            conn.execute(text("SELECT id, owner_id, ciphertext FROM personal_finance.telegram_conversation_memory LIMIT 0"))
+        print("TELEGRAM_CONVERSATION_MEMORY=" + ("APPLIED" if changed else "ALREADY_APPLIED"))
         return 0
     if args.telegram_context_only:
         if "expense_ledgers_v1" not in applied:
