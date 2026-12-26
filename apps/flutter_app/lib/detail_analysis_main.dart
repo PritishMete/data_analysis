@@ -1,4 +1,5 @@
 import 'web_page_interactions.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
@@ -15,6 +16,7 @@ import 'features/neural_chat/chat_glass_surface.dart';
 import 'app_colors.dart';
 import 'features/neural_chat/chat_composer.dart';
 import 'features/neural_chat/chat_message_surface.dart';
+import 'features/analysis/private_recall.dart';
 import 'core/services/powerbi_detail_analysis_service.dart';
 import 'core/services/business_analysis_context.dart';
 import 'core/services/chat_reasoning_service.dart';
@@ -539,6 +541,27 @@ class _DetailAnalysisPageState extends State<DetailAnalysisPage> {
     } catch (_) {
       // Meta routing is an optional local fast path; normal analysis can continue.
     }
+
+    // Conversation-memory requests must be resolved before dataset routing.
+    // Otherwise a follow-up such as “what did I ask you to remember?” is
+    // incorrectly interpreted as an analytical question about product rows.
+    final recall = recallRequest(query);
+    if (recall != null) {
+      setState(() {
+        _chatHistory.add(_ChatMessage.user(query));
+        _runningMessage = 'Checking your private conversation memory…';
+      });
+      final answer = await readMemory(recall);
+      if (!mounted) return;
+      setState(() {
+        _runningMessage = null;
+        _chatHistory.add(_ChatMessage.assistant(answer));
+      });
+      _scrollChatToEnd();
+      return;
+    }
+    final note = memoryNote(query);
+    if (note != null && note.isNotEmpty) unawaited(rememberNote(note));
 
     if (_files.isEmpty) {
       setState(() {
