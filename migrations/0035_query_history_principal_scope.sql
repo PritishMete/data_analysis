@@ -1,6 +1,26 @@
 -- Durable identity scope for analytical history.
 -- The API resolves principal_id from the verified token and workspace.
 
+CREATE TABLE IF NOT EXISTS query_history (
+    id BIGSERIAL PRIMARY KEY,
+    dataset_id VARCHAR(36),
+    organization_id VARCHAR(128),
+    schema_hash VARCHAR(64),
+    principal_id VARCHAR(128),
+    user_query TEXT NOT NULL,
+    intent VARCHAR(64),
+    generated_sql TEXT,
+    python_pipeline JSONB,
+    visualization JSONB,
+    execution_time_ms DOUBLE PRECISION,
+    rows_returned INTEGER,
+    success BOOLEAN NOT NULL DEFAULT TRUE,
+    error_message TEXT,
+    feedback_score INTEGER,
+    planner_version VARCHAR(32),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 ALTER TABLE query_history
     ADD COLUMN IF NOT EXISTS principal_id TEXT;
 
