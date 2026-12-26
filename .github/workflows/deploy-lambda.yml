@@ -1,0 +1,66 @@
+name: Deploy InsightFlow Lambda
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - '**.py'
+      - '.github/workflows/deploy-lambda.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ap-southeast-2
+  ECR_REPOSITORY: insightflow-backend
+  LAMBDA_FUNCTION: insightflow-backend
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::993289815313:role/InsightFlowGitHubLambdaDeploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Authenticate to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push Lambda image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          docker buildx build \
+            --platform linux/amd64 \
+            --provenance=false \
+            --build-arg BUILD_GIT_SHA=${GITHUB_SHA} \
+            --tag "${REGISTRY}/${ECR_REPOSITORY}:${GITHUB_SHA}" \
+            --push .
+
+      - name: Update Lambda from immutable image
+        env:
+          IMAGE_URI: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+        run: |
+          aws lambda update-function-code \
+            --function-name "$LAMBDA_FUNCTION" \
+            --image-uri "$IMAGE_URI" \
+            --publish
+          aws lambda wait function-updated --function-name "$LAMBDA_FUNCTION"
+          aws lambda get-function \
+            --function-name "$LAMBDA_FUNCTION" \
+            --query 'Configuration.[State,LastUpdateStatus,CodeSha256]' \
+            --output table
+
+      - name: Verify production health
+        run: |
+          test "$(curl --fail --silent --show-error --retry 5 --retry-all-errors https://insightflow-api.jaiphotoshoot.workers.dev/health | python -c "import sys,json; print(json.load(sys.stdin)['status'])")" = "ok"
