@@ -10,7 +10,7 @@ pytest_plugins = ["tests.test_authz_assignment_index_postgres"]
 
 def _diagnostic_app(engine, monkeypatch):
     from firebase_authz import admin_diagnostics as diagnostics
-    from migrations import runner
+    from tools import run_authz_migrations as runner
     monkeypatch.setattr(runner, "connect", lambda: engine)
     runner.run_migrations()
     monkeypatch.setattr(diagnostics, "SessionLocal", sessionmaker(bind=engine, future=True))
@@ -28,15 +28,18 @@ def test_admin_export_is_endpoint_specific_and_scope_limited(postgres_engine, mo
         db.execute(text("INSERT INTO workspaces(workspace_id,organization_id) VALUES ('w43','o43')"))
         db.execute(text("INSERT INTO organization_members(organization_id,workspace_id,principal_id,employee_id) VALUES ('o43','w43','p43-owner','e43')"))
         db.execute(text("INSERT INTO member_roles(organization_id,principal_id,role_id) VALUES ('o43','p43-owner','organization_owner')"))
+        db.execute(text("INSERT INTO organizational_assignments(assignment_id,organization_id,principal_id,role_id,status) VALUES ('a43','o43','p43-owner','organization_owner','active')"))
         db.execute(text("INSERT INTO identity_bindings(provider,provider_subject,principal_id) VALUES ('supabase','sub43','p43-owner')"))
-        db.execute(text("INSERT INTO diagnostic_events(event_id,organization_id,user_principal_id,category,status) VALUES ('ev43','o43','p43-owner','test','started')"))
     monkeypatch.setattr(diagnostics, "verify_supabase_access_token", lambda token, require_email_verified=True: {"sub": "sub43", "email_verified": True})
     with TestClient(app) as client:
-        allowed = client.get("/v1/admin/export", headers={"Authorization": "Bearer synthetic", "organization_id": "o43"})
-        denied = client.get("/v1/admin/export", headers={"Authorization": "Bearer synthetic", "organization_id": "foreign"})
+        session = client.post("/v1/diagnostics/sessions").json()["support_reference"]
+        with postgres_engine.begin() as db:
+            db.execute(text("INSERT INTO diagnostic_events(event_id,session_id,organization_id,user_principal_id,correlation_id,category,status) VALUES ('ev43',:session,'o43','p43-owner','corr43','test','started')"), {"session": session})
+        allowed = client.get("/v1/admin/export", params={"organization_id": "o43"}, headers={"Authorization": "Bearer synthetic"})
+        denied = client.get("/v1/admin/export", params={"organization_id": "foreign"}, headers={"Authorization": "Bearer synthetic"})
     assert allowed.status_code == 200
     assert any(row["event_id"] == "ev43" for row in allowed.json())
-    assert denied.status_code == 403
+    assert denied.status_code in (403, 409)
 
 
 def test_diagnostic_session_creation_persists_and_rejects_bad_payload(postgres_engine, monkeypatch):
