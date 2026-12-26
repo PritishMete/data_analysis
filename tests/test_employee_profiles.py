@@ -4,8 +4,15 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.orm import sessionmaker
 
 from core.db import SessionLocal
+import core.db as core_db
+
+# Reuse the repository's Supabase-compatible disposable PostgreSQL fixture.
+# This keeps profile tests on the same migration and provider-prerequisite path
+# as the authorization integration suite.
+pytest_plugins = ("tests.test_authz_assignment_index_postgres",)
 
 os.environ.setdefault(
     "INSIGHTFLOW_PROFILE_PII_KEY",
@@ -13,9 +20,21 @@ os.environ.setdefault(
 )
 
 pytestmark = pytest.mark.skipif(
-    not os.environ.get("DATABASE_URL"),
-    reason="Supabase DATABASE_URL is required",
+    not (os.environ.get("DATABASE_URL") or os.environ.get("AUTHZ_TEST_DATABASE_URL")),
+    reason="A disposable PostgreSQL DATABASE_URL or AUTHZ_TEST_DATABASE_URL is required",
 )
+
+
+@pytest.fixture(autouse=True)
+def _use_disposable_authz_fixture(request, monkeypatch):
+    """Bind profile-domain persistence to the shared migrated test engine."""
+    if not os.environ.get("AUTHZ_TEST_DATABASE_URL"):
+        return
+    engine = request.getfixturevalue("postgres_engine")
+    from tools import run_authz_migrations as runner
+    runner.apply_pending(engine)
+    monkeypatch.setattr(core_db, "engine", engine)
+    monkeypatch.setattr(core_db, "SessionLocal", sessionmaker(bind=engine, future=True))
 
 
 def _claims(uid: str, *, phone_confirmed: bool = True) -> dict:
