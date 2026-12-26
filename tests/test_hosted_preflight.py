@@ -46,3 +46,17 @@ def test_fixture_target_rejects_production_and_unknown_projects():
 def test_fixture_plan_contains_all_existing_roles():
     roles = {item.role for item in plan("phase32")}
     assert roles == {"organization_owner", "branch_head", "manager", "team_lead", "employee", "external_viewer", "suspended", "revoked"}
+
+
+def test_fixture_accepts_only_allowlisted_nonproduction_target():
+    ok, detail = validate_target("staging-ref", "staging", "staging-ref")
+    assert ok is True
+    assert "allowlisted" in detail
+
+
+def test_fixture_run_id_is_deterministic_and_unique():
+    first = [item.key for item in plan("run-a")]
+    second = [item.key for item in plan("run-a")]
+    third = [item.key for item in plan("run-b")]
+    assert first == second
+    assert first != third
