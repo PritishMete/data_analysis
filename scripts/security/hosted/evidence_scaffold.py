@@ -16,7 +16,7 @@ def build(path: Path) -> list[dict[str, object]]:
         match = ROW.match(line)
         if match:
             method, route, classification = match.groups()
-            output.append({"method": method, "route": route, "classification": classification, "evidence": [], "infrastructure_dependency": None, "missing_requirement": "endpoint-specific runtime evidence", "last_verified_utc": None})
+            output.append({"id": f"{method} {route}", "method": method, "route": route, "classification": classification, "evidence": [], "infrastructure_dependency": None, "missing_requirement": "endpoint-specific runtime evidence", "last_verified_utc": None})
     return output
 
 
