@@ -63,6 +63,7 @@ class QueryHistoryService:
         rows_returned: int | None = None,
         dataset_id: str | None = None,
         organization_id: str | None = None,
+        principal_id: str | None = None,
         success: bool = True,
         error_message: str | None = None,
         planner_version: str | None = None,
@@ -70,6 +71,7 @@ class QueryHistoryService:
         entry = QueryHistory(
             dataset_id=dataset_id,
             organization_id=self._resolve_organization_id(dataset_id, organization_id),
+            principal_id=principal_id,
             schema_hash=self._resolve_schema_hash(dataset_id),
             user_query=user_query,
             intent=intent,
@@ -90,6 +92,7 @@ class QueryHistoryService:
         user_query: str,
         dataset_id: str | None = None,
         organization_id: str | None = None,
+        principal_id: str | None = None,
         intent: str | None = None,
         planner_version: str | None = None,
     ) -> "QueryExecutionTracker":
@@ -100,6 +103,7 @@ class QueryHistoryService:
             user_query=user_query,
             dataset_id=dataset_id,
             organization_id=organization_id,
+            principal_id=principal_id,
             intent=intent,
             planner_version=planner_version,
         )
@@ -160,6 +164,7 @@ class QueryExecutionTracker:
         user_query: str,
         dataset_id: str | None,
         organization_id: str | None,
+        principal_id: str | None,
         intent: str | None,
         planner_version: str | None = None,
     ):
@@ -167,6 +172,7 @@ class QueryExecutionTracker:
         self.user_query = user_query
         self.dataset_id = dataset_id
         self.organization_id = organization_id
+        self.principal_id = principal_id
         self.intent = intent
         self.planner_version = planner_version
 
@@ -233,6 +239,7 @@ class QueryExecutionTracker:
                 rows_returned=self.rows_returned,
                 dataset_id=self.dataset_id,
                 organization_id=self.organization_id,
+                principal_id=self.principal_id,
                 success=success,
                 error_message=error_message,
                 planner_version=self.planner_version,

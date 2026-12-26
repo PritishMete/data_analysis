@@ -51,6 +51,8 @@ class QueryHistory(Base):
         String(36), ForeignKey("datasets.dataset_id", ondelete="SET NULL"), nullable=True, index=True
     )
     organization_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    # Server-resolved principal identity. Never accept this from a client body.
+    principal_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
 
     # Denormalized from datasets.schema_hash at logging time (see module
     # docstring above) — nullable because it can only be populated when

@@ -64,7 +64,7 @@ async def log_query(
     the class docstring on QueryExecutionTracker in service.py, and
     INTEGRATION.md for where to drop it into query_router.py/command_agent.py.
     """
-    _principal_id, workspace_id = _verified_scope(request)
+    principal_id, workspace_id = _verified_scope(request)
     return service.log_execution(
         user_query=payload.user_query,
         intent=payload.intent,
@@ -75,6 +75,7 @@ async def log_query(
         rows_returned=payload.rows_returned,
         dataset_id=payload.dataset_id,
         organization_id=workspace_id,
+        principal_id=principal_id,
         success=payload.success,
         error_message=payload.error_message,
         planner_version=payload.planner_version,
