@@ -999,11 +999,21 @@ def mutate_role(claims: dict[str, Any], workspace_id: str, target_uid: str,
     aliases = {"owner": "organization_owner", "viewer": "external_viewer"}
     canonical = aliases.get(role_id, role_id)
     with SessionLocal.begin() as db:
-        actor = _principal_for_claims(db, claims, workspace_id)
-        target = _principal_for_uid(db, target_uid, workspace_id)
+        context = authorization_context(claims, workspace_id, session=db)
+        if not context.get("workspace_authorized"):
+            raise AuthzError("Workspace authorization denied.")
+        org = str(context["organization_id"])
+        actor = _principal_for_claims(db, claims, org)
+        target = _principal_for_uid(db, target_uid, org)
         if not actor or actor["status"] != "active" or not target or target["status"] != "active":
             raise AuthzError("Workspace authorization denied.")
-        actor_assignments = _active_assigned_role_rows(db, workspace_id, str(actor["principal_id"]))
+        if not db.scalar(text("""
+            SELECT 1 FROM organization_members
+            WHERE organization_id=:org AND workspace_id=:workspace
+              AND principal_id=:principal AND status='active'
+        """), {"org": org, "workspace": workspace_id, "principal": target["principal_id"]}):
+            raise AuthzError("Workspace authorization denied.")
+        actor_assignments = _active_assigned_role_rows_for_scope(db, org, workspace_id, str(actor["principal_id"]))
         actor_roles = {str(row["role_id"]) for row in actor_assignments}
         if not actor_roles.intersection({"organization_owner", "branch_head"}):
             raise AuthzError("Only an active Organization Owner or Branch Head can change role assignments.")
@@ -1015,7 +1025,7 @@ def mutate_role(claims: dict[str, Any], workspace_id: str, target_uid: str,
         target_roles = set(db.execute(text("""
             SELECT role_id FROM member_roles
             WHERE organization_id=:org AND principal_id=:principal
-        """), {"org": workspace_id, "principal": target["principal_id"]}).scalars().all())
+        """), {"org": org, "principal": target["principal_id"]}).scalars().all())
         if "organization_owner" not in actor_roles:
             actor_level = max((ROLE_LEVELS.get(role, 0) for role in actor_roles), default=0)
             target_level = max((ROLE_LEVELS.get(role, 0) for role in target_roles), default=0)
@@ -1039,7 +1049,7 @@ def mutate_role(claims: dict[str, Any], workspace_id: str, target_uid: str,
                   AND target_oa.principal_id=:target AND target_oa.location_id=:location
                   AND target_oa.status='active' AND l.status='active'
                 LIMIT 1
-            """), {"org": workspace_id, "workspace": workspace_id,
+            """), {"org": org, "workspace": workspace_id,
                     "target": target["principal_id"], "location": next(iter(branch_ids))}).scalar_one_or_none()
             if target_scope is None:
                 raise AuthzError("The target member is outside your branch.")
@@ -1049,17 +1059,17 @@ def mutate_role(claims: dict[str, Any], workspace_id: str, target_uid: str,
         if not role_exists:
             raise AuthzError("Role is not part of the organization RBAC model.")
         if canonical == "organization_owner" and not enabled:
-            _guard_last_owner(db, workspace_id, target["principal_id"])
+            _guard_last_owner(db, org, target["principal_id"])
         if enabled:
             db.execute(text("""
                 INSERT INTO member_roles(organization_id, principal_id, role_id)
                 VALUES (:org,:principal,:role) ON CONFLICT DO NOTHING
-            """), {"org": workspace_id, "principal": target["principal_id"], "role": canonical})
+            """), {"org": org, "principal": target["principal_id"], "role": canonical})
         else:
             db.execute(text("""
                 DELETE FROM member_roles
                 WHERE organization_id=:org AND principal_id=:principal AND role_id=:role
-            """), {"org": workspace_id, "principal": target["principal_id"], "role": canonical})
+            """), {"org": org, "principal": target["principal_id"], "role": canonical})
     return True
 
 def upsert_role(claims: dict[str, Any], workspace_id: str, role_id: str,

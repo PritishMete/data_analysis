@@ -676,10 +676,10 @@
       "id": "POST /v1/authz/management/assignments/manager",
       "method": "POST",
       "route": "/v1/authz/management/assignments/manager",
-      "classification": "Unverified",
-      "evidence": [],
+      "classification": "Partially verified",
+      "evidence": ["tests/test_phase51_scope.py::test_conflicting_assignments"],
       "infrastructure_dependency": null,
-      "missing_requirement": "endpoint-specific runtime evidence",
+      "missing_requirement": "foreign organization, reassignment and revoked grantor",
       "last_verified_utc": null
     },
     {
@@ -876,10 +876,10 @@
       "id": "POST /v1/authz/check",
       "method": "POST",
       "route": "/v1/authz/check",
-      "classification": "Unverified",
-      "evidence": [],
+      "classification": "Partially verified",
+      "evidence": ["tests/test_phase51_scope.py::test_viewer_grant"],
       "infrastructure_dependency": null,
-      "missing_requirement": "endpoint-specific runtime evidence",
+      "missing_requirement": "foreign resources, membership changes and other actions",
       "last_verified_utc": null
     },
     {
@@ -926,10 +926,10 @@
       "id": "POST /v1/authz/invitations/accept",
       "method": "POST",
       "route": "/v1/authz/invitations/accept",
-      "classification": "Unverified",
-      "evidence": [],
+      "classification": "Partially verified",
+      "evidence": ["tests/test_phase51_scope.py::test_invitation_redemption"],
       "infrastructure_dependency": null,
-      "missing_requirement": "endpoint-specific runtime evidence",
+      "missing_requirement": "expired invitations, suspended subject, distinct organization and workspace IDs",
       "last_verified_utc": null
     },
     {
@@ -1016,10 +1016,10 @@
       "id": "POST /v1/authz/roles/mutate",
       "method": "POST",
       "route": "/v1/authz/roles/mutate",
-      "classification": "Unverified",
-      "evidence": [],
+      "classification": "Partially verified",
+      "evidence": ["tests/test_phase51_scope.py::test_owner_role_change"],
       "infrastructure_dependency": null,
-      "missing_requirement": "endpoint-specific runtime evidence",
+      "missing_requirement": "last owner, concurrent downgrade and reactivation",
       "last_verified_utc": null
     },
     {
