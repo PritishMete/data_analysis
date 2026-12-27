@@ -88,7 +88,7 @@ def _private(message, owner):
     )
 
 
-def _claim(engine, update_id, secret, *, expense, lock):
+def _claim(engine, update_id, secret, *, expense, lock, chat_sender=None):
     # PostgreSQL atomic claims also work across concurrent Lambda instances.
     # Existing buckets only. No document, filename, chat ID or text in the database.
     now = int(time.time())
@@ -112,6 +112,9 @@ def _claim(engine, update_id, secret, *, expense, lock):
         ).scalar_one_or_none()
         if claimed is None:
             return 0
+        if chat_sender is not None:
+            from telegram_nvidia import claim_chat
+            return claim_chat(db, chat_sender)
         # Lock always works and still shares global update deduplication.
         if lock:
             return 1
@@ -172,7 +175,14 @@ def handle(event, engine, *, schedule=None):
         return _reply(400)
     msg, uid = data.get("message"), data.get("update_id")
     owner = int(owner)
-    if not _private(msg, owner) or type(uid) is not int or not 0 <= uid < 2**63:
+    from telegram_nvidia import enabled, guest_allowed, respond, contains_credential, HELP
+    if not isinstance(msg, dict) or not isinstance(msg.get("from"), dict):
+        return _reply()
+    sender = msg["from"].get("id")
+    if not _private(msg, sender) or type(uid) is not int or not 0 <= uid < 2**63:
+        return _reply()
+    guest = sender != owner
+    if guest and not guest_allowed(sender):
         return _reply()
     stamp = msg.get("date")
     if type(stamp) is not int or not -30 <= time.time() - stamp <= 600:
@@ -180,39 +190,67 @@ def handle(event, engine, *, schedule=None):
     from telegram_expenses import expense_command, expense_intent
     from telegram_ledger_routes import route_ledger
 
-    intent = expense_intent(msg)
+    raw_text = msg.get("text") if isinstance(msg.get("text"), str) else ""
+    raw_text = raw_text.strip()
+    command = raw_text.casefold()
+    original = msg.get("reply_to_message")
+    plain = bool(raw_text) and not msg.get("document") and not (
+        isinstance(original, dict) and original.get("document")
+    )
+    if guest and not plain:
+        return _reply()
+    direct = enabled() and plain and (
+        command in {"/reset", "/status", "/ask"} or command.startswith("/ask ")
+    )
+    intent = None if guest or direct else expense_intent(msg)
     expense = intent is not None
+    chat = guest or direct or (
+        enabled() and plain and not expense and not command.startswith("/")
+        and command not in {"help", "menu", "commands", "triggers", "show commands", "show all triggers"}
+    )
     lock = expense and intent[0].casefold() == "/lock"
-    # Applies only after private owner verification. Retain replay protection
+    # Applies only after private sender verification. Retain replay protection
     # and usage counters, even when testing without the daily cutoffs.
     mode = os.environ.get("TELEGRAM_OWNER_TEST_MODE", "")
     unlimited = mode == "all" or (mode == "expenses" and expense)
     limit = 30 if expense else 10
     try:
-        n = _claim(engine, uid, secret, expense=expense, lock=lock)
+        n = _claim(engine, uid, secret, expense=expense, lock=lock,
+                   chat_sender=sender if chat else None)
     except SQLAlchemyError:
         return _reply(503)
-    if n == 0 or (not unlimited and n > limit + 1):
+    if chat and n > 6:
+        return _reply(200, sender, "Chat limit reached. Retry next minute.") if n == 7 else _reply()
+    if n == 0 or (not chat and not unlimited and n > limit + 1):
         return _reply()
-    if not unlimited and n == limit + 1:
+    if not chat and not unlimited and n == limit + 1:
         scope = "expense chat" if expense else "file analysis and help"
         return _reply(200, owner, f"Daily {scope} limit reached. Try again after midnight UTC.")
-    command = str(msg.get("text") or "").strip().casefold()
+    if enabled() and plain and contains_credential(raw_text):
+        return _reply(200, sender, "Please don't send credentials.")
+    if guest or direct:
+        return _reply(200, sender, respond(engine, sender, raw_text))
     try:
         from telegram_conversation_memory import handle_memory
 
         memory_reply = handle_memory(engine, msg, expense)
         if memory_reply is not None:
             return _reply(200, owner, memory_reply)
+        if chat:
+            return _reply(200, owner, respond(engine, owner, raw_text))
         if not msg.get("document") and command in {
             "/help", "help", "menu", "commands", "triggers", "show commands", "show all triggers"
         }:
-            return _reply(200, owner, guide(), expenses=True)
+            menu = guide()
+            if enabled():
+                menu = Menu(HELP + "\n\n" + menu, menu.keys)
+            return _reply(200, owner, menu, expenses=True)
         if not msg.get("document") and command == "/start":
             return _reply(
                 200,
                 owner,
                 "Hi, I'm InsightFlow, your private data analyst.\n\n"
+                + (HELP + "\n\n" if enabled() else "")
                 + _HELP
                 + "\n\nSend /expenses to unlock expenses by email here in chat. "
                 "See /help for all commands and /topics for your private shortcuts. "

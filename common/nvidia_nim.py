@@ -17,8 +17,8 @@ async def complete(prompt, *, system="", model=None):
     return text
 
 
-async def _completion(prompt, *, system, model):
-    started = time.monotonic()
+def configuration(model=None):
+    """Resolve only the trusted NVIDIA endpoint. Never forward credentials elsewhere."""
     key = os.getenv("NVIDIA_API_KEY", "").strip()
     if not key:
         raise RuntimeError("NVIDIA_API_KEY is required for NIM inference")
@@ -26,15 +26,25 @@ async def _completion(prompt, *, system, model):
     if base != BASE_URL:
         raise RuntimeError("Unexpected NVIDIA API origin")
     model = model or os.getenv("NVIDIA_MODEL") or DEFAULT_MODEL
+    return base, model, key
+
+
+async def _completion(prompt, *, system, model):
     messages = [{"role": "system", "content": system}] if system else []
     messages.append({"role": "user", "content": prompt})
+    return await chat_completion(messages, model=model)
+
+
+async def chat_completion(messages, *, model=None, max_tokens=4096):
+    started = time.monotonic()
+    base, model, key = configuration(model)
     try:
         async with httpx.AsyncClient(timeout=25, follow_redirects=False) as client:
             response = await client.post(
                 base + "/chat/completions",
                 headers={"Authorization": "Bearer " + key},
                 json={"model": model, "messages": messages, "temperature": 0,
-                      "max_tokens": 4096, "chat_template_kwargs": {"enable_thinking": False}},
+                      "max_tokens": max_tokens, "chat_template_kwargs": {"enable_thinking": False}},
             )
             response.raise_for_status()
         payload = response.json()
