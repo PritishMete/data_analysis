@@ -19,7 +19,7 @@ Use one active thread per verified account and workspace, optimistic conversatio
 
 ## Implementation and release sequence
 
-* main.py and firebase_authz/middleware.py register and protect memory_engine/shared_chat.py. It derives the scope from verified identity, checks current membership and analysis.run and serializes writes using PostgreSQL locks. telegram_private.py dispatches existing private bot messages. telegram_nvidia.py supplies the same guarded completion client. A request holds the scope lock through inference. Load-test pool capacity before expanding access.
+* main.py and firebase_authz/middleware.py register and protect memory_engine/shared_chat.py. It derives the scope from verified identity, checks current membership and analysis.run and serializes writes on the private owner row. telegram_private.py dispatches existing private bot messages. telegram_nvidia.py supplies the same guarded completion client. Inference runs outside transactions and a changed revision discards the pending answer. Load-test pool capacity before expanding access.
 * migrations/optional/shared_chat_v1.sql adds private.chat_links with RLS and no client grants. One unique Telegram binding, one outstanding five-minute challenge per scope. The signed-in user starts pairing, sends /link with the challenge privately and returns the proof to Flutter. Unlink from either side. All retained shared threads are available to a linked chat. Unlink removes access but cannot erase delivered Telegram messages.
 * The existing conversation_memory table holds AES-GCM encrypted state, including up to 100 messages across threads per user/workspace and 200 recent request identifiers. The NVIDIA prompt may use fewer messages under its character budget. New starts another thread, reset clears only the selected one. /switch selects retained threads. /history retrieves web exchanges. Refresh in Flutter to see Telegram replies.
 * Flutter analysis/shared_chat.dart is an opt-in tab in ai_analytics_workspace.dart. Only explicitly typed ordinary chat goes to inference. Keep private data out of typed prompts. dashboard/data_screen.dart and analysis/private_recall.dart handle dataset dimensions and local follow-ups separately.
@@ -39,10 +39,10 @@ The link challenge stores that subject. Confirmation must use the same subject. 
 principal alone never authorizes Telegram. A replacement identity must disconnect the old
 binding, then perform both halves of a new link. Disconnect from Telegram is permitted
 even after revocation and returns no conversation data. Existing encrypted messages remain
-owned by their principal and workspace. Manual refresh and /history still apply.
+owned by the exact subject, principal and workspace. Older principal-only ciphertext is quarantined. Manual refresh and /history still apply.
 
 The optional --shared-chat-only runner requires the existing migration history and private
-schema. It executes shared_chat_v1 and shared_chat_subject_v2 in order under one transaction
+schema. It executes shared_chat_v1, shared_chat_subject_v2 and shared_chat_authority_v3 in order under one transaction
 and advisory lock. The SQL files are not standalone repeatable scripts. A recorded v1
 installation skips v1 and clears unverifiable legacy pairings and challenges during v2.
 No conversation data is migrated. If interrupted, verify history and rerun the same runner.
@@ -51,9 +51,10 @@ Do not manually mark migrations applied.
 Review trigger permissions on auth.users, identity_bindings, organization_members and
 workspaces in isolated staging first. The function has an empty search path and no public
 execute grant. Account changes set a durable revocation marker, including after reactivation.
-Verify the runtime role can take the required PostgreSQL row locks without broadening its
-privileges. Shared reads lock authorization rows until commit. A request already authorized
-can finish before a waiting revocation commits. Check account-update latency under load.
+Verify the runtime role can lock its private chat rows without update access to Auth or RBAC
+tables. See the remediation section of SHARED_CHAT_INDEPENDENT_SECURITY_REVIEW.md for role
+and trigger prerequisites. Only short private-row transactions serialize lifecycle changes.
+Inference runs outside them. Check account-update latency under load.
 Test sign-in, account updates, revocation and deletion with managed Supabase before release.
 If a trigger interferes with account management, disable shared chat, restore the prior app,
 and use a separately reviewed migration to detach the affected triggers. Invalidate outstanding

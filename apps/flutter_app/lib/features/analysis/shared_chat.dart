@@ -180,6 +180,8 @@ class _SharedChatState extends State<SharedChat> {
                   child: Text(
                     data == null
                         ? 'Shared chat'
+                        : data?['relink_required'] == true
+                        ? 'Reconnect Telegram'
                         : linked
                         ? 'Telegram connected'
                         : 'Telegram disconnected',

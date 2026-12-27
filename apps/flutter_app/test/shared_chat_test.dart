@@ -84,4 +84,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Telegram connected'), findsOneWidget);
   });
+
+  testWidgets(
+    'refresh replaces stale Telegram status and hides denied history',
+    (tester) async {
+      var loads = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SharedChat(
+              call: (_) async {
+                loads++;
+                if (loads == 3) throw StateError('denied');
+                return {
+                  'conversation': 'demo',
+                  'linked': loads == 1,
+                  'relink_required': loads == 2,
+                  'messages': [],
+                };
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Telegram connected'), findsOneWidget);
+      await tester.tap(find.byTooltip('Refresh history'));
+      await tester.pumpAndSettle();
+      expect(find.text('Telegram connected'), findsNothing);
+      expect(find.text('Reconnect Telegram'), findsOneWidget);
+      await tester.tap(find.byTooltip('Refresh history'));
+      await tester.pumpAndSettle();
+      expect(find.text('Telegram connected'), findsNothing);
+      expect(find.text('Reconnect Telegram'), findsNothing);
+    },
+  );
 }

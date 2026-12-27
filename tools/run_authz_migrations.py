@@ -118,7 +118,8 @@ def _apply_private_module(engine, filename: str, *additional: str) -> bool:
 
 def apply_shared_chat(engine):
     """Upgrade draft installations without assigning their unverified links."""
-    return _apply_private_module(engine, "shared_chat_v1.sql", "shared_chat_subject_v2.sql")
+    return _apply_private_module(engine, "shared_chat_v1.sql", "shared_chat_subject_v2.sql",
+                                 "shared_chat_authority_v3.sql")
 
 
 def apply_telegram_expenses(engine) -> bool:
