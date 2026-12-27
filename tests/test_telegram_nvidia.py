@@ -58,6 +58,39 @@ def messages(req):
     return json.loads(req.content)["messages"]
 
 
+def test_persistent_turns_across_connections_and_reset(chat_api, tmp_path):
+    from sqlalchemy import create_engine, event
+
+    _, calls, *_ = chat_api
+    engine = create_engine("sqlite://")
+
+    @event.listens_for(engine, "connect")
+    def attach(conn, _):
+        conn.execute("ATTACH DATABASE ? AS public", (str(tmp_path / "chat.db"),))
+
+    with engine.begin() as db:
+        db.exec_driver_sql("""CREATE TABLE public.conversation_memory (
+            id INTEGER PRIMARY KEY, principal_id TEXT, workspace_id TEXT,
+            intent_label TEXT, summary_ciphertext BLOB)""")
+    try:
+        assert ai.respond(engine, OWNER, "Choose a colour") == "Synthetic reply 1"
+        engine.dispose()
+        assert ai.respond(engine, OWNER, "Why that one?") == "Synthetic reply 2"
+        assert messages(calls[-1])[1:] == [
+            {"role": "user", "content": "Choose a colour"},
+            {"role": "assistant", "content": "Synthetic reply 1"},
+            {"role": "user", "content": "Why that one?"},
+        ]
+        assert "cleared" in ai.respond(engine, OWNER, "/reset")
+        engine.dispose()
+        with engine.begin() as db:
+            assert db.exec_driver_sql("SELECT count(*) FROM public.conversation_memory").scalar_one() == 0
+        ai.respond(engine, OWNER, "Fresh start")
+        assert messages(calls[-1])[1:] == [{"role": "user", "content": "Fresh start"}]
+    finally:
+        engine.dispose()
+
+
 def test_routing_and_auth(chat_api, caplog):
     ask, calls, typing, db, key = chat_api
     assert ask(1, "hello", bad=True) == 403
