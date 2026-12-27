@@ -167,3 +167,28 @@ def test_no_sensitive_or_file_content(shared):
         visit(db,A,"send",cid,message="Here is my password",request_id=uuid4())
     assert not calls
     assert not visit(db)["messages"]
+
+def test_web_rechecks_current_access_before_read(shared, monkeypatch):
+    db, _, _ = shared
+    visit(db)
+    def denied(*args):
+        raise HTTPException(403)
+    monkeypatch.setattr(sc, "check_access", denied)
+    monkeypatch.setattr(sc, "engine", db)
+    from fastapi import Request, Response
+    request = Request({"type": "http"})
+    request.state.verified_claims = {"provider": "supabase", "sub": "synthetic"}
+    with pytest.raises(HTTPException) as error:
+        sc.web(sc.Action(action="open"), Response(), request, A)
+    assert error.value.status_code == 403
+
+
+def test_same_principal_different_workspace(shared):
+    db, _, _ = shared
+    cid = visit(db)["conversation"]
+    visit(db, A, "send", cid, message="synthetic marker", request_id=uuid4())
+    other = ("alpha", "other")
+    info = visit(db, other)
+    assert not info["messages"]
+    with pytest.raises(HTTPException):
+        visit(db, other, "switch", info["conversation"], target=cid)

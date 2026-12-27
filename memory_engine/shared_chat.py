@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -48,7 +48,7 @@ def lock(db, key):
         raise HTTPException(409, "Chat busy. Retry shortly.")
 
 
-def check_access(db, scope):
+def check_access(db, scope, expected_subject=None):
     # Resolve a current, active Supabase binding rather than caching permissions at link time.
     from firebase_authz.supabase_provider import authorization_context
     subject = db.scalar(text("""SELECT b.provider_subject FROM identity_bindings b
@@ -56,7 +56,7 @@ def check_access(db, scope):
         WHERE b.provider='supabase' AND b.principal_id=:p AND b.status='active'
           AND u.email_confirmed_at IS NOT NULL AND u.deleted_at IS NULL
           AND (u.banned_until IS NULL OR u.banned_until <= now())"""), {"p": scope[0]})
-    if not subject:
+    if not subject or (expected_subject is not None and subject != expected_subject):
         raise HTTPException(403, "Access denied.")
     with Session(bind=db) as session:
         ctx = authorization_context({"provider": "supabase", "sub": subject, "email_verified": True}, scope[1], session=session)
@@ -165,12 +165,16 @@ def thread(db, scope, action, source, sender=None, update=None):
 
 
 @router.post("")
-def web(action: Action, response: Response, scope=Depends(_verified_scope)):
+def web(action: Action, response: Response, request: Request, scope=Depends(_verified_scope)):
     response.headers["Cache-Control"] = "private, no-store"
     if not ai.enabled() or os.getenv("INSIGHTFLOW_SHARED_CHAT") != "1":
         raise HTTPException(404)
     try:
         with engine.begin() as db:
+            claims = getattr(request.state, "verified_claims", None)
+            if not isinstance(claims, dict) or not claims.get("sub") or claims.get("provider") != "supabase":
+                raise HTTPException(403, "Access denied.")
+            check_access(db, scope, claims["sub"])
             return thread(db, scope, action, "web")
     except HTTPException:
         raise
