@@ -188,7 +188,7 @@ class FirebaseAuthorizationMiddleware(BaseHTTPMiddleware):
             # misclassify fixed route names as resource IDs.
             return await call_next(request)
         schema_metadata = request.url.path.startswith("/v2/schema-intelligence/")
-        memory_request = request.url.path == "/v2/conversation-memory"
+        memory_request = request.url.path in {"/v2/conversation-memory", "/v2/shared-chat"}
         if schema_metadata or memory_request:
             # FastAPI binds the dataset path parameter. The router authorizes that
             # dataset and any linked originals after this workspace capability check.

@@ -605,6 +605,7 @@ def main() -> int:
     feature = parser.add_mutually_exclusive_group()
     feature.add_argument("--personal-finance-only", action="store_true", help="apply only the isolated Supabase expense tables")
     feature.add_argument("--telegram-context-only", action="store_true", help="add encrypted chat context")
+    feature.add_argument("--shared-chat-only", action="store_true", help="add private shared chat bindings")
     feature.add_argument("--telegram-memory-only", action="store_true", help="add paired chat memory only")
     feature.add_argument("--expense-topics-only", action="store_true", help="add private expense topics and shortcuts")
     feature.add_argument("--expense-ledgers-only", action="store_true", help="name expense ledgers and remember chat selection")
@@ -626,6 +627,9 @@ def main() -> int:
     print("AUTHORIZATION_TABLES_PRESENT=" + str(len(tables & EXPECTED_TABLES)))
     print("AUTHORIZATION_TABLES_EXPECTED=" + str(len(EXPECTED_TABLES)))
     if args.inspect:
+        return 0
+    if args.shared_chat_only:
+        _apply_private_module(engine, "shared_chat_v1.sql")
         return 0
     if args.telegram_memory_only:
         if "telegram_context_v1" not in applied:

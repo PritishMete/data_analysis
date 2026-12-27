@@ -17,6 +17,13 @@ const descriptions = {
   'pivot': 'create a pivot table',
 };
 
+String? managedShapeAnswer(String query, Object? rows, int columns) {
+  if (rows is! num || rows < 0 || columns <= 0) return null;
+  if (!RegExp(r'^(?:how many|count) rows and columns(?: are there)?[?.]?$', caseSensitive: false)
+      .hasMatch(query.trim())) return null;
+  return '${rows.toInt()} rows · $columns columns';
+}
+
 String? memoryIntent(String query) {
   final q = query.toLowerCase();
   if (q.contains('fill')) {
@@ -129,7 +136,7 @@ Future<String> readMemory(String request) async {
 String describeMemory(String request, Iterable<Map<String, dynamic>> items, bool incomplete) {
   final topic = memoryIntent(request);
   final notes = items.map((item) => item['note']?.toString()).whereType<String>();
-  if (notes.isNotEmpty && (topic == null || request.contains('remember') || request.contains('label'))) {
+  if (notes.isNotEmpty && (request.contains('remember') || request.contains('label') || request.contains('tell'))) {
     return '${incomplete ? 'The latest request may be missing. ' : ''}You asked me to remember: ${notes.first}.';
   }
   final matching = items.map((item) => item['intent']?.toString())
