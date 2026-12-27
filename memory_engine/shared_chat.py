@@ -48,15 +48,29 @@ def lock(db, key):
         raise HTTPException(409, "Chat busy. Retry shortly.")
 
 
-def check_access(db, scope, expected_subject=None):
-    # Resolve a current, active Supabase binding rather than caching permissions at link time.
+def check_access(db, scope, expected_subject):
     from firebase_authz.supabase_provider import authorization_context
+    if not expected_subject:
+        raise HTTPException(403, "Access denied.")
+    # Serialize against identity, membership and account changes until the operation commits.
+    guard = ""
+    if db.dialect.name == "postgresql":
+        guard = " FOR SHARE OF b, u"
     subject = db.scalar(text("""SELECT b.provider_subject FROM identity_bindings b
         JOIN auth.users u ON CAST(u.id AS TEXT)=b.provider_subject
         WHERE b.provider='supabase' AND b.principal_id=:p AND b.status='active'
+          AND b.provider_subject=:subject
           AND u.email_confirmed_at IS NOT NULL AND u.deleted_at IS NULL
-          AND (u.banned_until IS NULL OR u.banned_until <= now())"""), {"p": scope[0]})
-    if not subject or (expected_subject is not None and subject != expected_subject):
+          AND (u.banned_until IS NULL OR u.banned_until <= now())""" + guard),
+        {"p": scope[0], "subject": expected_subject})
+    if not subject:
+        raise HTTPException(403, "Access denied.")
+    if guard and not db.scalar(text("""SELECT 1 FROM organization_members m
+            JOIN workspaces w ON w.workspace_id=m.workspace_id AND w.organization_id=m.organization_id
+            JOIN organizations o ON o.organization_id=m.organization_id
+            WHERE m.principal_id=:p AND m.workspace_id=:w
+              AND m.status='active' AND w.status='active' AND o.status='active'
+            FOR SHARE OF m,w,o"""), {"p": scope[0], "w": scope[1]}):
         raise HTTPException(403, "Access denied.")
     with Session(bind=db) as session:
         ctx = authorization_context({"provider": "supabase", "sub": subject, "email_verified": True}, scope[1], session=session)
@@ -65,7 +79,7 @@ def check_access(db, scope, expected_subject=None):
         raise HTTPException(403, "Access denied.")
 
 
-def thread(db, scope, action, source, sender=None, update=None):
+def thread(db, scope, action, source, sender=None, update=None, *, subject=None):
     params = dict(p=scope[0], w=scope[1])
     key = "shared:" + digest(json.dumps(scope))
     lock(db, key)
@@ -76,8 +90,19 @@ def thread(db, scope, action, source, sender=None, update=None):
     if source == "telegram":
         if row["binding"] != sender:
             raise HTTPException(403)
-        if action.action != "unlink":
-            check_access(db, scope)
+        if action.action == "unlink":
+            # Revoked senders may disconnect only. Never load their history.
+            db.execute(text("UPDATE private.chat_links SET binding=NULL, subject_id=NULL, "
+                            "revoked=false, " + CLEAR + " WHERE " + WHERE), params)
+            return {"linked": False}
+        if row["revoked"]:
+            raise HTTPException(403, "Access denied.")
+        check_access(db, scope, row["subject_id"])
+        # A revocation may have committed while the authorization rows were locked.
+        if not db.scalar(text("SELECT 1 FROM private.chat_links WHERE " + WHERE +
+                              " AND binding=:sender AND subject_id=:subject AND NOT revoked"),
+                         dict(params, sender=sender, subject=row["subject_id"])):
+            raise HTTPException(403, "Access denied.")
     cipher, aad = encryption(("shared-v1", *scope))
     blob = db.scalar(text("SELECT summary_ciphertext FROM public.conversation_memory WHERE " + STORE),
                      {"key": key})
@@ -101,12 +126,13 @@ def thread(db, scope, action, source, sender=None, update=None):
         if linked:
             raise HTTPException(409, "Unlink first.")
         code = secrets.token_urlsafe(24)
-        db.execute(text("UPDATE private.chat_links SET challenge=:hash, candidate=NULL, proof=NULL, "
+        db.execute(text("UPDATE private.chat_links SET subject_id=:subject, revoked=false, challenge=:hash, candidate=NULL, proof=NULL, "
                         "expires=:until WHERE " + WHERE),
-                   dict(params, hash=digest(code), until=int(time.time()) + 300))
+                   dict(params, subject=subject, hash=digest(code), until=int(time.time()) + 300))
         extra["challenge"] = code
     elif op == "confirm":
-        if (linked or not row["candidate"] or not row["proof"] or row["expires"] <= time.time()
+        if (linked or row["revoked"] or not subject or subject != row["subject_id"]
+                or not row["candidate"] or not row["proof"] or row["expires"] <= time.time()
                 or not hmac.compare_digest(row["proof"], digest(action.proof))):
             raise HTTPException(403, "Invalid or expired confirmation.")
         lock(db, row["candidate"])
@@ -115,7 +141,7 @@ def thread(db, scope, action, source, sender=None, update=None):
                    {"id": row["candidate"]})
         linked = True
     elif op == "unlink":
-        db.execute(text("UPDATE private.chat_links SET binding=NULL, " + CLEAR + " WHERE " + WHERE), params)
+        db.execute(text("UPDATE private.chat_links SET binding=NULL, subject_id=NULL, revoked=false, " + CLEAR + " WHERE " + WHERE), params)
         linked = False
     elif op == "switch":
         if str(action.target) not in threads():
@@ -175,7 +201,7 @@ def web(action: Action, response: Response, request: Request, scope=Depends(_ver
             if not isinstance(claims, dict) or not claims.get("sub") or claims.get("provider") != "supabase":
                 raise HTTPException(403, "Access denied.")
             check_access(db, scope, claims["sub"])
-            return thread(db, scope, action, "web")
+            return thread(db, scope, action, "web", subject=claims["sub"])
     except HTTPException:
         raise
     except Exception:
@@ -211,7 +237,7 @@ def telegram(database, sender, raw, update):
                 proof = secrets.token_urlsafe(18)
                 matched = db.execute(text("""UPDATE private.chat_links SET challenge=NULL,
                     candidate=:tag, proof=:proof WHERE challenge=:challenge AND binding IS NULL
-                    AND expires>:now"""), dict(tag=tag, proof=digest(proof), challenge=digest(arg.strip()),
+                    AND NOT revoked AND subject_id IS NOT NULL AND expires>:now"""), dict(tag=tag, proof=digest(proof), challenge=digest(arg.strip()),
                                                now=int(time.time())))
                 if matched.rowcount != 1:
                     return "Invalid or expired link. Start again in Shared chat."
@@ -222,7 +248,7 @@ def telegram(database, sender, raw, update):
                     return "Connect Telegram in InsightFlow Shared chat first."
                 return None
             if cmd == "/status":
-                check_access(db, tuple(scope))
+                thread(db, tuple(scope), Action(action="open"), "telegram", tag)
                 ai.nvidia_nim.configuration()
                 return "NVIDIA configured. Shared chat linked. Use /history to refresh."
             if cmd.startswith("/") and cmd not in ("/ask", "/reset", "/history", "/unlink", "/new", "/switch"):

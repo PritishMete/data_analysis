@@ -100,17 +100,25 @@ def apply_expense_topics(engine) -> bool:
     return _apply_private_module(engine, "expense_topics_v1.sql")
 
 
-def _apply_private_module(engine, filename: str) -> bool:
-    """Apply exactly one optional module and record it in the same transaction."""
-    path = MIGRATIONS / "optional" / filename
+def _apply_private_module(engine, filename: str, *additional: str) -> bool:
+    """Apply an ordered group of optional modules and record them atomically."""
     with engine.begin() as conn:
         conn.execute(text("SELECT pg_advisory_xact_lock(hashtext('insightflow-authz-migrations'))"))
-        params = {"version": path.stem}
-        if conn.scalar(text(f"SELECT 1 FROM {HISTORY_TABLE} WHERE version=:version"), params):
-            return False
-        conn.exec_driver_sql(path.read_text(encoding="utf-8"))
-        conn.execute(text(f"INSERT INTO {HISTORY_TABLE}(version) VALUES (:version)"), params)
-        return True
+        changed = False
+        for module in (filename, *additional):
+            path = MIGRATIONS / "optional" / module
+            params = {"version": path.stem}
+            if conn.scalar(text(f"SELECT 1 FROM {HISTORY_TABLE} WHERE version=:version"), params):
+                continue
+            conn.exec_driver_sql(path.read_text(encoding="utf-8"))
+            conn.execute(text(f"INSERT INTO {HISTORY_TABLE}(version) VALUES (:version)"), params)
+            changed = True
+        return changed
+
+
+def apply_shared_chat(engine):
+    """Upgrade draft installations without assigning their unverified links."""
+    return _apply_private_module(engine, "shared_chat_v1.sql", "shared_chat_subject_v2.sql")
 
 
 def apply_telegram_expenses(engine) -> bool:
@@ -629,7 +637,7 @@ def main() -> int:
     if args.inspect:
         return 0
     if args.shared_chat_only:
-        _apply_private_module(engine, "shared_chat_v1.sql")
+        apply_shared_chat(engine)
         return 0
     if args.telegram_memory_only:
         if "telegram_context_v1" not in applied:

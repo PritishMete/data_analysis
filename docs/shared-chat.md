@@ -30,3 +30,35 @@ After review and explicit release approval only:
 2. Coordinate merge with the existing automatic Lambda image workflow. Keep the webhook unchanged. Verify the new digest and health before enabling INSIGHTFLOW_SHARED_CHAT=1 with TELEGRAM_NVIDIA_CHAT=1. Rebuild the existing Flutter web release with its normal defines plus --dart-define=INSIGHTFLOW_SHARED_CHAT=true.
 3. Verify pairing, a synthetic web marker via /history, Telegram /ask follow-up and web refresh, /reset, unlink, denied replay and a second account. Separately open the managed Myntra dataset in Ask Data and check dimensions and previous question. Never copy dataset contents into shared chat.
 4. Roll back by disabling the server flag, restoring the previous Pages build and Lambda image digest recorded before rollout. Retain the private table and encrypted state. Do not drop data or change the webhook.
+
+## Identity lifecycle for PR 437
+
+Source branch: feature/shared-telegram-web-ai-chat. Record the approved head at release time.
+The website checks the exact verified Supabase subject and workspace before every operation.
+The link challenge stores that subject. Confirmation must use the same subject. A matching
+principal alone never authorizes Telegram. A replacement identity must disconnect the old
+binding, then perform both halves of a new link. Disconnect from Telegram is permitted
+even after revocation and returns no conversation data. Existing encrypted messages remain
+owned by their principal and workspace. Manual refresh and /history still apply.
+
+The optional --shared-chat-only runner requires the existing migration history and private
+schema. It executes shared_chat_v1 and shared_chat_subject_v2 in order under one transaction
+and advisory lock. The SQL files are not standalone repeatable scripts. A recorded v1
+installation skips v1 and clears unverifiable legacy pairings and challenges during v2.
+No conversation data is migrated. If interrupted, verify history and rerun the same runner.
+Do not manually mark migrations applied.
+
+Review trigger permissions on auth.users, identity_bindings, organization_members and
+workspaces in isolated staging first. The function has an empty search path and no public
+execute grant. Account changes set a durable revocation marker, including after reactivation.
+Verify the runtime role can take the required PostgreSQL row locks without broadening its
+privileges. Shared reads lock authorization rows until commit. A request already authorized
+can finish before a waiting revocation commits. Check account-update latency under load.
+Test sign-in, account updates, revocation and deletion with managed Supabase before release.
+If a trigger interferes with account management, disable shared chat, restore the prior app,
+and use a separately reviewed migration to detach the affected triggers. Invalidate outstanding
+bindings before re-enabling. Do not restore code that accepts subject-less shared bindings.
+
+Pre-release rollback reference for the existing standalone bot:
+sha256:121443b562ff9ba8a3ce5baabd7bb093ccc054a30be62dbf5d170135ef6e8065
+Reconfirm the deployed digest and record the current Pages deployment ID before release.

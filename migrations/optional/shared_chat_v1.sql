@@ -2,6 +2,8 @@
 CREATE TABLE private.chat_links (
     principal_id text NOT NULL,
     workspace_id text NOT NULL,
+    subject_id text,
+    revoked boolean NOT NULL DEFAULT false,
     binding text UNIQUE,
     challenge text UNIQUE,
     candidate text,
