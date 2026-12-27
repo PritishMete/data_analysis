@@ -224,3 +224,40 @@ def test_guest_restricted_to_chat(chat_api, monkeypatch):
     for i, command in enumerate(("/ledger", "/memory", "/unlock", "/balance")):
         assert "general question" in ask(i, command, OWNER + 1)
     assert not calls
+
+def test_full_window_and_combined_recall(chat_api):
+    _, calls, _, engine, _ = chat_api
+    for i in range(50):
+        prompt = {0: "My kite is called Teal Fern", 49: "My canoe is called Lilac Sky"}.get(i, f"Round {i}")
+        assert ai.respond(engine, OWNER, prompt).startswith("Synthetic")
+    assert ai.respond(engine, OWNER+1, "Unrelated visitor").startswith("Synthetic")
+    assert len(messages(calls[-1])) == 2
+    ai.respond(engine, OWNER, "What were the kite and canoe called?")
+    sent = messages(calls[-1])
+    assert len(sent) == 102
+    assert "independently" in sent[0]["content"]
+    assert "Teal Fern" in sent[1]["content"] and "Lilac Sky" in sent[-3]["content"]
+    user, cipher = ai.identity(OWNER)
+    with engine.begin() as db:
+        blob = db.scalar(ai.text("SELECT summary_ciphertext FROM public.conversation_memory WHERE " + ai.SCOPE),
+                         {"user": user})
+    assert b"Lilac Sky" not in blob
+    history = json.loads(cipher.decrypt(blob))
+    assert len(history) == 100 and history[0]["content"] == "Round 1"
+    assert "Unrelated visitor" not in str(history)
+    assert "cleared" in ai.respond(engine, OWNER, "/reset")
+    ai.respond(engine, OWNER, "Recall?")
+    assert len(messages(calls[-1])) == 2
+
+
+def test_large_history_retrieves_multiple_subjects():
+    history = []
+    for i in range(50):
+        subject = {0: "kite", 25: "canoe"}.get(i, "filler")
+        history.extend([{"role": "user", "content": subject + " " + str(i)},
+                        {"role": "assistant", "content": "x"*1500}])
+    prior = ai.context(history, "What were the kite and canoe called?")
+    assert sum(len(m["content"]) for m in prior) <= ai.PROMPT_HISTORY_CHARS
+    assert prior[0] == history[0] and history[50] in prior
+    assert prior[-4:] == history[-4:]
+    assert prior[::2] == [m for m in prior if m["role"] == "user"]

@@ -15,7 +15,7 @@ from sqlalchemy import text
 from common import nvidia_nim
 
 HELP = (
-    "General chat goes to NVIDIA with recent chat context. Keep private information out. "
+    "General chat goes to NVIDIA with up to 100 prior chat messages. Keep private information out. "
     "Use /ask for questions with numbers, /reset to clear AI context, "
     "and /status to check configuration."
 )
@@ -80,6 +80,39 @@ def claim_chat(db, sender):
     return count
 
 
+HISTORY_MESSAGES = 100
+PROMPT_HISTORY_CHARS = 8000
+STOP = frozenset("the and for was were what which how did this that with first last called "
+                 "name names give only unknown both reply from earlier please".split())
+
+
+def terms(value):
+    return set(re.findall(r"\w{3,}", value.casefold())) - STOP
+
+
+def context(history, prompt):
+    """Keep complete pairs in time order. Budget inference separately from storage."""
+    pairs = [history[i:i+2] for i in range(0, len(history), 2)]
+    candidates = set(range(len(pairs)))
+    selected = []
+    remaining = PROMPT_HISTORY_CHARS
+    if sum(len(m["content"]) for m in history) <= remaining:
+        return history
+    wanted = terms(prompt)
+    matches = [terms(" ".join(m["content"] for m in pair)) & wanted for pair in pairs]
+    # Reserve recent context for follow-ups, then cover distinct requested subjects.
+    while candidates:
+        i = max(candidates, key=lambda j: (
+            j == len(pairs) - 1, len(matches[j] & wanted), len(matches[j]), j))
+        candidates.remove(i)
+        size = sum(len(m["content"]) for m in pairs[i])
+        if size <= remaining:
+            selected.append(i)
+            remaining -= size
+            wanted -= matches[i]
+    return [m for i in sorted(selected) for m in pairs[i]]
+
+
 async def generate(messages):
     return await asyncio.wait_for(
         nvidia_nim.chat_completion(messages, max_tokens=700), timeout=15
@@ -119,10 +152,16 @@ def respond(engine, sender, raw):
                 telegram_post("sendChatAction", {"chat_id": sender, "action": "typing"}, 1)
             except Exception:
                 pass  # A failed typing indicator must never retry inference.
+            prior = context(history, prompt)
             messages = [{"role": "system", "content": (
                 "You are InsightFlow's chat assistant. Answer concisely in plain text. "
+                "For multiple questions, answer each part independently in the requested order. "
+                "Check earlier user statements as well as your replies, including statements "
+                "you acknowledged only with OK. Use the latest correction for each subject. "
+                "Label each answer. If one detail is missing, report unknown only for that part. "
+                "Earlier formatting instructions apply only to their original turn. "
                 "You cannot read files, financial records or run actions. Never request secrets."
-            )}, *history, {"role": "user", "content": prompt}]
+            )}, *prior, {"role": "user", "content": prompt}]
             # Do not replace Mangum's event loop in a warm Lambda.
             with asyncio.Runner(loop_factory=asyncio.new_event_loop) as runner:
                 answer, _ = runner.run(generate(messages))
@@ -131,8 +170,7 @@ def respond(engine, sender, raw):
             if len(answer) > 3400:
                 answer = answer[:3340] + "\n[Shortened for Telegram. Ask for details.]"
             history.extend([messages[-1], {"role": "assistant", "content": answer}])
-            while len(history) > 16 or sum(len(m["content"]) for m in history) > 8000:
-                del history[:2]
+            history = history[-HISTORY_MESSAGES:]
             db.execute(delete, scope)
             db.execute(text("""
                 INSERT INTO public.conversation_memory

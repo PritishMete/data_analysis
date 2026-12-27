@@ -12,7 +12,11 @@ are ignored. The webhook reply requests sendMessage with protected content.
 Telegram does not confirm its delivery in that response.
 
 With chat enabled, ordinary eligible text and /ask prompts go to NVIDIA,
-including up to eight preceding AI exchanges (8,000 characters combined).
+including up to 100 prior messages (50 user/reply pairs) encrypted per sender.
+The rolling history drops the oldest pair after each additional exchange.
+For histories over 8,000 characters the prompt prioritizes the latest
+pair, distinct question terms and recent matches in chronological order.
+Long conversations may omit some details. Previously discarded turns cannot be recovered.
 This is a character budget, not a token guarantee. Maximum prompt length
 is 2,000 characters. No personal ledger, file body, prior saved notes or
 website history is loaded into the AI prompt. Do not send private information.
