@@ -1,0 +1,32 @@
+{
+  "batch": "phase36-batch1",
+  "selection_basis": "highest-risk management, identity and destructive routes with existing real-route evidence",
+  "classification_policy": "retain inventory classification until endpoint-specific positive, negative, scope, ownership and side-effect requirements are complete",
+  "endpoints": [
+    {"method":"GET","route":"/v1/authz/management/assignments","test":"test_directory_http_role_transitions_and_scope","status":"Partially Verified","gap":"employee/viewer denial and additional assignment permutations"},
+    {"method":"GET","route":"/v1/authz/management/audit","test":"test_directory_http_role_transitions_and_scope","status":"Partially Verified","gap":"employee/viewer denial and reassignment permutations"},
+    {"method":"GET","route":"/v1/authz/management/locations","test":"test_directory_http_role_transitions_and_scope","status":"Partially Verified","gap":"employee/viewer denial and assignment permutations"},
+    {"method":"GET","route":"/v1/authz/management/overview","test":"test_directory_http_role_transitions_and_scope","status":"Partially Verified","gap":"employee/viewer denial and assignment permutations"},
+    {"method":"GET","route":"/v1/authz/management/people","test":"test_directory_http_role_transitions_and_scope","status":"Partially Verified","gap":"employee/viewer denial and assignment permutations"},
+    {"method":"GET","route":"/v1/authz/management/sections","test":"test_directory_http_role_transitions_and_scope","status":"Partially Verified","gap":"employee/viewer denial and assignment permutations"},
+    {"method":"PATCH","route":"/v1/authz/management/locations/{location_id}","test":"test_directory_http_role_transitions_and_scope","status":"Partially Verified","gap":"multi-assignment and transaction-failure side effects"},
+    {"method":"POST","route":"/v1/authz/management/locations","test":"test_directory_http_role_transitions_and_scope","status":"Partially Verified","gap":"multi-assignment and transaction-failure side effects"},
+    {"method":"POST","route":"/v1/authz/management/sections","test":"test_session","status":"Partially Verified","gap":"manager/team-lead controls and complete denial snapshots"},
+    {"method":"GET","route":"/v1/admin/audit","test":"test_diagnostic_owner_http_scope_and_export","status":"Partially Verified","gap":"support branch grants and reassignment"},
+    {"method":"GET","route":"/v1/admin/export","test":"test_diagnostic_owner_http_scope_and_export","status":"Partially Verified","gap":"support branch grants and reassignment"},
+    {"method":"GET","route":"/v1/admin/overview","test":"test_diagnostic_owner_http_scope_and_export","status":"Partially Verified","gap":"support branch grants and reassignment"},
+    {"method":"GET","route":"/v1/admin/support/search","test":"test_diagnostic_owner_http_scope_and_export","status":"Partially Verified","gap":"support branch grants and reassignment"},
+    {"method":"GET","route":"/v1/admin/users","test":"test_diagnostic_owner_http_scope_and_export","status":"Partially Verified","gap":"support branch grants and reassignment"},
+    {"method":"GET","route":"/v1/admin/users/{principal_id}/timeline","test":"test_diagnostic_owner_http_scope_and_export","status":"Partially Verified","gap":"support branch grants and reassignment"},
+    {"method":"POST","route":"/v1/diagnostics/events","test":"test_diagnostic_http_endpoints_use_disposable_postgres","status":"Partially Verified","gap":"expiry, ownership and side-effect assertions"},
+    {"method":"POST","route":"/v1/diagnostics/sessions","test":"test_diagnostic_http_endpoints_use_disposable_postgres","status":"Partially Verified","gap":"expiry, ownership and side-effect assertions"},
+    {"method":"POST","route":"/v1/diagnostics/sessions/claim","test":"test_diagnostic_http_claim_is_single_winner_under_concurrency","status":"Partially Verified","gap":"foreign scope and side-effect assertions"},
+    {"method":"GET","route":"/v1/authz/management","test":"test_management_api_uses_current_scope_and_expiring_shares","status":"Partially Verified","gap":"all roles and concurrent removal"},
+    {"method":"GET","route":"/v1/authz/me","test":"test_authz_me_reports_pending_unregistered_user","status":"Partially Verified","gap":"expired JWT and database read-policy isolation"},
+    {"method":"GET","route":"/v1/authz/membership","test":"test_membership_endpoint_returns_membership_only_for_authenticated_user","status":"Partially Verified","gap":"expired JWT and database read-policy isolation"},
+    {"method":"GET","route":"/v1/authz/invitations/pending","test":"test_session","status":"Partially Verified","gap":"same-recipient foreign tenant and reassignment"},
+    {"method":"POST","route":"/v1/authz/invitations/revoke","test":"test_invitation_role_and_organization_boundaries","status":"Partially Verified","gap":"complete rollback and cross-tenant assertions"},
+    {"method":"POST","route":"/v1/authz/resource-grants","test":"test_management_api_uses_current_scope_and_expiring_shares","status":"Partially Verified","gap":"foreign branch and grant withdrawal side effects"},
+    {"method":"POST","route":"/v1/authz/delegations","test":"test_copy_delegation_requires_live_issuer_and_recipient_scope","status":"Partially Verified","gap":"complete cross-organization and rollback assertions"}
+  ]
+}

@@ -10,13 +10,12 @@ void main() {
       'lib/features/auth/company_registration_screen.dart',
     ).readAsStringSync();
 
-    expect(source, contains("import 'management_shell.dart';"));
-    expect(
-      source,
-      contains(
-        "MaterialPageRoute(builder: (_) => const ManagementShell())",
-      ),
-    );
+    final gate = File('lib/features/auth/auth_gate.dart').readAsStringSync();
+    expect(source, contains('await widget.onCompleted();'));
+    expect(gate, contains('authenticatedChild = CompanyRegistrationScreen('));
+    expect(gate, contains('onCompleted: () => _refresh(showLoading: false)'));
+    expect(gate, contains(': const ManagementShell();'));
+    expect(gate, isNot(contains('AuthorizationManagementScreen()')));
     expect(source, isNot(contains('AuthorizationManagementScreen()')));
   });
 

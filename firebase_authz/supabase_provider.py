@@ -17,7 +17,7 @@ from sqlalchemy import text
 
 from core.db import SessionLocal
 from .service import AuthzError, PermissionDenied
-from .schema import ROLE_LEVELS
+from .schema import ADMIN_PERMISSION_SCOPE, ROLE_LEVELS
 from . import registration_diagnostics
 from .profile_validation import validate_profile_fields
 from .profile_crypto import protect_profile_value
@@ -902,12 +902,16 @@ def set_membership_status(claims: dict[str, Any], workspace_id: str, target_uid:
     if status not in {"approved", "active", "suspended", "removed"}:
         raise ValueError("Invalid membership status.")
     with SessionLocal.begin() as db:
-        actor = _principal_for_claims(db, claims, workspace_id)
-        target = _principal_for_uid(db, target_uid, workspace_id)
+        context = authorization_context(claims, workspace_id, session=db)
+        if not context.get("workspace_authorized"):
+            raise AuthzError("Workspace authorization denied.")
+        org = str(context["organization_id"])
+        actor = _principal_for_claims(db, claims, org)
+        target = _principal_for_uid(db, target_uid, org)
         if not actor or actor["status"] != "active" or not target:
             raise AuthzError("Workspace authorization denied.")
 
-        actor_assignments = _active_assigned_role_rows(db, workspace_id, str(actor["principal_id"]))
+        actor_assignments = _active_assigned_role_rows_for_scope(db, org, workspace_id, str(actor["principal_id"]))
         actor_roles = {str(row["role_id"]) for row in actor_assignments}
         # A Manager's historical membership.manage bit is not authority to
         # suspend, remove, or reactivate people.
@@ -917,9 +921,9 @@ def set_membership_status(claims: dict[str, Any], workspace_id: str, target_uid:
         target_roles = set(db.execute(text("""
             SELECT role_id FROM member_roles
             WHERE organization_id=:org AND principal_id=:principal
-        """), {"org": workspace_id, "principal": target["principal_id"]}).scalars().all())
+        """), {"org": org, "principal": target["principal_id"]}).scalars().all())
         if status in {"suspended", "removed"}:
-            _guard_last_owner(db, workspace_id, target["principal_id"])
+            _guard_last_owner(db, org, target["principal_id"])
 
         if "organization_owner" not in actor_roles:
             actor_level = max((ROLE_LEVELS.get(role, 0) for role in actor_roles), default=0)
@@ -946,15 +950,26 @@ def set_membership_status(claims: dict[str, Any], workspace_id: str, target_uid:
                   AND target_oa.principal_id=:target AND target_oa.location_id=:location
                   AND target_oa.status='active' AND l.status='active'
                 LIMIT 1
-            """), {"org": workspace_id, "workspace": workspace_id,
+            """), {"org": org, "workspace": workspace_id,
                     "target": target["principal_id"], "location": branch_id}).scalar_one_or_none()
             if target_scope is None:
                 raise AuthzError("The target member is outside your branch.")
 
-        db.execute(text("""
+        updated = db.execute(text("""
             UPDATE organization_members SET status=:status
-            WHERE organization_id=:org AND principal_id=:principal
-        """), {"status": status, "org": workspace_id, "principal": target["principal_id"]})
+            WHERE organization_id=:org AND workspace_id=:workspace AND principal_id=:principal
+            RETURNING principal_id
+        """), {"status": status, "workspace": workspace_id, "org": org,
+               "principal": target["principal_id"]}).scalar_one_or_none()
+        if updated is None:
+            raise AuthzError("Workspace authorization denied.")
+        db.execute(text("""
+            INSERT INTO audit_events
+                (event_id, organization_id, actor_principal_id, action, outcome, metadata)
+            VALUES (:event, :org, :actor, 'membership.status', 'succeeded', CAST(:metadata AS jsonb))
+        """), {"event": _id("evt"), "org": org, "actor": actor["principal_id"],
+               "metadata": json.dumps({"workspace_id": workspace_id, "target_principal_id": updated,
+                                       "status": status})})
     return True
 
 def _principal_for_uid(db, uid: str, organization_id: str):
@@ -984,11 +999,21 @@ def mutate_role(claims: dict[str, Any], workspace_id: str, target_uid: str,
     aliases = {"owner": "organization_owner", "viewer": "external_viewer"}
     canonical = aliases.get(role_id, role_id)
     with SessionLocal.begin() as db:
-        actor = _principal_for_claims(db, claims, workspace_id)
-        target = _principal_for_uid(db, target_uid, workspace_id)
+        context = authorization_context(claims, workspace_id, session=db)
+        if not context.get("workspace_authorized"):
+            raise AuthzError("Workspace authorization denied.")
+        org = str(context["organization_id"])
+        actor = _principal_for_claims(db, claims, org)
+        target = _principal_for_uid(db, target_uid, org)
         if not actor or actor["status"] != "active" or not target or target["status"] != "active":
             raise AuthzError("Workspace authorization denied.")
-        actor_assignments = _active_assigned_role_rows(db, workspace_id, str(actor["principal_id"]))
+        if not db.scalar(text("""
+            SELECT 1 FROM organization_members
+            WHERE organization_id=:org AND workspace_id=:workspace
+              AND principal_id=:principal AND status='active'
+        """), {"org": org, "workspace": workspace_id, "principal": target["principal_id"]}):
+            raise AuthzError("Workspace authorization denied.")
+        actor_assignments = _active_assigned_role_rows_for_scope(db, org, workspace_id, str(actor["principal_id"]))
         actor_roles = {str(row["role_id"]) for row in actor_assignments}
         if not actor_roles.intersection({"organization_owner", "branch_head"}):
             raise AuthzError("Only an active Organization Owner or Branch Head can change role assignments.")
@@ -1000,7 +1025,7 @@ def mutate_role(claims: dict[str, Any], workspace_id: str, target_uid: str,
         target_roles = set(db.execute(text("""
             SELECT role_id FROM member_roles
             WHERE organization_id=:org AND principal_id=:principal
-        """), {"org": workspace_id, "principal": target["principal_id"]}).scalars().all())
+        """), {"org": org, "principal": target["principal_id"]}).scalars().all())
         if "organization_owner" not in actor_roles:
             actor_level = max((ROLE_LEVELS.get(role, 0) for role in actor_roles), default=0)
             target_level = max((ROLE_LEVELS.get(role, 0) for role in target_roles), default=0)
@@ -1024,7 +1049,7 @@ def mutate_role(claims: dict[str, Any], workspace_id: str, target_uid: str,
                   AND target_oa.principal_id=:target AND target_oa.location_id=:location
                   AND target_oa.status='active' AND l.status='active'
                 LIMIT 1
-            """), {"org": workspace_id, "workspace": workspace_id,
+            """), {"org": org, "workspace": workspace_id,
                     "target": target["principal_id"], "location": next(iter(branch_ids))}).scalar_one_or_none()
             if target_scope is None:
                 raise AuthzError("The target member is outside your branch.")
@@ -1034,17 +1059,17 @@ def mutate_role(claims: dict[str, Any], workspace_id: str, target_uid: str,
         if not role_exists:
             raise AuthzError("Role is not part of the organization RBAC model.")
         if canonical == "organization_owner" and not enabled:
-            _guard_last_owner(db, workspace_id, target["principal_id"])
+            _guard_last_owner(db, org, target["principal_id"])
         if enabled:
             db.execute(text("""
                 INSERT INTO member_roles(organization_id, principal_id, role_id)
                 VALUES (:org,:principal,:role) ON CONFLICT DO NOTHING
-            """), {"org": workspace_id, "principal": target["principal_id"], "role": canonical})
+            """), {"org": org, "principal": target["principal_id"], "role": canonical})
         else:
             db.execute(text("""
                 DELETE FROM member_roles
                 WHERE organization_id=:org AND principal_id=:principal AND role_id=:role
-            """), {"org": workspace_id, "principal": target["principal_id"], "role": canonical})
+            """), {"org": org, "principal": target["principal_id"], "role": canonical})
     return True
 
 def upsert_role(claims: dict[str, Any], workspace_id: str, role_id: str,
@@ -1089,19 +1114,23 @@ def _principal_for_uid_required(db, uid: str, organization_id: str):
 def set_approved_employee(claims: dict[str, Any], workspace_id: str,
                           target_uid: str, employee_id: str) -> bool:
     with SessionLocal.begin() as db:
-        actor = _principal_for_claims(db, claims, workspace_id)
-        target = _principal_for_uid(db, target_uid, workspace_id)
+        context = authorization_context(claims, workspace_id, session=db)
+        if not context.get("workspace_authorized"):
+            raise AuthzError("Workspace authorization denied.")
+        org = str(context["organization_id"])
+        actor = _principal_for_claims(db, claims, org)
+        target = _principal_for_uid(db, target_uid, org)
         if not actor or actor["status"] != "active" or not target or target["status"] != "active":
             raise AuthzError("Workspace authorization denied.")
         if str(target.get("employee_id") or "") != str(employee_id or ""):
             raise AuthzError("Employee ID does not match the authenticated organization's member record.")
 
-        actor_assignments = _active_assigned_role_rows(db, workspace_id, str(actor["principal_id"]))
+        actor_assignments = _active_assigned_role_rows_for_scope(db, org, workspace_id, str(actor["principal_id"]))
         actor_roles = {str(row["role_id"]) for row in actor_assignments}
         if not actor_roles.intersection({"organization_owner", "branch_head"}):
             raise AuthzError("Only an active Organization Owner or Branch Head can approve an employee.")
 
-        target_assignments = _active_assigned_role_rows(db, workspace_id, str(target["principal_id"]))
+        target_assignments = _active_assigned_role_rows_for_scope(db, org, workspace_id, str(target["principal_id"]))
         if not target_assignments:
             raise AuthzError("The target must have an active organizational assignment.")
         target_roles = {str(row["role_id"]) for row in target_assignments}
@@ -1115,7 +1144,7 @@ def set_approved_employee(claims: dict[str, Any], workspace_id: str,
             if len(branch_ids) != 1:
                 raise AuthzError("An unambiguous active Branch Head branch assignment is required.")
             branch_id = next(iter(branch_ids))
-            if not any(str(row["location_id"] or "") == branch_id for row in target_assignments):
+            if {str(row["location_id"] or "") for row in target_assignments} != {branch_id}:
                 raise AuthzError("The target member is outside your branch.")
 
         db.execute(text("""
@@ -1127,15 +1156,57 @@ def set_approved_employee(claims: dict[str, Any], workspace_id: str,
               workspace_id=EXCLUDED.workspace_id, principal_id=EXCLUDED.principal_id,
               status='active', approved_by_principal_id=EXCLUDED.approved_by_principal_id,
               approved_at=now()
-        """), {"org": workspace_id, "workspace": workspace_id,
+        """), {"org": org, "workspace": workspace_id,
                 "employee": employee_id, "principal": target["principal_id"],
                 "actor": actor["principal_id"]})
     return True
 
 
+def _active_copy_delegation(db, org, workspace, principal, dataset_id):
+    """Check the original scope again, including inside the copy transaction."""
+    return db.execute(text("""
+        SELECT 1 FROM delegations d
+        JOIN organizational_assignments h ON h.assignment_id=d.issuer_assignment_id
+          AND h.organization_id=d.organization_id AND h.location_id=d.scope_location_id
+          AND h.principal_id=d.issuer_principal_id
+          AND h.role_id='branch_head' AND h.status='active'
+        JOIN organizational_assignments t ON t.assignment_id=d.lead_assignment_id
+          AND t.organization_id=d.organization_id AND t.location_id=d.scope_location_id
+          AND t.section_id=d.scope_section_id AND t.principal_id=d.team_lead_principal_id
+          AND t.role_id='team_lead' AND t.status='active'
+        JOIN organization_members hm ON hm.organization_id=h.organization_id
+          AND hm.workspace_id=d.workspace_id AND hm.principal_id=h.principal_id AND hm.status='active'
+        JOIN organization_members tm ON tm.organization_id=t.organization_id
+          AND tm.workspace_id=d.workspace_id AND tm.principal_id=t.principal_id AND tm.status='active'
+        JOIN member_roles hr ON hr.organization_id=h.organization_id
+          AND hr.principal_id=h.principal_id AND hr.role_id=h.role_id
+        JOIN role_permissions rp ON rp.role_id=h.role_id AND rp.permission_id='delegation.manage'
+        JOIN identity_bindings ib ON ib.principal_id=h.principal_id
+          AND ib.provider='supabase' AND ib.status='active'
+        JOIN member_roles tr ON tr.organization_id=t.organization_id
+          AND tr.principal_id=t.principal_id AND tr.role_id=t.role_id
+        JOIN locations l ON l.organization_id=d.organization_id
+          AND l.location_id=d.scope_location_id AND l.status='active'
+        JOIN sections s ON s.organization_id=d.organization_id AND s.location_id=l.location_id
+          AND s.section_id=d.scope_section_id AND s.status='active'
+        JOIN dataset_authorization da ON da.organization_id=d.organization_id
+          AND da.location_id=l.location_id AND da.dataset_id=:dataset
+          AND da.status='active' AND da.protected_original
+        WHERE d.organization_id=:org AND d.workspace_id=:workspace
+          AND d.team_lead_principal_id=:principal AND d.status='active'
+          AND h.principal_id<>t.principal_id
+          AND (d.expires_at IS NULL OR d.expires_at > clock_timestamp())
+          AND d.dataset_ids @> CAST(:datasets AS jsonb)
+          AND d.permissions = CAST(:permissions AS jsonb)
+        LIMIT 1 FOR SHARE
+    """), {"org": org, "workspace": workspace, "principal": principal,
+           "dataset": dataset_id, "datasets": json.dumps([dataset_id]),
+           "permissions": json.dumps(["dataset.create_working_copy"])}).scalar_one_or_none() is not None
+
+
 def set_delegation(claims: dict[str, Any], workspace_id: str, team_lead_uid: str,
                    member_ids: list[str], dataset_ids: list[str], permissions: list[str],
-                   expires_at: int | None) -> dict[str, Any]:
+                   expires_at: int | None, *, section_id: str | None = None) -> dict[str, Any]:
     """Authorize one Team Lead to create copies of a selected dataset set."""
     allowed = {"dataset.create_working_copy"}
     if set(permissions or []) != allowed:
@@ -1146,53 +1217,60 @@ def set_delegation(claims: dict[str, Any], workspace_id: str, team_lead_uid: str
 
     delegation_id = _id("dlg")
     with SessionLocal.begin() as db:
-        actor = _principal_for_claims(db, claims, workspace_id)
-        lead = _principal_for_uid(db, team_lead_uid, workspace_id)
+        context = authorization_context(claims, workspace_id, session=db)
+        if not context.get("workspace_authorized") or "delegation.manage" not in context["permissions"]:
+            raise AuthzError("Workspace authorization denied.")
+        org = str(context["organization_id"])
+        actor = _principal_for_claims(db, claims, org)
+        lead = _principal_for_uid(db, team_lead_uid, org)
         if not actor or actor["status"] != "active" or not lead or lead["status"] != "active":
             raise AuthzError("Workspace authorization denied.")
 
-        actor_id = str(actor["principal_id"])
+        actor_id = str(context["principal_id"])
         lead_id = str(lead["principal_id"])
-        actor_assignments = _active_assigned_role_rows(db, workspace_id, actor_id)
+        actor_assignments = _active_assigned_role_rows_for_scope(db, org, workspace_id, actor_id)
         roles = {str(row["role_id"]) for row in actor_assignments}
         if not roles.intersection({"organization_owner", "branch_head"}):
             raise AuthzError("Only an active Organization Owner or Branch Head can manage delegations.")
-        lead_assignments = _active_assigned_role_rows(db, workspace_id, lead_id)
+        lead_assignments = _active_assigned_role_rows_for_scope(db, org, workspace_id, lead_id)
         if not any(row["role_id"] == "team_lead" for row in lead_assignments):
             raise AuthzError("Delegation target must be an active Team Lead.")
 
-        if "organization_owner" in roles:
-            scoped_location = None
-        else:
-            issuer_role = "branch_head" if "branch_head" in roles else "manager"
-            actor_locations = {
-                str(row["location_id"]) for row in actor_assignments
-                if row["role_id"] == issuer_role and row.get("location_id") is not None
-            }
-            if len(actor_locations) != 1:
-                raise AuthzError("An unambiguous active branch assignment is required.")
-            scoped_location = next(iter(actor_locations))
-            if not any(str(row.get("location_id") or "") == scoped_location for row in lead_assignments):
-                raise AuthzError("The Team Lead is outside your branch.")
+        # Owners have read-only dataset oversight and cannot pass on copy rights.
+        heads = [row for row in actor_assignments if row["role_id"] == "branch_head"]
+        if "organization_owner" in roles or len(heads) != 1 or not heads[0]["location_id"]:
+            raise AuthzError("An unambiguous active Branch Head assignment is required.")
+        scoped_location = str(heads[0]["location_id"])
+        leads = [row for row in lead_assignments if row["role_id"] == "team_lead"
+                 and row["location_id"] == scoped_location and row["section_id"]]
+        if section_id is not None:
+            leads = [row for row in leads if row["section_id"] == section_id]
+        if len(leads) != 1 or actor_id == lead_id:
+            raise AuthzError("The Team Lead is outside your branch.")
+        lead_section = leads[0]["section_id"]
+        if not dataset_ids:
+            raise ValueError("Select at least one dataset.")
 
         scoped_members = []
         for uid in sorted(set(member_ids or [])):
-            member = _principal_for_uid(db, uid, workspace_id)
+            member = _principal_for_uid(db, uid, org)
             if not member or member["status"] != "active":
                 raise AuthzError("Delegation members must be active organization members.")
             member_id = str(member["principal_id"])
-            assignments = _active_assigned_role_rows(db, workspace_id, member_id)
+            assignments = _active_assigned_role_rows_for_scope(db, org, workspace_id, member_id)
             member_roles = {str(row["role_id"]) for row in assignments}
             if not assignments or member_roles.intersection({
                 "organization_owner", "branch_head", "manager", "team_lead", "external_viewer"
             }):
                 raise AuthzError("Only ordinary assigned employees may be included in Team Lead scope.")
-            if scoped_location and not any(str(row.get("location_id") or "") == scoped_location for row in assignments):
+            if not any(row["location_id"] == scoped_location and row["section_id"] == lead_section
+                       for row in assignments):
                 raise AuthzError("A delegation member is outside your branch.")
             approved = db.execute(text("""
                 SELECT 1 FROM approved_employees
-                WHERE workspace_id=:workspace AND principal_id=:principal AND status='active'
-            """), {"workspace": workspace_id, "principal": member_id}).scalar_one_or_none()
+                WHERE organization_id=:org AND workspace_id=:workspace
+                  AND principal_id=:principal AND status='active'
+            """), {"org": org, "workspace": workspace_id, "principal": member_id}).scalar_one_or_none()
             if not approved:
                 raise AuthzError("Delegation members must be approved employees.")
             scoped_members.append(member_id)
@@ -1204,11 +1282,11 @@ def set_delegation(claims: dict[str, Any], workspace_id: str, team_lead_uid: str
                 FROM dataset_authorization
                 WHERE organization_id=:org AND dataset_id=:dataset
                 FOR SHARE
-            """), {"org": workspace_id, "dataset": dataset_id}).mappings().first()
+            """), {"org": org, "dataset": dataset_id}).mappings().first()
             resource = db.execute(text("""
                 SELECT 1 FROM authorization_resources
                 WHERE organization_id=:org AND resource_id=:dataset AND resource_type='dataset'
-            """), {"org": workspace_id, "dataset": dataset_id}).scalar_one_or_none()
+            """), {"org": org, "dataset": dataset_id}).scalar_one_or_none()
             if not row or row["status"] != "active" or not row["protected_original"] or not row["location_id"] or not resource:
                 raise AuthzError("Delegations require active published, branch-scoped originals.")
             if scoped_location and str(row["location_id"]) != scoped_location:
@@ -1217,10 +1295,13 @@ def set_delegation(claims: dict[str, Any], workspace_id: str, team_lead_uid: str
         db.execute(text("""
             INSERT INTO delegations
                 (delegation_id, organization_id, workspace_id, team_lead_principal_id,
-                 member_principal_ids, dataset_ids, permissions, expires_at, status)
+                 member_principal_ids, dataset_ids, permissions, expires_at, status,
+                 issuer_principal_id, issuer_assignment_id, lead_assignment_id, scope_location_id, scope_section_id)
             VALUES (:id,:org,:workspace,:lead,CAST(:members AS jsonb),CAST(:datasets AS jsonb),
-                    CAST(:permissions AS jsonb),:expires,'active')
-        """), {"id": delegation_id, "org": workspace_id, "workspace": workspace_id,
+                    CAST(:permissions AS jsonb),:expires,'active',:actor,:issuer,:recipient,:location,:section)
+        """), {"id": delegation_id, "org": org, "workspace": workspace_id,
+                "actor": actor_id, "issuer": heads[0]["assignment_id"], "recipient": leads[0]["assignment_id"],
+                "location": scoped_location, "section": lead_section,
                 "lead": lead_id, "members": json.dumps(scoped_members),
                 "datasets": json.dumps(clean_dataset_ids),
                 "permissions": json.dumps(["dataset.create_working_copy"]), "expires": expiry})
@@ -1229,7 +1310,7 @@ def set_delegation(claims: dict[str, Any], workspace_id: str, team_lead_uid: str
               (event_id, organization_id, actor_principal_id, action, outcome, metadata)
             VALUES (:event, :org, :actor, 'dataset.copy_delegation.create', 'succeeded',
                     CAST(:metadata AS jsonb))
-        """), {"event": _id("evt"), "org": workspace_id, "actor": actor_id,
+        """), {"event": _id("evt"), "org": org, "actor": actor_id,
                 "metadata": json.dumps({
                     "delegation_id": delegation_id, "team_lead_principal_id": lead_id,
                     "dataset_ids": clean_dataset_ids, "member_principal_ids": scoped_members,
@@ -1251,32 +1332,25 @@ def management_snapshot(claims: dict[str, Any], workspace_id: str) -> dict[str, 
     team_scoped = "team_lead" in actor_roles
 
     with SessionLocal() as db:
+        assignments = _active_assigned_role_rows_for_scope(db, org, resolved_workspace_id, actor)
+        branch_ids = {row["location_id"] for row in assignments if row["location_id"]}
+        current_roles = {row["role_id"] for row in assignments}
+        if not actor_roles or current_roles != actor_roles:
+            raise AuthzError("Workspace authorization denied.")
+        if not organization_wide and len(branch_ids) != 1:
+            raise AuthzError("Workspace authorization denied.")
+        branch = next(iter(branch_ids), None)
+        lead_sections = [row["section_id"] for row in assignments if row["role_id"] == "team_lead"]
+        member_params = {"org": org, "actor": actor, "branch": branch,
+                         "workspace": resolved_workspace_id, "sections": lead_sections}
         if organization_wide:
             member_scope = "TRUE"
-            member_params = {"org": org, "actor": actor}
         elif branch_scoped:
-            member_scope = """EXISTS (
-                SELECT 1 FROM organizational_assignments scope_oa
-                WHERE scope_oa.organization_id=m.organization_id
-                  AND scope_oa.principal_id=:actor
-                  AND scope_oa.status='active'
-                  AND scope_oa.location_id=oa.location_id
-            )"""
-            member_params = {"org": org, "actor": actor}
+            member_scope = "oa.location_id=:branch"
         elif team_scoped:
-            member_scope = """EXISTS (
-                SELECT 1 FROM organizational_assignments scope_oa
-                WHERE scope_oa.organization_id=m.organization_id
-                  AND scope_oa.principal_id=:actor
-                  AND scope_oa.role_id='team_lead'
-                  AND scope_oa.status='active'
-                  AND scope_oa.location_id=oa.location_id
-                  AND scope_oa.section_id=oa.section_id
-            )"""
-            member_params = {"org": org, "actor": actor}
+            member_scope = "oa.location_id=:branch AND oa.section_id=ANY(:sections)"
         else:
             member_scope = "m.principal_id=:actor"
-            member_params = {"org": org, "actor": actor}
 
         members = db.execute(text(f"""SELECT b.provider_subject AS uid, m.principal_id,
             m.employee_id, m.status,
@@ -1289,7 +1363,7 @@ def management_snapshot(claims: dict[str, Any], workspace_id: str) -> dict[str, 
               ON mr.organization_id=m.organization_id AND mr.principal_id=m.principal_id
             LEFT JOIN organizational_assignments oa
               ON oa.organization_id=m.organization_id AND oa.principal_id=m.principal_id AND oa.status='active'
-            WHERE m.organization_id=:org AND {member_scope}
+            WHERE m.organization_id=:org AND m.workspace_id=:workspace AND {member_scope}
             GROUP BY b.provider_subject,m.principal_id,m.employee_id,m.status"""), member_params).mappings().all()
 
         if organization_wide:
@@ -1322,32 +1396,15 @@ def management_snapshot(claims: dict[str, Any], workspace_id: str) -> dict[str, 
         if organization_wide:
             working_copy_scope = "TRUE"
         elif "branch_head" in actor_roles:
-            working_copy_scope = """EXISTS (
-                SELECT 1 FROM dataset_authorization da
-                WHERE da.organization_id=wc.organization_id
-                  AND da.dataset_id=wc.source_dataset_id
-                  AND da.location_id IN (
-                    SELECT location_id FROM organizational_assignments
-                    WHERE organization_id=:org AND principal_id=:actor
-                      AND role_id='branch_head' AND status='active'
-                      AND location_id IS NOT NULL
-                  )
-            )"""
+            working_copy_scope = "da.location_id=:branch"
+        elif "external_viewer" in actor_roles:
+            working_copy_scope = "FALSE"
         else:
-            working_copy_scope = """(
-                EXISTS (
-                    SELECT 1 FROM working_copy_assignments wca
-                    WHERE wca.organization_id=wc.organization_id
-                      AND wca.working_copy_id=wc.working_copy_id
-                      AND wca.principal_id=:actor AND wca.status='active'
-                )
-                OR EXISTS (
-                    SELECT 1 FROM resource_grants rg
-                    WHERE rg.organization_id=wc.organization_id
-                      AND rg.resource_id=wc.working_copy_id
-                      AND rg.principal_id=:actor
-                      AND rg.permissions @> CAST('["working_copy.view"]' AS jsonb)
-                )
+            working_copy_scope = """da.location_id=:branch AND EXISTS (
+                SELECT 1 FROM working_copy_assignments wca
+                WHERE wca.organization_id=wc.organization_id
+                  AND wca.working_copy_id=wc.working_copy_id
+                  AND wca.principal_id=:actor AND wca.status='active'
             )"""
         copy_source_fields = (
             "wc.source_dataset_id, wc.source_version,"
@@ -1363,8 +1420,10 @@ def management_snapshot(claims: dict[str, Any], workspace_id: str) -> dict[str, 
             {copy_source_fields} wc.version, wc.status, {copy_creator_field}
             wc.created_at
             FROM working_copy_authorization wc
+            JOIN dataset_authorization da ON da.organization_id=wc.organization_id
+              AND da.dataset_id=wc.source_dataset_id AND da.status='active'
             WHERE wc.organization_id=:org AND wc.status='active' AND {working_copy_scope}"""),
-            {"org": org, "actor": actor}).mappings().all()
+            member_params).mappings().all()
 
         if organization_wide:
             approved_scope = "TRUE"
@@ -1385,16 +1444,20 @@ def management_snapshot(claims: dict[str, Any], workspace_id: str) -> dict[str, 
             WHERE a.organization_id=:org AND a.status='active' AND {approved_scope}"""),
             {"org": org, "actor": actor}).mappings().all()
 
-        if organization_wide or "branch_head" in actor_roles:
+        if organization_wide:
             delegation_scope = "TRUE"
+        elif "branch_head" in actor_roles:
+            delegation_scope = "scope_location_id=:branch"
         elif team_scoped:
-            delegation_scope = "team_lead_principal_id=:actor"
+            delegation_scope = """team_lead_principal_id=:actor AND scope_location_id=:branch
+                AND scope_section_id=ANY(:sections) AND status='active'
+                AND (expires_at IS NULL OR expires_at > now())"""
         else:
             delegation_scope = "FALSE"
         delegations = db.execute(text(f"""SELECT delegation_id, team_lead_principal_id,
             member_principal_ids, dataset_ids, permissions, expires_at, status
-            FROM delegations WHERE organization_id=:org AND {delegation_scope}"""),
-            {"org": org, "actor": actor}).mappings().all()
+            FROM delegations WHERE organization_id=:org AND workspace_id=:workspace
+              AND {delegation_scope}"""), member_params).mappings().all()
 
         audit = []
         if organization_wide:
@@ -1483,6 +1546,7 @@ def management_snapshot(claims: dict[str, Any], workspace_id: str) -> dict[str, 
                             FROM organizational_assignments actor_assignment
                             WHERE actor_assignment.organization_id = i.organization_id
                               AND actor_assignment.principal_id = :actor_principal
+                              AND actor_assignment.role_id = 'branch_head'
                               AND actor_assignment.location_id = i.location_id
                               AND actor_assignment.status = 'active'
                         )
@@ -1549,7 +1613,7 @@ def cleanup_account(claims: dict[str, Any], uid: str) -> dict[str, Any]:
                 WHERE organization_id=:org AND principal_id=:principal"""),
                        {"org": org, "principal": principal})
             db.execute(text("""UPDATE delegations SET status='revoked', updated_at=now()
-                WHERE organization_id=:org AND (team_lead_principal_id=:principal
+                WHERE organization_id=:org AND (issuer_principal_id=:principal OR team_lead_principal_id=:principal
                    OR member_principal_ids @> CAST(:member AS jsonb))"""),
                        {"org": org, "principal": principal, "member": json.dumps([principal])})
             db.execute(text("""UPDATE invitations SET status='revoked'
@@ -1586,7 +1650,7 @@ def authorization_context(claims: dict[str, Any], workspace_id: str | None = Non
                 JOIN principals p ON p.principal_id = b.principal_id
                 JOIN organization_members m ON m.principal_id = p.principal_id
                 JOIN organizations o ON o.organization_id = m.organization_id
-                JOIN workspaces w ON w.workspace_id = m.workspace_id
+                JOIN workspaces w ON w.workspace_id = m.workspace_id AND w.organization_id=m.organization_id
                 WHERE b.provider=:provider AND b.provider_subject=:subject
                   AND (CAST(:workspace AS TEXT) IS NULL OR w.workspace_id=CAST(:workspace AS TEXT))
                 ORDER BY
@@ -1738,12 +1802,14 @@ def authorization_context(claims: dict[str, Any], workspace_id: str | None = Non
                           AND l.location_id=oa.location_id
                           AND l.status='active'
                       )
+                      AND (oa.role_id <> 'team_lead' OR oa.section_id IS NOT NULL)
                       AND (
                         oa.section_id IS NULL
                         OR EXISTS (
                           SELECT 1 FROM sections s
                           WHERE s.organization_id=oa.organization_id
                             AND s.section_id=oa.section_id
+                            AND s.location_id=oa.location_id
                             AND s.status='active'
                         )
                       )
@@ -1754,8 +1820,9 @@ def authorization_context(claims: dict[str, Any], workspace_id: str | None = Non
                            {"organization": selected["organization_id"],
                             "principal": selected["principal_id"],
                             "workspace": selected["workspace_id"]}).scalars().all()
-        permissions = db.execute(text("""SELECT DISTINCT rp.permission_id FROM role_permissions rp
-            WHERE rp.role_id = ANY(:roles)"""), {"roles": list(roles)}).scalars().all() if roles else []
+        permissions = db.execute(text(f"""SELECT DISTINCT rp.permission_id FROM role_permissions rp
+            WHERE rp.role_id = ANY(:roles)
+              AND {ADMIN_PERMISSION_SCOPE}"""), {"roles": list(roles)}).scalars().all() if roles else []
 
         workspaces = [{
             "workspace_id": str(selected["workspace_id"]),
@@ -1826,7 +1893,8 @@ def authorize(claims: dict[str, Any], workspace_id: str, action: str, resource_i
             grant = db.execute(
                 text("""SELECT permissions
                         FROM resource_grants
-                        WHERE organization_id=:org
+                        WHERE (expires_at IS NULL OR expires_at > now())
+                          AND organization_id=:org
                           AND resource_id=:resource
                           AND principal_id=:principal"""),
                 {"org": organization_id, "resource": resource_id,
@@ -1839,7 +1907,7 @@ def authorize(claims: dict[str, Any], workspace_id: str, action: str, resource_i
 
 def set_resource_grant(claims: dict[str, Any], workspace_id: str, resource_id: str,
                        target_uid: str, permissions: list[str],
-                       required_permission: str | None = None) -> bool:
+                       required_permission: str | None = None, *, expires_at: int | None = None) -> bool:
     """Grant scoped resource permissions without allowing original-data bypasses."""
     actor = authorization_context(claims, workspace_id)
     if not actor.get("workspace_authorized"):
@@ -1981,12 +2049,22 @@ def set_resource_grant(claims: dict[str, Any], workspace_id: str, resource_id: s
             if not scoped_dataset or str(scoped_dataset["location_id"]) not in branch_locations:
                 raise AuthzError("The resource belongs to a branch outside your Branch Head scope.")
 
+        expiry = None
+        if expires_at is not None:
+            if "external_viewer" not in target_roles or permissions != ["dataset.view_original"]:
+                raise ValueError("Expiry is supported only for external dataset reads.")
+            try:
+                expiry = datetime.fromtimestamp(expires_at / 1000, tz=timezone.utc)
+            except (ValueError, OverflowError, OSError) as exc:
+                raise ValueError("Invalid grant expiry.") from exc
+            if expiry <= datetime.now(timezone.utc):
+                raise ValueError("Grant expiry must be in the future.")
         db.execute(text("""
-            INSERT INTO resource_grants(organization_id, resource_id, principal_id, permissions)
-            VALUES (:org, :resource, :principal, CAST(:permissions AS jsonb))
+            INSERT INTO resource_grants(organization_id, resource_id, principal_id, permissions, expires_at)
+            VALUES (:org, :resource, :principal, CAST(:permissions AS jsonb), :expiry)
             ON CONFLICT (organization_id, resource_id, principal_id)
-            DO UPDATE SET permissions=EXCLUDED.permissions
-        """), {"org": organization_id, "resource": resource_id,
+            DO UPDATE SET permissions=EXCLUDED.permissions, expires_at=EXCLUDED.expires_at
+        """), {"org": organization_id, "resource": resource_id, "expiry": expiry,
                 "principal": target["principal_id"], "permissions": json.dumps(permissions)})
     return True
 
@@ -2843,7 +2921,8 @@ def _authorize_dataset_in_context(claims, workspace_id, dataset_id, action, cont
         """), {"org": org, "dataset": dataset_id}).mappings().first()
         grants = db.execute(text("""
             SELECT permissions FROM resource_grants
-            WHERE organization_id=:org AND resource_id=:dataset AND principal_id=:principal
+            WHERE (expires_at IS NULL OR expires_at > now())
+              AND organization_id=:org AND resource_id=:dataset AND principal_id=:principal
         """), {"org": org, "dataset": dataset_id, "principal": principal}).scalar_one_or_none()
         if not resource or resource["resource_type"] != "dataset" or not row:
             raise AuthzError("Dataset is not accessible.")
@@ -2913,7 +2992,7 @@ def _authorize_dataset_in_context(claims, workspace_id, dataset_id, action, cont
             if not dataset_location or dataset_location not in scoped_locations:
                 raise AuthzError("The dataset belongs to a branch outside your Manager scope.")
         elif "external_viewer" in actor_roles:
-            if "dataset.view_original" not in grant_permissions:
+            if not row["protected_original"] or not dataset_location or "dataset.view_original" not in grant_permissions:
                 raise AuthzError("An explicit read-only dataset grant is required.")
         else:
             raise AuthzError("This role cannot access an original dataset; Only a Manager, Branch Head, Organization Owner, or explicitly shared External Viewer can view it.")
@@ -2947,20 +3026,8 @@ def _authorize_dataset_in_context(claims, workspace_id, dataset_id, action, cont
             if "dataset.create_working_copy" not in grant_permissions:
                 delegated = False
                 if "team_lead" in roles:
-                    with SessionLocal() as db:
-                        delegated = db.execute(text("""
-                            SELECT 1 FROM delegations d
-                            WHERE d.organization_id=:org AND d.workspace_id=:workspace
-                              AND d.team_lead_principal_id=:principal AND d.status='active'
-                              AND (d.expires_at IS NULL OR d.expires_at > now())
-                              AND d.dataset_ids @> CAST(:dataset_ids AS jsonb)
-                              AND d.permissions @> CAST(:permissions AS jsonb)
-                            LIMIT 1
-                        """), {
-                            "org": org, "workspace": workspace, "principal": principal,
-                            "dataset_ids": json.dumps([dataset_id]),
-                            "permissions": json.dumps(["dataset.create_working_copy"]),
-                        }).scalar_one_or_none() is not None
+                    with (nullcontext(session) if session is not None else SessionLocal()) as db:
+                        delegated = _active_copy_delegation(db, org, workspace, principal, dataset_id)
                 if not delegated:
                     raise AuthzError("This dataset has not been authorized for copying by this user.")
 
@@ -3163,19 +3230,7 @@ def create_working_copy(claims: dict[str, Any], workspace_id: str, dataset_id: s
                         "workspace_id": workspace, "access_mode": "working_copy"}
             has_delegation = False
             if not has_copy_grant and "team_lead" in roles:
-                has_delegation = active_db.execute(text("""
-                    SELECT 1 FROM delegations d
-                    WHERE d.organization_id=:org AND d.workspace_id=:workspace
-                      AND d.team_lead_principal_id=:principal AND d.status='active'
-                      AND (d.expires_at IS NULL OR d.expires_at > now())
-                      AND d.dataset_ids @> CAST(:datasets AS jsonb)
-                      AND d.permissions @> CAST(:permissions AS jsonb)
-                    LIMIT 1 FOR SHARE
-                """), {
-                    "org": org, "workspace": workspace, "principal": principal,
-                    "datasets": json.dumps([dataset_id]),
-                    "permissions": json.dumps(["dataset.create_working_copy"]),
-                }).scalar_one_or_none() is not None
+                has_delegation = _active_copy_delegation(active_db, org, workspace, principal, dataset_id)
             if not has_copy_grant and not has_delegation:
                 raise PermissionDenied("Copy authorization was revoked or does not include this dataset.")
 
@@ -3359,7 +3414,7 @@ def list_dataset_catalog(claims: dict[str, Any], workspace_id: str) -> list[dict
         raise AuthzError("Workspace authorization denied.")
     roles = set(context.get("role_ids", []))
     recognized = {
-        "organization_owner", "branch_head", "manager", "team_lead", "employee",
+        "organization_owner", "branch_head", "manager", "team_lead", "employee", "external_viewer",
         "data_analyst", "senior_data_analyst", "business_analyst", "data_scientist",
         "data_engineer", "ml_engineer", "analytics_engineer", "bi_developer",
         "data_architect", "data_quality_analyst", "data_governance_analyst",
@@ -3381,7 +3436,7 @@ def list_dataset_catalog(claims: dict[str, Any], workspace_id: str) -> list[dict
             ORDER BY lower(coalesce(ds.dataset_name, da.dataset_id)), da.dataset_id
         """), {"org": org}).mappings().all()
 
-    privileged = roles.intersection({"organization_owner", "branch_head", "manager"})
+    privileged = roles.intersection({"organization_owner", "branch_head", "manager", "external_viewer"})
     action = "dataset.view_original" if privileged else "dataset.create_working_copy"
     output = []
     for row in rows:

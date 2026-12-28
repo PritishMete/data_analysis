@@ -1,0 +1,13 @@
+{
+  "phase": 41,
+  "phase40_overlap": ["GET /v1/authz/management/overview"],
+  "selected": [
+    {"route":"GET /v1/admin/export","rationale":"sensitive administrative export"},
+    {"route":"POST /v1/diagnostics/sessions","rationale":"diagnostic session creation and ownership"},
+    {"route":"GET /v1/authz/management","rationale":"management scope surface"},
+    {"route":"GET /v1/authz/me","rationale":"identity and session status"},
+    {"route":"GET /v1/authz/membership","rationale":"membership status and revocation visibility"}
+  ],
+  "runtime_status": "blocked_pending_route_specific_fixtures",
+  "missing": "isolated fixtures for admin allowlist, diagnostics proof/session records and profile membership identities"
+}

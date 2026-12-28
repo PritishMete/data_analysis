@@ -116,3 +116,23 @@ def test_organization_owner_analysis_permission_does_not_grant_original_upload()
     assert "analysis.run" in policy["capabilities"]
     assert "dataset.upload" not in policy["capabilities"]
     assert "dataset.upload.direct" not in policy["capabilities"]
+
+
+def test_management_role_ceiling_covers_all_catalogue_roles():
+    from firebase_authz.schema import ROLE_LEVELS
+
+    stale = {"users.manage", "roles.manage", "dataset.create_working_copy", "analysis.run"}
+    for role in ROLE_LEVELS:
+        policy = _management_ui_policy_for_permissions(role, stale)
+        actions = set(policy["capabilities"])
+        assert "users.manage" not in actions and "roles.manage" not in actions
+        if role in {"branch_head", "organization_owner"}:
+            assert "manager.assign" in actions
+            assert ("dataset.create_working_copy" in actions) == (role == "branch_head")
+        elif role == "external_viewer":
+            assert policy == _management_ui_policy(role)
+        else:
+            assert "analysis.run" in actions
+            assert "manager.assign" not in actions
+            assert "invitations" not in policy["sections"]
+            assert ("team_lead.request" in actions) == (role == "manager")

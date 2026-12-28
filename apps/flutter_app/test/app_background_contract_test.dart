@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('one historical TechAnimatedBackground is shared across application screens', () {
+  test('auth shares TechAnimatedBackground while analysis and management use their own surfaces', () {
     final root = Directory('lib');
     final sharedBackground = File('lib/tech_background.dart').readAsStringSync();
     final dataScreen = File('lib/features/dashboard/data_screen.dart').readAsStringSync();
@@ -25,19 +25,20 @@ void main() {
       'TechColors.statusBlue',
       'TechColors.statusGreen',
       'Duration(seconds: 22)',
-      'alpha: 0.18',
+      'alpha: 0.085',
+      'alpha: 0.025',
       'alpha: 0.0',
-      'BlendMode.plus',
-      'size.shortestSide * radiusFactor',
-      '0.50',
-      '0.42',
-      '0.38',
-      '0.15 + 0.07 * math.sin(t * 0.8)',
-      '0.20 + 0.06 * math.cos(t * 0.7)',
-      '0.82 + 0.05 * math.cos(t * 1.1)',
-      '0.65 + 0.07 * math.sin(t * 0.9)',
-      '0.45 + 0.09 * math.sin(t * 0.6 + 1.5)',
-      '0.88 + 0.04 * math.cos(t * 1.2)',
+      'stops: const [0.0, 0.48, 1.0]',
+      'size.longestSide * radiusFactor',
+      '1.05, _position0',
+      '0.98, _position1',
+      '0.92, _position2',
+      '0.16 + 0.035 * math.sin(t * 0.55)',
+      '0.18 + 0.035 * math.cos(t * 0.50)',
+      '0.83 + 0.035 * math.cos(t * 0.60)',
+      '0.68 + 0.045 * math.sin(t * 0.52)',
+      '0.48 + 0.045 * math.sin(t * 0.42 + 1.5)',
+      '0.92 + 0.025 * math.cos(t * 0.65)',
       'GlassAccessibilityData.of(context).reduceMotion',
     ]) {
       expect(sharedBackground, contains(token), reason: token);
@@ -49,17 +50,17 @@ void main() {
     expect(sharedBackground, isNot(contains('0xFF2E6FF2')));
     expect(sharedBackground, isNot(contains('0xFF6E6E76')));
 
-    expect(dataScreen, contains("import '../../tech_background.dart';"));
-    expect(dataScreen, contains('child: const TechAnimatedBackground()'));
+    expect(dataScreen, contains("import 'analysis_workspace_theme.dart';"));
+    expect(dataScreen, contains('child: const AnalysisWorkspaceBackground()'));
     expect(dataScreen, isNot(contains('DataScreenTechBackground')));
     expect(dataScreen, contains('CORE // DATA-ENGINE'));
     expect(dataScreen, contains('TechColors.panelGlass'));
 
     expect(authShell, contains('GlassBackgroundSource'));
     expect(authShell, contains('TechAnimatedBackground'));
-    expect(authShell, contains('backgroundColor: Colors.transparent'));
+    expect(authShell, contains('backgroundColor: const Color(0xFF090B10)'));
     expect(management, contains('GlassBackgroundSource'));
-    expect(management, contains('TechAnimatedBackground'));
+    expect(management, contains('child: ColoredBox(color: _figmaBackground)'));
     expect(authorization, contains('GlassBackgroundSource'));
     expect(authorization, contains('TechAnimatedBackground'));
 
@@ -70,7 +71,7 @@ void main() {
       'lib/features/auth/employee_profile_onboarding_screen.dart',
       'lib/features/auth/organization_onboarding_screen.dart',
     ]) {
-      expect(File(path).readAsStringSync(), contains('AuthGlassScaffold'),
+      expect(File(path).readAsStringSync(), contains('FigmaAuthFormScaffold'),
           reason: path);
     }
 
@@ -97,18 +98,19 @@ void main() {
 
     final techColors = File('lib/app_colors.dart').readAsStringSync();
     for (final token in [
-      'borderActive = Color(0xFF00E5FF)',
+      'borderActive = brandBlue',
+      'brandBlue = Color(0xFF2E6FF2)',
       'statusBlue   = Color(0xFF3399FF)',
       'statusGreen  = Color(0xFF00FF66)',
       'thickness: 22',
       'blur: 16',
-      'glassColor: Color(0x1A00E5FF)',
+      'glassColor: Color(0x1A123A8C)',
       'thickness: 14',
       'blur: 8',
-      'glassColor: Color(0x0F00E5FF)',
+      'glassColor: Color(0x0F123A8C)',
       'thickness: 10',
       'blur: 4',
-      'glassColor: Color(0x0A00E5FF)',
+      'glassColor: Color(0x0A123A8C)',
     ]) {
       expect(techColors, contains(token), reason: token);
     }

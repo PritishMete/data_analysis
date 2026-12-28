@@ -387,3 +387,51 @@ def test_fastapi_http_flow_uses_postgres(engine, monkeypatch):
         }).status_code == 404
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_cancel_http_requires_matching_claim_and_preserves_other_transactions(engine):
+    from core.db import get_db
+    from excel_auth_handoff.routes import router
+    from fastapi import FastAPI
+
+    app = FastAPI()
+    app.include_router(router)
+    factory = session_factory(engine)
+
+    def session():
+        with factory() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = session
+    client = TestClient(app)
+    root = "/v1/excel-auth/handoff/"
+    first, other = str(uuid4()), str(uuid4())
+    for identifier, capability in ((first, "a"), (other, "b")):
+        response = client.post(root + "create", json={
+            "transaction_id": identifier, "claim_capability": capability * 43,
+            "completion_capability": "c" * 43,
+        })
+        assert response.status_code == 201
+
+    def state():
+        with engine.connect() as db:
+            return db.execute(text("""
+                SELECT * FROM excel_handoff.transactions WHERE id IN (:a,:b) ORDER BY id
+            """), {"a": first, "b": other}).mappings().all()
+
+    before = state()
+    assert len(before) == 2 and all(row["status"] == "pending" for row in before)
+    payload = {"transaction_id": first, "claim_capability": "b" * 43}
+    assert client.post(root + "cancel", json=payload).status_code == 204
+    assert state() == before
+    payload["claim_capability"] = "a" * 43
+    assert client.post(root + "cancel", json=payload).status_code == 204
+    after = state()
+    assert len(after) == 2
+    for old, new in zip(before, after):
+        if str(old["id"]) == first:
+            assert new["status"] == "cancelled" and new["ciphertext"] is None
+        else:
+            assert new == old
+    assert client.post(root + "claim", json=payload).status_code == 404
+    assert state() == after

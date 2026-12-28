@@ -9,6 +9,18 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def _verified(claims):
+    return {"email": claims["uid"] + "@example.com", **claims, "email_verified": True}
+
+
+def _registration_profile():
+    return dict(full_name="Test Registrant", phone="+919876543210",
+                address_line1="1 Test Road", state="West Bengal", postal_code="700001",
+                country="India", country_code="IN", state_code="IN-WB",
+                phone_country_calling_code="+91", phone_national_number="9876543210",
+                id_proof_type="passport", id_proof_number="P-1234567")
+
+
 def test_supabase_registration_persists_branch_head_context():
     from firebase_authz.supabase_provider import register_organization
     from core.db import SessionLocal
@@ -16,9 +28,9 @@ def test_supabase_registration_persists_branch_head_context():
     claims = {
         "uid": "integration-test-user",
         "sub": "integration-test-user",
-        "firebase": {"sign_in_provider": "password", "identities": {"password": ["integration-test-user"]}},
+        "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": ["integration-test-user"]}},
     }
-    result = register_organization(claims, "ABC", "Kolkata Branch A", "ABC-KOL-A")
+    result = register_organization(_verified(claims), "ABC", "Kolkata Branch A", "ABC-KOL-A", **_registration_profile())
     assert result["organization_id"].startswith("org_")
     assert result["workspace_id"] == result["organization_id"]
     assert result["role_ids"] == ["branch_head"]
@@ -35,7 +47,7 @@ def test_supabase_registration_persists_branch_head_context():
         assignment = connection.execute(text("""SELECT oa.location_id, oa.role_id, oa.status
             FROM organizational_assignments oa
             JOIN identity_bindings ib ON ib.principal_id = oa.principal_id
-            WHERE oa.organization_id = :id AND ib.firebase_uid = :principal"""),
+            WHERE oa.organization_id = :id AND ib.provider_subject = :principal"""),
                                         {"id": result["organization_id"], "principal": claims["uid"]}).one()
     assert row.name == "ABC"
     assert row.workspace_id == result["workspace_id"]
@@ -55,9 +67,9 @@ def test_supabase_registration_rejects_invalid_organization_or_branch_names():
     from firebase_authz.supabase_provider import register_organization
 
     with pytest.raises(ValueError):
-        register_organization({"uid": "u"}, "bad\nname", "Main Branch", "BAD-01")
+        register_organization(_verified({"uid": "u"}), "bad\nname", "Main Branch", "BAD-01", **_registration_profile())
     with pytest.raises(ValueError):
-        register_organization({"uid": "u"}, "ABC", "bad\nbranch", "BAD-01")
+        register_organization(_verified({"uid": "u"}), "ABC", "bad\nbranch", "BAD-01", **_registration_profile())
 
 
 def test_supabase_registration_allows_special_branch_identifier_characters():
@@ -66,10 +78,11 @@ def test_supabase_registration_allows_special_branch_identifier_characters():
 
     identifier = "tcs@singur_1!#$%^&*+=?"
     result = register_organization(
-        {"uid": "special-branch-id-test"},
+        _verified({"uid": "special-branch-id-test"}),
         "Special Identifier Test",
         "Singur",
         identifier,
+        **_registration_profile(),
     )
     try:
         assert result["branch_identifier"] == identifier
@@ -99,10 +112,11 @@ def test_supabase_registration_rolls_back_when_final_registration_stage_fails(mo
 
     with pytest.raises(RuntimeError, match="simulated final registration failure"):
         register_organization(
-            {"uid": "registration-rollback-test"},
+            _verified({"uid": "registration-rollback-test"}),
             "Rollback Test",
             "Rollback Branch",
             "ROLLBACK-TEST",
+        **_registration_profile(),
         )
 
     with SessionLocal() as session:
@@ -121,18 +135,20 @@ def test_supabase_registration_rejects_existing_active_membership():
     from core.db import SessionLocal
 
     result = register_organization(
-        {"uid": "duplicate-org-user", "sub": "duplicate-org-user"},
+        _verified({"uid": "duplicate-org-user", "sub": "duplicate-org-user"}),
         "Existing Membership",
         "Main Branch",
         "EXISTING-MEMBERSHIP",
+        **_registration_profile(),
     )
     try:
         with pytest.raises(OrganizationRegistrationConflict):
             register_organization(
-                {"uid": "duplicate-org-user", "sub": "duplicate-org-user"},
+                _verified({"uid": "duplicate-org-user", "sub": "duplicate-org-user"}),
                 "Second Organization",
                 "Second Branch",
                 "SECOND-ORG",
+                **_registration_profile(),
             )
         with SessionLocal() as session:
             assert session.execute(
@@ -152,10 +168,10 @@ def test_supabase_registration_rejects_duplicate_active_branch_identifier():
     from firebase_authz.service import AuthzError
     from core.db import SessionLocal
 
-    first = register_organization({"uid": "branch-id-one"}, "Branch ID One", "Kolkata A", "UNIQUE-BRANCH-01")
+    first = register_organization(_verified({"uid": "branch-id-one"}), "Branch ID One", "Kolkata A", "UNIQUE-BRANCH-01", **_registration_profile())
     try:
         with pytest.raises((ValueError, AuthzError)):
-            register_organization({"uid": "branch-id-two"}, "Branch ID Two", "Kolkata B", "UNIQUE-BRANCH-01")
+            register_organization(_verified({"uid": "branch-id-two"}), "Branch ID Two", "Kolkata B", "UNIQUE-BRANCH-01", **_registration_profile())
     finally:
         with SessionLocal.begin() as session:
             session.execute(text("DELETE FROM organizations WHERE organization_id=:id"), {"id": first["organization_id"]})
@@ -173,9 +189,28 @@ def test_dataset_and_working_copy_authorization_is_workspace_scoped():
     )
 
     claims = {"uid": "dataset-test-user", "sub": "dataset-test-user",
-              "firebase": {"sign_in_provider": "password", "identities": {"password": ["dataset-test-user"]}}}
-    result = register_organization(claims, "Dataset Test", "Main Branch", "DATASET-TEST")
+              "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": ["dataset-test-user"]}}}
+    result = register_organization(_verified(claims), "Dataset Test", "Main Branch", "DATASET-TEST", **_registration_profile())
+    from core.db import SessionLocal
+    from datasets.models import Dataset, DatasetVersion
+    from firebase_authz.service import AuthzError
+    with pytest.raises(AuthzError):
+        register_dataset(claims, result["workspace_id"], "ds_test", "dataset-test-user")
+    with SessionLocal.begin() as db:
+        Dataset.__table__.create(db.connection(), checkfirst=True)
+        DatasetVersion.__table__.create(db.connection(), checkfirst=True)
+        db.add(Dataset(dataset_id="ds_test", organization_id=result["organization_id"],
+                       uploaded_by=result["branch_head"]["principal_id"], status="processing",
+                       dataset_name="Source", file_hash="a"*64, schema_hash="b"*64, source_type="csv"))
     register_dataset(claims, result["workspace_id"], "ds_test", "dataset-test-user")
+    with SessionLocal.begin() as db:
+        source = db.get(Dataset, "ds_test")
+        source.status = "ready"
+        source.current_version_id = "1"
+        db.add(DatasetVersion(version_pk="scope-version", dataset_id="ds_test", version_id="1",
+                              version_number=1, status="ready", file_hash="a"*64,
+                              row_count=1, column_count=1, original_filename="scope.csv",
+                              data_table_name="scope_dataset"))
     assert authorize_dataset(claims, result["workspace_id"], "ds_test", "dataset.view_original")["authorized"]
     create_working_copy(claims, result["workspace_id"], "ds_test", "wc_test", "1")
     assert authorize_working_copy(claims, result["workspace_id"], "wc_test", "working_copy.modify")["authorized"]
@@ -199,13 +234,13 @@ def test_supabase_invitation_acceptance_membership_and_role_are_transactional():
     owner_uid = f"invite-owner-{suffix}"
     guest_uid = f"invite-guest-{suffix}"
     owner = {"uid": owner_uid, "sub": owner_uid, "email": f"owner-{suffix}@example.com",
-             "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}}}
-    guest = {"uid": guest_uid, "sub": guest_uid, "email": f"guest-{suffix}@example.com",
-             "firebase": {"sign_in_provider": "password", "identities": {"password": [guest_uid]}}}
-    result = register_organization(owner, "Invitation Test", "Main Branch", "INVITATION-TEST")
+             "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}}}
+    guest = {"uid": guest_uid, "sub": guest_uid, "email": f"{guest_uid}@example.com",
+             "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [guest_uid]}}}
+    result = register_organization(_verified(owner), "Invitation Test", "Main Branch", "INVITATION-TEST", **_registration_profile())
     workspace = result["workspace_id"]
     try:
-        invitation = create_invitation(owner, workspace, guest["email"], "employee")
+        invitation = create_invitation(owner, workspace, guest["email"], "data_analyst")
         pending = pending_invitations(guest)
         assert pending[0]["invitation_id"] == invitation["invitation_id"]
         assert pending[0]["organization_name"] == "Invitation Test"
@@ -215,10 +250,10 @@ def test_supabase_invitation_acceptance_membership_and_role_are_transactional():
             row = db.execute(text("""SELECT m.status, mr.role_id FROM organization_members m
                 JOIN identity_bindings b ON b.principal_id=m.principal_id
                 JOIN member_roles mr ON mr.organization_id=m.organization_id AND mr.principal_id=m.principal_id
-                    WHERE m.organization_id=:org AND b.firebase_uid=:uid"""),
+                    WHERE m.organization_id=:org AND b.provider_subject=:uid"""),
                            {"org": workspace, "uid": guest_uid}).one()
         assert row.status == "active"
-        assert row.role_id == "employee"
+        assert row.role_id == "data_analyst"
         assert set_membership_status(owner, workspace, guest_uid, "suspended") is True
         with pytest.raises(AuthzError):
             mutate_role(guest, workspace, owner_uid, "manager", True)
@@ -246,41 +281,42 @@ def test_supabase_invited_member_reports_incomplete_profile_to_auth_gate():
         "uid": owner_uid,
         "sub": owner_uid,
         "email": f"owner-{suffix}@example.com",
-        "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}},
+        "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}},
     }
     guest = {
         "uid": guest_uid,
         "sub": guest_uid,
-        "email": f"guest-{suffix}@example.com",
-        "firebase": {"sign_in_provider": "password", "identities": {"password": [guest_uid]}},
+        "email": f"{guest_uid}@example.com",
+        "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [guest_uid]}},
     }
-    result = register_organization(owner, f"Profile Gate {suffix}", "Main", f"PROFILE-GATE-{suffix}")
+    result = register_organization(_verified(owner), f"Profile Gate {suffix}", "Main", f"PROFILE-GATE-{suffix}", **_registration_profile())
     workspace = result["workspace_id"]
     try:
-        invitation = create_invitation(owner, workspace, guest["email"], "employee")
+        invitation = create_invitation(owner, workspace, guest["email"], "data_analyst")
         accept_invitation(guest, workspace, invitation["invitation_id"])
 
         context = authorization_context(guest, workspace)
         assert context["membership_status"] == "active"
         assert context["workspace_id"] == workspace
         assert context["employee_id"]
-        assert context["role_ids"] == ["employee"]
+        assert context["role_ids"] == ["data_analyst"]
         assert context["profile_complete"] is False
         assert context["workspaces"][0]["membership_status"] == "active"
         assert context["workspaces"][0]["profile_complete"] is False
 
         import firebase_authz.routes as routes
         monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setenv("AUTHN_PROVIDER_MODE", "supabase")
         monkeypatch.setenv("AUTHZ_PERSISTENCE_PROVIDER", "supabase")
         monkeypatch.setattr(routes, "verify_id_token", lambda token: guest)
         try:
-            me_response = routes.me("Bearer test-token")
+            me_response = routes.me("Bearer test-token", workspace_id=workspace)
         finally:
             monkeypatch.undo()
         assert me_response["membership_status"] == "active"
         assert me_response["workspace_id"] == workspace
         assert me_response["employee_id"] == context["employee_id"]
-        assert me_response["role_ids"] == ["employee"]
+        assert me_response["role_ids"] == ["data_analyst"]
         assert me_response["profile_complete"] is False
     finally:
         with SessionLocal.begin() as session:
@@ -305,14 +341,14 @@ def test_supabase_invitation_rejects_expired_and_revoked():
     owner_uid = f"expiry-owner-{suffix}"
     guest_uid = f"expiry-guest-{suffix}"
     owner = {"uid": owner_uid, "sub": owner_uid, "email": f"{owner_uid}@example.com",
-             "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}}}
+             "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}}}
     guest = {"uid": guest_uid, "sub": guest_uid, "email": f"{guest_uid}@example.com",
-             "firebase": {"sign_in_provider": "password", "identities": {"password": [guest_uid]}}}
-    result = register_organization(owner, f"Expiry Test {suffix}", "Main", f"EXPIRY-{suffix}")
+             "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [guest_uid]}}}
+    result = register_organization(_verified(owner), f"Expiry Test {suffix}", "Main", f"EXPIRY-{suffix}", **_registration_profile())
     workspace = result["workspace_id"]
     try:
         expired = create_invitation(
-            owner, workspace, guest["email"], "employee",
+            owner, workspace, guest["email"], "data_analyst",
             int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp() * 1000),
         )
         with SessionLocal.begin() as session:
@@ -324,7 +360,7 @@ def test_supabase_invitation_rejects_expired_and_revoked():
             accept_invitation(guest, workspace, expired["invitation_id"])
 
         revoked = create_invitation(
-            owner, workspace, guest["email"], "employee",
+            owner, workspace, guest["email"], "data_analyst",
         )
         with SessionLocal.begin() as session:
             session.execute(
@@ -351,18 +387,18 @@ def test_supabase_invitation_rejects_cross_company_active_member():
     suffix = uuid.uuid4().hex
     owner_a = {"uid": f"cross-owner-a-{suffix}", "sub": f"cross-owner-a-{suffix}",
                "email": f"cross-owner-a-{suffix}@example.com",
-               "firebase": {"sign_in_provider": "password", "identities": {"password": [f"cross-owner-a-{suffix}"]}}}
+               "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [f"cross-owner-a-{suffix}"]}}}
     owner_b = {"uid": f"cross-owner-b-{suffix}", "sub": f"cross-owner-b-{suffix}",
                "email": f"cross-owner-b-{suffix}@example.com",
-               "firebase": {"sign_in_provider": "password", "identities": {"password": [f"cross-owner-b-{suffix}"]}}}
+               "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [f"cross-owner-b-{suffix}"]}}}
     guest_uid = f"cross-guest-{suffix}"
     guest = {"uid": guest_uid, "sub": guest_uid, "email": f"cross-guest-{suffix}@example.com",
-             "firebase": {"sign_in_provider": "password", "identities": {"password": [guest_uid]}}}
-    org_a = register_organization(owner_a, f"Cross A {suffix}", "A", f"CROSS-A-{suffix}")
-    org_b = register_organization(owner_b, f"Cross B {suffix}", "B", f"CROSS-B-{suffix}")
-    invitation_a = create_invitation(owner_a, org_a["workspace_id"], guest["email"], "employee")
+             "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [guest_uid]}}}
+    org_a = register_organization(_verified(owner_a), f"Cross A {suffix}", "A", f"CROSS-A-{suffix}", **_registration_profile())
+    org_b = register_organization(_verified(owner_b), f"Cross B {suffix}", "B", f"CROSS-B-{suffix}", **_registration_profile())
+    invitation_a = create_invitation(owner_a, org_a["workspace_id"], guest["email"], "data_analyst")
     accepted_a = accept_invitation(guest, org_a["workspace_id"], invitation_a["invitation_id"])
-    invitation_b = create_invitation(owner_b, org_b["workspace_id"], guest["email"], "employee")
+    invitation_b = create_invitation(owner_b, org_b["workspace_id"], guest["email"], "data_analyst")
     try:
         with pytest.raises(AuthzError):
             accept_invitation(guest, org_b["workspace_id"], invitation_b["invitation_id"])
@@ -391,16 +427,37 @@ def test_supabase_management_approved_employee_and_delegation_are_scoped():
     owner_uid = f"scope-owner-{suffix}"
     member_uid = f"scope-member-{suffix}"
     owner = {"uid": owner_uid, "sub": owner_uid, "email": f"owner-{suffix}@example.com",
-             "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}}}
-    member = {"uid": member_uid, "sub": member_uid, "email": f"member-{suffix}@example.com",
-              "firebase": {"sign_in_provider": "password", "identities": {"password": [member_uid]}}}
-    result = register_organization(owner, "Scope Test", "Main Branch", "SCOPE-TEST")
+             "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}}}
+    member = {"uid": member_uid, "sub": member_uid, "email": f"{member_uid}@example.com",
+              "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [member_uid]}}}
+    result = register_organization(_verified(owner), "Scope Test", "Main Branch", "SCOPE-TEST", **_registration_profile())
     workspace = result["workspace_id"]
     try:
         invitation = create_invitation(owner, workspace, member["email"], "team_lead")
         accepted_member = accept_invitation(member, workspace, invitation["invitation_id"])
+        from firebase_authz.management_domain import create_section
+        from firebase_authz.service import AuthzError
+        section = create_section(owner, workspace, result["location_id"], "Review")
+        with pytest.raises(AuthzError):
+            set_approved_employee(owner, workspace, member_uid, accepted_member["employee_id"])
+        with SessionLocal.begin() as db:
+            args = dict(org=workspace, uid=member_uid, loc=result["location_id"],
+                        section=section["section_id"], head=result["branch_head"]["principal_id"])
+            db.execute(text("""INSERT INTO organizational_assignments
+                (assignment_id, organization_id, principal_id, role_id, location_id, section_id, status)
+                SELECT 'lead-' || :uid, :org, principal_id, 'team_lead', :loc, :section, 'active'
+                FROM identity_bindings WHERE provider='supabase' AND provider_subject=:uid"""), args)
+            db.execute(text("""INSERT INTO authorization_resources
+                (organization_id,resource_id,resource_type,owner_principal_id)
+                VALUES (:org,'review-data','dataset',:head)"""), args)
+            db.execute(text("""INSERT INTO dataset_authorization
+                (organization_id,dataset_id,owner_principal_id,location_id)
+                VALUES (:org,'review-data',:head,:loc)"""), args)
         assert set_approved_employee(owner, workspace, member_uid, accepted_member["employee_id"]) is True
-        delegation = set_delegation(owner, workspace, member_uid, [member_uid], [], ["dataset.share"], None)
+        with pytest.raises(ValueError, match="dataset.create_working_copy"):
+            set_delegation(owner, workspace, member_uid, [member_uid], [], ["dataset.share"], None)
+        delegation = set_delegation(owner, workspace, member_uid, [], ["review-data"],
+                                    ["dataset.create_working_copy"], None)
         assert delegation["delegation_id"].startswith("dlg_")
         snapshot = management_snapshot(owner, workspace)
         assert any(row["uid"] == member_uid for row in snapshot["members"])
@@ -418,7 +475,7 @@ def test_supabase_management_approved_employee_and_delegation_are_scoped():
 
 def test_supabase_legacy_registration_alias_uses_transactional_provider():
     from firebase_authz.supabase_provider import register_organization
-    result = register_organization({"uid": "legacy-alias-test", "sub": "legacy-alias-test"}, "Legacy Alias", "Main Branch", "LEGACY-ALIAS")
+    result = register_organization(_verified({"uid": "legacy-alias-test", "sub": "legacy-alias-test"}), "Legacy Alias", "Main Branch", "LEGACY-ALIAS", **_registration_profile())
     try:
         assert result["membership_status"] == "active"
     finally:
@@ -448,20 +505,21 @@ def test_supabase_authorization_context_preserves_suspended_membership():
         "uid": owner_uid,
         "sub": owner_uid,
         "email": f"{owner_uid}@example.com",
-        "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}},
+        "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}},
     }
     member = {
         "uid": member_uid,
         "sub": member_uid,
         "email": f"{member_uid}@example.com",
-        "firebase": {"sign_in_provider": "password", "identities": {"password": [member_uid]}},
+        "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [member_uid]}},
     }
     result = register_organization(
-        owner, f"Suspended Membership {suffix}", "Main Branch", f"SUSPENDED-{suffix}"
+        _verified(owner), f"Suspended Membership {suffix}", "Main Branch", f"SUSPENDED-{suffix}",
+        **_registration_profile(),
     )
     try:
         invitation = create_invitation(
-            owner, result["workspace_id"], member["email"], "employee"
+            owner, result["workspace_id"], member["email"], "data_analyst"
         )
         accept_invitation(member, result["workspace_id"], invitation["invitation_id"])
         assert set_membership_status(
@@ -496,18 +554,18 @@ def test_supabase_account_cleanup_revokes_authorization_metadata_transactionally
     owner_uid = "cleanup-owner-" + suffix
     uid = "cleanup-test-user-" + suffix
     owner = {"uid": owner_uid, "sub": owner_uid, "email": owner_uid + "@example.com",
-             "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}}}
+             "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [owner_uid]}}}
     claims = {"uid": uid, "sub": uid, "email": uid + "@example.com",
-              "firebase": {"sign_in_provider": "password", "identities": {"password": [uid]}}}
-    result = register_organization(owner, "Cleanup Test", "Main Branch", "CLEANUP-TEST")
-    invitation = create_invitation(owner, result["workspace_id"], claims["email"], "employee")
+              "provider": "supabase", "firebase": {"sign_in_provider": "password", "identities": {"password": [uid]}}}
+    result = register_organization(_verified(owner), "Cleanup Test", "Main Branch", "CLEANUP-TEST", **_registration_profile())
+    invitation = create_invitation(owner, result["workspace_id"], claims["email"], "data_analyst")
     accept_invitation(claims, result["workspace_id"], invitation["invitation_id"])
     try:
         assert cleanup_account(claims, uid) == {"revoked_workspaces": [result["workspace_id"]]}
         with SessionLocal() as session:
             row = session.execute(text("""SELECT m.status, b.status AS binding_status
                 FROM organization_members m JOIN identity_bindings b ON b.principal_id=m.principal_id
-                WHERE m.organization_id=:org AND b.firebase_uid=:uid"""),
+                WHERE m.organization_id=:org AND b.provider_subject=:uid"""),
                                   {"org": result["organization_id"], "uid": uid}).one()
         assert row.status == "removed"
         assert row.binding_status == "inactive"
@@ -519,3 +577,18 @@ def test_supabase_account_cleanup_revokes_authorization_metadata_transactionally
     finally:
         with SessionLocal.begin() as session:
             session.execute(text("DELETE FROM organizations WHERE organization_id=:id"), {"id": result["organization_id"]})
+
+
+@pytest.fixture(autouse=True)
+def _offline_invitation_delivery(monkeypatch):
+    # Database integration tests must never send mail or create hosted users.
+    from firebase_authz import supabase_provider
+
+
+    def deliver(email, redirect_to, **kwargs):
+        assert email.endswith("@example.com")
+        uid = email.split("@")[0]
+        return {"user_id": uid}
+
+    monkeypatch.setattr(supabase_provider, "invite_user_by_email", deliver)
+    monkeypatch.setattr(supabase_provider, "send_email", lambda *args, **kwargs: None)

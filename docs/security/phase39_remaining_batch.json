@@ -1,0 +1,32 @@
+{
+  "source_batch": "phase36-batch1",
+  "excluded_phase38_routes": [
+    "/v1/authz/management/locations",
+    "/v1/authz/management/sections",
+    "/v1/authz/management/people",
+    "/v1/authz/management/assignments",
+    "/v1/authz/management/overview"
+  ],
+  "remaining_route_count": 18,
+  "note": "The original manifest contains 25 rows but seven rows overlap the Phase 38 route set by route identity; the five routes above are excluded explicitly. No route is counted as runtime verified by this file.",
+  "routes": [
+    "GET /v1/authz/management/audit",
+    "PATCH /v1/authz/management/locations/{location_id}",
+    "GET /v1/admin/audit",
+    "GET /v1/admin/export",
+    "GET /v1/admin/overview",
+    "GET /v1/admin/support/search",
+    "GET /v1/admin/users",
+    "GET /v1/admin/users/{principal_id}/timeline",
+    "POST /v1/diagnostics/events",
+    "POST /v1/diagnostics/sessions",
+    "POST /v1/diagnostics/sessions/claim",
+    "GET /v1/authz/management",
+    "GET /v1/authz/me",
+    "GET /v1/authz/membership",
+    "GET /v1/authz/invitations/pending",
+    "POST /v1/authz/invitations/revoke",
+    "POST /v1/authz/resource-grants",
+    "POST /v1/authz/delegations"
+  ]
+}

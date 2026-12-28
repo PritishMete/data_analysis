@@ -1,0 +1,1836 @@
+{
+  "generated_utc": "2026-12-26T08:54:56.830783+00:00",
+  "total": 183,
+  "records": [
+    {
+      "id": "GET /aliases",
+      "method": "GET",
+      "route": "/aliases",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /memory",
+      "method": "GET",
+      "route": "/memory",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/system/diagnostics",
+      "method": "GET",
+      "route": "/v1/system/diagnostics",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /add_training",
+      "method": "POST",
+      "route": "/add_training",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /alias",
+      "method": "POST",
+      "route": "/alias",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /log_result",
+      "method": "POST",
+      "route": "/log_result",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /parse_command",
+      "method": "POST",
+      "route": "/parse_command",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /retrain",
+      "method": "POST",
+      "route": "/retrain",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "DELETE /v1/managed-datasets/upload-grants/{grant_id}",
+      "method": "DELETE",
+      "route": "/v1/managed-datasets/upload-grants/{grant_id}",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "DELETE /v1/managed-datasets/{dataset_id}",
+      "method": "DELETE",
+      "route": "/v1/managed-datasets/{dataset_id}",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets",
+      "method": "GET",
+      "route": "/v1/managed-datasets",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/proposals",
+      "method": "GET",
+      "route": "/v1/managed-datasets/proposals",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/upload-grants",
+      "method": "GET",
+      "route": "/v1/managed-datasets/upload-grants",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/upload-grants/me",
+      "method": "GET",
+      "route": "/v1/managed-datasets/upload-grants/me",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/upload-scope",
+      "method": "GET",
+      "route": "/v1/managed-datasets/upload-scope",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/working-copies/{working_copy_id}/profile",
+      "method": "GET",
+      "route": "/v1/managed-datasets/working-copies/{working_copy_id}/profile",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/working-copies/{working_copy_id}/rows",
+      "method": "GET",
+      "route": "/v1/managed-datasets/working-copies/{working_copy_id}/rows",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/{dataset_id}",
+      "method": "GET",
+      "route": "/v1/managed-datasets/{dataset_id}",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/{dataset_id}/download",
+      "method": "GET",
+      "route": "/v1/managed-datasets/{dataset_id}/download",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/{dataset_id}/profile",
+      "method": "GET",
+      "route": "/v1/managed-datasets/{dataset_id}/profile",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/managed-datasets/{dataset_id}/rows",
+      "method": "GET",
+      "route": "/v1/managed-datasets/{dataset_id}/rows",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets",
+      "method": "POST",
+      "route": "/v1/managed-datasets",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/duplicate-check",
+      "method": "POST",
+      "route": "/v1/managed-datasets/duplicate-check",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/oracle/uploads",
+      "method": "POST",
+      "route": "/v1/managed-datasets/oracle/uploads",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/oracle/uploads/{upload_id}/complete",
+      "method": "POST",
+      "route": "/v1/managed-datasets/oracle/uploads/{upload_id}/complete",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/proposals",
+      "method": "POST",
+      "route": "/v1/managed-datasets/proposals",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/proposals/{proposal_id}/decision",
+      "method": "POST",
+      "route": "/v1/managed-datasets/proposals/{proposal_id}/decision",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/upload-grants",
+      "method": "POST",
+      "route": "/v1/managed-datasets/upload-grants",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/{dataset_id}/copy-controls",
+      "method": "POST",
+      "route": "/v1/managed-datasets/{dataset_id}/copy-controls",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/{dataset_id}/proposals",
+      "method": "POST",
+      "route": "/v1/managed-datasets/{dataset_id}/proposals",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/{dataset_id}/versions",
+      "method": "POST",
+      "route": "/v1/managed-datasets/{dataset_id}/versions",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/managed-datasets/{dataset_id}/working-copies",
+      "method": "POST",
+      "route": "/v1/managed-datasets/{dataset_id}/working-copies",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/excel-auth/handoff/cancel",
+      "method": "POST",
+      "route": "/v1/excel-auth/handoff/cancel",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/excel-auth/handoff/claim",
+      "method": "POST",
+      "route": "/v1/excel-auth/handoff/claim",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/excel-auth/handoff/complete",
+      "method": "POST",
+      "route": "/v1/excel-auth/handoff/complete",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/excel-auth/handoff/create",
+      "method": "POST",
+      "route": "/v1/excel-auth/handoff/create",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/admin/audit",
+      "method": "GET",
+      "route": "/v1/admin/audit",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/admin/export",
+      "method": "GET",
+      "route": "/v1/admin/export",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/admin/overview",
+      "method": "GET",
+      "route": "/v1/admin/overview",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/admin/support/search",
+      "method": "GET",
+      "route": "/v1/admin/support/search",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/admin/users",
+      "method": "GET",
+      "route": "/v1/admin/users",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/admin/users/{principal_id}/timeline",
+      "method": "GET",
+      "route": "/v1/admin/users/{principal_id}/timeline",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/admin/events",
+      "method": "POST",
+      "route": "/v1/admin/events",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/diagnostics/events",
+      "method": "POST",
+      "route": "/v1/diagnostics/events",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/diagnostics/sessions",
+      "method": "POST",
+      "route": "/v1/diagnostics/sessions",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/diagnostics/sessions/claim",
+      "method": "POST",
+      "route": "/v1/diagnostics/sessions/claim",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /captcha/google",
+      "method": "POST",
+      "route": "/captcha/google",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/company-admin/audit",
+      "method": "GET",
+      "route": "/v1/company-admin/audit",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/company-admin/backend-requests",
+      "method": "GET",
+      "route": "/v1/company-admin/backend-requests",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/company-admin/companies",
+      "method": "GET",
+      "route": "/v1/company-admin/companies",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/company-admin/events/search",
+      "method": "GET",
+      "route": "/v1/company-admin/events/search",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/company-admin/overview",
+      "method": "GET",
+      "route": "/v1/company-admin/overview",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/company-admin/users",
+      "method": "GET",
+      "route": "/v1/company-admin/users",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/company-admin/users/{principal_id}/timeline",
+      "method": "GET",
+      "route": "/v1/company-admin/users/{principal_id}/timeline",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /email/unsubscribe",
+      "method": "GET",
+      "route": "/email/unsubscribe",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /email/unsubscribe",
+      "method": "POST",
+      "route": "/email/unsubscribe",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/assignments",
+      "method": "GET",
+      "route": "/v1/authz/management/assignments",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/assignments/team-lead/requests",
+      "method": "GET",
+      "route": "/v1/authz/management/assignments/team-lead/requests",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/assignments/{assignment_id}/profile",
+      "method": "GET",
+      "route": "/v1/authz/management/assignments/{assignment_id}/profile",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/audit",
+      "method": "GET",
+      "route": "/v1/authz/management/audit",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/data-access/catalog",
+      "method": "GET",
+      "route": "/v1/authz/management/data-access/catalog",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/data-access/requests",
+      "method": "GET",
+      "route": "/v1/authz/management/data-access/requests",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/locations",
+      "method": "GET",
+      "route": "/v1/authz/management/locations",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/overview",
+      "method": "GET",
+      "route": "/v1/authz/management/overview",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/people",
+      "method": "GET",
+      "route": "/v1/authz/management/people",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management/sections",
+      "method": "GET",
+      "route": "/v1/authz/management/sections",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "PATCH /v1/authz/management/locations/{location_id}",
+      "method": "PATCH",
+      "route": "/v1/authz/management/locations/{location_id}",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/assignments/manager",
+      "method": "POST",
+      "route": "/v1/authz/management/assignments/manager",
+      "classification": "Partially verified",
+      "evidence": ["tests/test_phase51_scope.py::test_conflicting_assignments"],
+      "infrastructure_dependency": null,
+      "missing_requirement": "foreign organization, reassignment and revoked grantor",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/assignments/manager/change",
+      "method": "POST",
+      "route": "/v1/authz/management/assignments/manager/change",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/assignments/reporting",
+      "method": "POST",
+      "route": "/v1/authz/management/assignments/reporting",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/assignments/team-lead",
+      "method": "POST",
+      "route": "/v1/authz/management/assignments/team-lead",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/assignments/team-lead/request",
+      "method": "POST",
+      "route": "/v1/authz/management/assignments/team-lead/request",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/assignments/team-lead/requests/{request_id}/decision",
+      "method": "POST",
+      "route": "/v1/authz/management/assignments/team-lead/requests/{request_id}/decision",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/data-access/requests",
+      "method": "POST",
+      "route": "/v1/authz/management/data-access/requests",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/data-access/requests/{request_id}/decision",
+      "method": "POST",
+      "route": "/v1/authz/management/data-access/requests/{request_id}/decision",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/data-access/working-copies/assign",
+      "method": "POST",
+      "route": "/v1/authz/management/data-access/working-copies/assign",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/locations",
+      "method": "POST",
+      "route": "/v1/authz/management/locations",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/management/sections",
+      "method": "POST",
+      "route": "/v1/authz/management/sections",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/invitations/pending",
+      "method": "GET",
+      "route": "/v1/authz/invitations/pending",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/management",
+      "method": "GET",
+      "route": "/v1/authz/management",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/me",
+      "method": "GET",
+      "route": "/v1/authz/me",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/membership",
+      "method": "GET",
+      "route": "/v1/authz/membership",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/profile/me",
+      "method": "GET",
+      "route": "/v1/authz/profile/me",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/authz/provider-diagnostics",
+      "method": "GET",
+      "route": "/v1/authz/provider-diagnostics",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/account/cleanup",
+      "method": "POST",
+      "route": "/v1/authz/account/cleanup",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/approved-employees",
+      "method": "POST",
+      "route": "/v1/authz/approved-employees",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/bootstrap-owner",
+      "method": "POST",
+      "route": "/v1/authz/bootstrap-owner",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/check",
+      "method": "POST",
+      "route": "/v1/authz/check",
+      "classification": "Partially verified",
+      "evidence": ["tests/test_phase51_scope.py::test_viewer_grant"],
+      "infrastructure_dependency": null,
+      "missing_requirement": "foreign resources, membership changes and other actions",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/datasets/grants",
+      "method": "POST",
+      "route": "/v1/authz/datasets/grants",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/datasets/register",
+      "method": "POST",
+      "route": "/v1/authz/datasets/register",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/delegations",
+      "method": "POST",
+      "route": "/v1/authz/delegations",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/invitations",
+      "method": "POST",
+      "route": "/v1/authz/invitations",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/invitations/accept",
+      "method": "POST",
+      "route": "/v1/authz/invitations/accept",
+      "classification": "Partially verified",
+      "evidence": ["tests/test_phase51_scope.py::test_invitation_redemption"],
+      "infrastructure_dependency": null,
+      "missing_requirement": "expired invitations, suspended subject, distinct organization and workspace IDs",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/invitations/password-setup-complete",
+      "method": "POST",
+      "route": "/v1/authz/invitations/password-setup-complete",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/invitations/resend",
+      "method": "POST",
+      "route": "/v1/authz/invitations/resend",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/invitations/revoke",
+      "method": "POST",
+      "route": "/v1/authz/invitations/revoke",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/membership/status",
+      "method": "POST",
+      "route": "/v1/authz/membership/status",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/organizations/register",
+      "method": "POST",
+      "route": "/v1/authz/organizations/register",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/register-company",
+      "method": "POST",
+      "route": "/v1/authz/register-company",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/resource-grants",
+      "method": "POST",
+      "route": "/v1/authz/resource-grants",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/roles",
+      "method": "POST",
+      "route": "/v1/authz/roles",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/roles/mutate",
+      "method": "POST",
+      "route": "/v1/authz/roles/mutate",
+      "classification": "Partially verified",
+      "evidence": ["tests/test_phase51_scope.py::test_owner_role_change"],
+      "infrastructure_dependency": null,
+      "missing_requirement": "last owner, concurrent downgrade and reactivation",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/working-copies",
+      "method": "POST",
+      "route": "/v1/authz/working-copies",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "PUT /v1/authz/profile/me",
+      "method": "PUT",
+      "route": "/v1/authz/profile/me",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /",
+      "method": "GET",
+      "route": "/",
+      "classification": "Verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /currency/rates",
+      "method": "GET",
+      "route": "/currency/rates",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /health",
+      "method": "GET",
+      "route": "/health",
+      "classification": "Verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /ping",
+      "method": "GET",
+      "route": "/ping",
+      "classification": "Verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /powerbi/ping",
+      "method": "GET",
+      "route": "/powerbi/ping",
+      "classification": "Verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /powerbi/reports/{filename}",
+      "method": "GET",
+      "route": "/powerbi/reports/{filename}",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /powerbi/transform/list",
+      "method": "GET",
+      "route": "/powerbi/transform/list",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /transform/history/{session_id}",
+      "method": "GET",
+      "route": "/transform/history/{session_id}",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /transform/list",
+      "method": "GET",
+      "route": "/transform/list",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/build-info",
+      "method": "GET",
+      "route": "/v1/build-info",
+      "classification": "Verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /agentic_categorize",
+      "method": "POST",
+      "route": "/agentic_categorize",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /agentic_command",
+      "method": "POST",
+      "route": "/agentic_command",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /agentic_filter_intent",
+      "method": "POST",
+      "route": "/agentic_filter_intent",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /agentic_filter_plan",
+      "method": "POST",
+      "route": "/agentic_filter_plan",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /agentic_sheet_name",
+      "method": "POST",
+      "route": "/agentic_sheet_name",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /analysis_business_context",
+      "method": "POST",
+      "route": "/analysis_business_context",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /analyze",
+      "method": "POST",
+      "route": "/analyze",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /analyze-report",
+      "method": "POST",
+      "route": "/analyze-report",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /analyze-report-focused",
+      "method": "POST",
+      "route": "/analyze-report-focused",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /clean_data",
+      "method": "POST",
+      "route": "/clean_data",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /location/enrich",
+      "method": "POST",
+      "route": "/location/enrich",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /powerbi/business-analysis",
+      "method": "POST",
+      "route": "/powerbi/business-analysis",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /powerbi/customer-clean",
+      "method": "POST",
+      "route": "/powerbi/customer-clean",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /powerbi/dashboard",
+      "method": "POST",
+      "route": "/powerbi/dashboard",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /powerbi/date-dimension",
+      "method": "POST",
+      "route": "/powerbi/date-dimension",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /powerbi/detail-analysis",
+      "method": "POST",
+      "route": "/powerbi/detail-analysis",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /powerbi/order-clean",
+      "method": "POST",
+      "route": "/powerbi/order-clean",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /powerbi/product-clean",
+      "method": "POST",
+      "route": "/powerbi/product-clean",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /sentiment_analysis",
+      "method": "POST",
+      "route": "/sentiment_analysis",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /smart_query",
+      "method": "POST",
+      "route": "/smart_query",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /suggest_analysis_types",
+      "method": "POST",
+      "route": "/suggest_analysis_types",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /transform/apply",
+      "method": "POST",
+      "route": "/transform/apply",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /transform/preview",
+      "method": "POST",
+      "route": "/transform/preview",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /transform/range_binning",
+      "method": "POST",
+      "route": "/transform/range_binning",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /transform/redo",
+      "method": "POST",
+      "route": "/transform/redo",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /transform/undo",
+      "method": "POST",
+      "route": "/transform/undo",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/chat/plan",
+      "method": "POST",
+      "route": "/v1/chat/plan",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/local-planner/command",
+      "method": "POST",
+      "route": "/v1/local-planner/command",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/local-planner/filter",
+      "method": "POST",
+      "route": "/v1/local-planner/filter",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v2/detail-analysis",
+      "method": "POST",
+      "route": "/v2/detail-analysis",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v2/detail-analysis/path",
+      "method": "POST",
+      "route": "/v2/detail-analysis/path",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v2/excel/context",
+      "method": "POST",
+      "route": "/v2/excel/context",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v2/excel/scan",
+      "method": "POST",
+      "route": "/v2/excel/scan",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/memory-engine/best-pipeline",
+      "method": "GET",
+      "route": "/v2/memory-engine/best-pipeline",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/memory-engine/best-sql",
+      "method": "GET",
+      "route": "/v2/memory-engine/best-sql",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/memory-engine/ranker-info",
+      "method": "GET",
+      "route": "/v2/memory-engine/ranker-info",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/memory-engine/similar-query",
+      "method": "GET",
+      "route": "/v2/memory-engine/similar-query",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/memory-engine/training-export",
+      "method": "GET",
+      "route": "/v2/memory-engine/training-export",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "PATCH /v2/memory-engine/feedback/{query_history_id}",
+      "method": "PATCH",
+      "route": "/v2/memory-engine/feedback/{query_history_id}",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/authz/personal-expenses",
+      "method": "POST",
+      "route": "/v1/authz/personal-expenses",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/plan-cache/lookup",
+      "method": "GET",
+      "route": "/v2/plan-cache/lookup",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v2/plan-cache/invalidate/query",
+      "method": "POST",
+      "route": "/v2/plan-cache/invalidate/query",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v2/plan-cache/invalidate/scope",
+      "method": "POST",
+      "route": "/v2/plan-cache/invalidate/scope",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/query-history",
+      "method": "GET",
+      "route": "/v2/query-history",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/query-history/training-export",
+      "method": "GET",
+      "route": "/v2/query-history/training-export",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "PATCH /v2/query-history/{entry_id}/feedback",
+      "method": "PATCH",
+      "route": "/v2/query-history/{entry_id}/feedback",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v2/query-history",
+      "method": "POST",
+      "route": "/v2/query-history",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/schema-intelligence/{dataset_id}/candidates",
+      "method": "GET",
+      "route": "/v2/schema-intelligence/{dataset_id}/candidates",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/schema-intelligence/{dataset_id}/duplicate-columns",
+      "method": "GET",
+      "route": "/v2/schema-intelligence/{dataset_id}/duplicate-columns",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/schema-intelligence/{dataset_id}/relationships",
+      "method": "GET",
+      "route": "/v2/schema-intelligence/{dataset_id}/relationships",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/schema-intelligence/{dataset_id}/roles",
+      "method": "GET",
+      "route": "/v2/schema-intelligence/{dataset_id}/roles",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /excel/ping",
+      "method": "GET",
+      "route": "/excel/ping",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /excel/powerbi/ping",
+      "method": "GET",
+      "route": "/excel/powerbi/ping",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /excel/powerbi/transform/list",
+      "method": "GET",
+      "route": "/excel/powerbi/transform/list",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /excel/transform/list",
+      "method": "GET",
+      "route": "/excel/transform/list",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/conversation/state/{session_id}",
+      "method": "GET",
+      "route": "/v1/conversation/state/{session_id}",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v1/conversation/summary/{session_id}",
+      "method": "GET",
+      "route": "/v1/conversation/summary/{session_id}",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /excel/detail-analysis",
+      "method": "POST",
+      "route": "/excel/detail-analysis",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /excel/interpret",
+      "method": "POST",
+      "route": "/excel/interpret",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /excel/meta",
+      "method": "POST",
+      "route": "/excel/meta",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /excel/query",
+      "method": "POST",
+      "route": "/excel/query",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /excel/session",
+      "method": "POST",
+      "route": "/excel/session",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/assistant/meta",
+      "method": "POST",
+      "route": "/v1/assistant/meta",
+      "classification": "Unverified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/conversation/reset/{session_id}",
+      "method": "POST",
+      "route": "/v1/conversation/reset/{session_id}",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/conversation/state/update",
+      "method": "POST",
+      "route": "/v1/conversation/state/update",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/conversation/suggestions",
+      "method": "POST",
+      "route": "/v1/conversation/suggestions",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/conversation/transaction/{session_id}/restore",
+      "method": "POST",
+      "route": "/v1/conversation/transaction/{session_id}/restore",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "POST /v1/conversation/transaction/{session_id}/snapshot",
+      "method": "POST",
+      "route": "/v1/conversation/transaction/{session_id}/snapshot",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    },
+    {
+      "id": "GET /v2/sql-cache/lookup",
+      "method": "GET",
+      "route": "/v2/sql-cache/lookup",
+      "classification": "Partially verified",
+      "evidence": [],
+      "infrastructure_dependency": null,
+      "missing_requirement": "endpoint-specific runtime evidence",
+      "last_verified_utc": null
+    }
+  ]
+}
