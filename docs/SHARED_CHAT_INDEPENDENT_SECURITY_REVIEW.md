@@ -1,5 +1,68 @@
 # InsightFlow shared chat independent security review
 
+## Current assessment — NOT READY
+
+Reviewed d4163161e7ad6695b647a312e4fd2044a7789040 on feature/shared-telegram-web-ai-chat. PR #437 was open, draft and unmerged into main. The comparison to c90b71decfaefe9edc1cb82995e2de7eacb31bf4 covers 18 files. Earlier line references, counts and decisions below are historical. This is a repository assessment, with no third-party certification or deployment approval.
+
+### Managed evidence and blocking conditions
+
+Two read-only catalog and privilege queries on the specified test project found no private schema, zero public ordinary or partitioned tables and no roles named insightflow%. The latter does not exclude differently named roles. Prior inventory reported five Auth accounts, two Excel handoff tables and existing Supabase migration history. Their ownership and suitability remain unconfirmed. No personal records were queried. Supabase's migration ledger does not replace public.insightflow_schema_migrations.
+
+The SQL editor role postgres was non-superuser with BYPASSRLS, database CREATE, auth USAGE, SELECT/UPDATE/TRIGGER on auth.users and EXECUTE on both bigint transaction advisory lock functions. The Auth table belongs to supabase_auth_admin with RLS enabled, all four referenced columns and zero noninternal triggers at inspection. These checks establish neither the migration runner identity nor application access. Do not use editor privileges as runtime evidence.
+
+### Ordered SQL impact
+
+tools/run_authz_migrations.py apply_shared_chat uses _apply_private_module with one transaction, pg_advisory_xact_lock and SELECT/INSERT on insightflow_schema_migrations by version. It skips recorded modules without validating drift. Require a trusted schema resolution path, the history table, private schema, client roles and compatible Auth, RBAC and memory foundations first. The scripts are not independently idempotent.
+
+1. shared_chat_v1.sql requires CREATE in private and an unused private.chat_links name. Creates text principal_id and workspace_id (required composite primary key), nullable text subject_id, binding, challenge, candidate and proof, nullable bigint expires and required boolean revoked default false. Primary key and separate unique binding and challenge constraints create indexes. Enables RLS and revokes all table rights from PUBLIC, anon and authenticated. No permissive policy or runtime grant.
+2. shared_chat_subject_v2.sql requires table ownership or equivalent ALTER authority, schema creation rights for functions, link read/write, trigger creation and function execution. Adds subject_id and revoked if absent. Clears binding, challenge, candidate, proof and expires for subjectless links without assigning existing users. Adds chat_link_subject_required (nonempty subject for link/proof fields), chat_links_subject index, repeats RLS and revokes. private.invalidate_chat_link() is SECURITY DEFINER. Eight AFTER ROW triggers pair DELETE (_removed) and distinct UPDATE (_changed) under these prefixes:
+   - chat_identity on public.identity_bindings for status, provider, provider_subject, principal_id. Old Supabase subject and principal match.
+   - chat_member on public.organization_members for status, workspace_id, principal_id, organization_id. Old workspace and principal match.
+   - chat_workspace on public.workspaces for workspace_id, organization_id, status. Old workspace matches.
+   - chat_user on auth.users for id, deleted_at, banned_until, email_confirmed_at. Matches old ID as text. Confirmation changes, ban/unban, soft and hard deletion can invalidate links. No insert trigger, user update, identity rewrite or historical user scan. Trigger errors can abort Auth transactions even with chat disabled.
+3. shared_chat_authority_v3.sql requires the expected chat_links_pkey and compatible v2 state. Drops that key and index, adds generation bigint NOT NULL DEFAULT 0, chat_owner unique index/constraint on principal_id, workspace_id, subject_id and chat_links_workspace index on workspace_id, principal_id. Null legacy subjects remain unattributed. Revokes every existing link and clears candidate, proof, challenge and expires while retaining remaining binding tags. Invoker private.chat_generation() increments generation via chat_generation BEFORE UPDATE. Definer private.invalidate_chat_authority() sets revoked using old scope. Six public AFTER ROW DELETE or UPDATE triggers:
+   - chat_org_revoke on organizations (status, organization_id).
+   - chat_assignment_revoke on organizational_assignments (status, role_id, organization_id, principal_id, location_id, section_id).
+   - chat_role_revoke on member_roles and chat_permission_revoke on role_permissions (any update, latter acts on old analysis.run).
+   - chat_location_revoke on locations and chat_section_revoke on sections (status, organization_id and respective location_id or section_id).
+   UPDATE OF may fire on same-value writes. Bulk changes can contend across links. These hooks do not cover inserts.
+
+All three functions use empty search paths and qualified relation names. EXECUTE is revoked from PUBLIC, anon and authenticated. Inspect inherited/default grants separately. Require TRIGGER on each target, schema USAGE and function EXECUTE at trigger creation. Trusted definer owners need effective link SELECT/UPDATE and v3 reads on workspaces, member_roles and organizational_assignments under applicable RLS. Neither migration adds client policies. Runtime needs schema USAGE, transaction locks, resolver and profile reads, effective SELECT on auth.users(id,email_confirmed_at,deleted_at,banned_until), private link SELECT/INSERT/UPDATE, conversation_memory SELECT/INSERT/DELETE and existing rate-limit/sequence rights where applicable. No Auth or RBAC UPDATE or broad BYPASSRLS required by design. With no applicable policy a normal nonowner cannot use the link table even with grants. The fixture adds its own subject policy and simulates Auth without managed Auth RLS. Verify actual role visibility, policy isolation and trigger execution under service roles before authorizing staging.
+
+A failed group rolls back SQL and history together. After commit there is no lossless down migration. Link proofs and pending challenges are cleared, prior keys cannot represent multiple subjects, and trigger effects persist across application rollback. Preserve ciphertext and version history, disable shared chat on a compatible build and use a reviewed forward repair with fresh linking. Do not replay old links or drop data. No SQL module modifies Excel or conversation records.
+
+### Current validation evidence
+
+* Local total across Python and Flutter: 108 passed, 1 failed, 0 skipped. The failure predates this PR.
+* Local Python 98 passed, 1 failed, 0 skipped. The 72 shared chat, Telegram, PostgreSQL and recall tests passed with one Mangum event-loop deprecation warning. Four supplemental security/privacy modules had 26 passes and one failure. tests/test_secure_excel_privacy.py:86 expected anonymous /excel/ping 200 and got 401. Identical isolated failure on an archive of the base SHA. Middleware omits that path from public access and this diff only expands memory routing. Confirm intended contract separately. No authorization change made.
+* Local Flutter 10 passed, 0 failed, 0 skipped. Release web build succeeded in 77.7 s with a Windows sampler/multiple-return shader warning for liquid_glass_final_render.frag. Wasm dry run excluded.
+* GitHub checks for this SHA had 19 success, 0 failure, 2 skipped (PR #183-specific compile and Supabase Preview with no preview verification). Gitleaks, Python dependency audit, OSV and PostgreSQL authorization/security succeeded remotely. Standalone scan binaries unavailable locally. No new workflow triggered.
+* Disposable PostgreSQL 16 supplemental probes, outside suite counts. Without app history, private schema and identity_bindings respectively the runner stopped with 42P01, 3F000 and 42P01 as prerequisites were added incrementally. Prepared fresh and legacy v1 fixtures both passed forced Auth-table interruption, rollback, retry and repeat execution. These use 18 of 31 runner-recognized authorization tables. A temporary in-memory extension of test_subject_migration_and_revocation_postgres seeded five synthetic users, active and removed bindings, two supabase_migrations.schema_migrations markers and one sentinel in each excel_handoff.transactions and create_rate_limits. Counts, sentinel values, removed status and existing ciphertext sentinel survived migration. These are minimal stand-ins, not full schema replicas.
+* Both prepared cases accepted WEB TO TELEGRAM CHECK ALPHA via exchange and /history, then TELEGRAM TO WEB CHECK BRAVO via /ask and web open with the same conversation and Telegram source. Each rejected a 24-character token, hyphenated long marker, password text and each of three synthetic configured credential values with 422. Temporary probes were run via Python stdin without altering tracked tests. No real credentials used. No live browser, Telegram transport or NVIDIA inference verified.
+* memory_engine/shared_chat.py web, telegram, thread and exchange bind the verified subject, principal and workspace. The lifecycle suite exercises same-principal isolation, fresh relinking, assignment revocation during mocked inference, restoration, organization and location/section changes. The final write checks authorization and revision, followed by another authorization and generation check before returning generated content. That last check is code evidence, not a transport guarantee or a dedicated post-commit timing test. Manual refresh and /history are still required. H1, H2, M1 and L1 have local evidence. M3 still needs load testing and M2 remains open.
+
+### Commands and scope
+
+Run from the repository root with INSIGHTFLOW_ENV=test. SHARED_TEST_DB and TELEGRAM_TEST_POSTGRES_URL pointed only at the disposable container's dynamically allocated loopback port. Containers were stopped after use.
+
+~~~powershell
+git diff --check c90b71d...HEAD
+gh pr view 437 --json headRefOid,state,isDraft,changedFiles,headRefName
+gh api repos/PritishMete/data_analysis/commits/d4163161e7ad6695b647a312e4fd2044a7789040/check-runs --jq '.check_runs[]|[.name,.conclusion]|@tsv'
+docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=$env:USERNAME postgres:16-alpine
+python -m pytest tests/test_shared_chat.py tests/test_telegram_nvidia_postgres.py tests/test_telegram_nvidia.py tests/test_telegram_private.py tests/test_private_recall.py -q --tb=short
+python -m pytest tests/test_privacy_policy.py tests/test_secure_excel_privacy.py tests/test_security_controls.py tests/test_security_hardening.py -q --tb=short
+python -m pytest tests/test_secure_excel_privacy.py::test_fastapi_routes_exist -q --tb=short --show-capture=no
+Set-Location apps/flutter_app
+flutter test --no-pub --dart-define=INSIGHTFLOW_SHARED_CHAT=true test/shared_chat_test.dart test/private_recall_test.dart test/ai_analytics_workspace_contract_test.dart -r expanded
+flutter build web --no-pub --release --no-wasm-dry-run --dart-define=INSIGHTFLOW_SHARED_CHAT=true --output "$env:TEMP/if-assess-$(New-Guid)"
+~~~
+
+Before any hosted write require verified ownership, an isolated managed baseline, explicit scope approval, named migration/runtime roles, and dedicated staging app and bot credentials. Test Auth confirmation, ban, deletion, restore, role and permission changes, disabled-feature paths and both real message directions there. Production remains unchanged.
+
+## Historical review and subsequent remediation notes
+
+
 [PR #437](https://github.com/PritishMete/data_analysis/pull/437) was open and unmerged. Local HEAD and the remote PR head matched `a4d1516297bc7c5ff01f330b954c9c4a4511e266` on `feature/shared-telegram-web-ai-chat`, targeting `main` at `c90b71decfaefe9edc1cb82995e2de7eacb31bf4`. All line references use that head.
 
 ## Decision basis and scope
@@ -99,7 +162,7 @@ The backend run had one warning. The build and CI checks are separate from the 8
 
 The independent probes reused the synthetic PostgreSQL setup from test_subject_migration_and_revocation_postgres in memory. They used separate transactions and a stubbed model response. They are observations outside the green suite, not extra passing tests. An initial web probe with the NVIDIA feature gate off returned 404. Enabling both flags only in the isolated test process allowed the intended check. No external NVIDIA, Telegram, Supabase or hosted website request was used for the exchange. No independent live test, real provider latency, managed trigger operations or production configuration verification is claimed.
 
-## Verdict
+## Historical verdict for a4d1516
 
 NOT READY FOR DEPLOYMENT REVIEW
 
