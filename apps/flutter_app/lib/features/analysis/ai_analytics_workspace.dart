@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'shared_chat.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../neural_chat/chat_glass_surface.dart';
@@ -73,6 +74,13 @@ class _AiAnalyticsWorkspaceState extends State<AiAnalyticsWorkspace> {
                   label: 'Ask Data',
                   glowColor: AnalysisWorkspaceTheme.blue,
                 ),
+                if (const bool.fromEnvironment('INSIGHTFLOW_SHARED_CHAT'))
+                  GlassTab(
+                    icon: Icon(Icons.devices_outlined),
+                    activeIcon: Icon(Icons.devices_rounded),
+                    label: 'Shared chat',
+                    glowColor: AnalysisWorkspaceTheme.aqua,
+                  ),
               ],
               selectedIndex: _selectedTab,
               onTabSelected: (index) => setState(() => _selectedTab = index),
@@ -92,7 +100,7 @@ class _AiAnalyticsWorkspaceState extends State<AiAnalyticsWorkspace> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                final selectedContent = _selectedTab == 2
+                final selectedContent = _selectedTab == 3 ? sharedChatForSession() : _selectedTab == 2
                     ? _ConversationPanel(state: widget.state)
                     : _AnalysisPanel(
                         state: widget.state,

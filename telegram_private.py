@@ -199,7 +199,10 @@ def handle(event, engine, *, schedule=None):
     )
     if guest and not plain:
         return _reply()
+    shared = enabled() and os.getenv("INSIGHTFLOW_SHARED_CHAT") == "1"
+    special = command.split(" ", 1)[0] in {"/link", "/unlink", "/history", "/new", "/switch"}
     direct = enabled() and plain and (
+        (shared and special) or
         command in {"/reset", "/status", "/ask"} or command.startswith("/ask ")
     )
     intent = None if guest or direct else expense_intent(msg)
@@ -228,6 +231,11 @@ def handle(event, engine, *, schedule=None):
         return _reply(200, owner, f"Daily {scope} limit reached. Try again after midnight UTC.")
     if enabled() and plain and contains_credential(raw_text):
         return _reply(200, sender, "Please don't send credentials.")
+    if (guest or direct) and shared:
+        from memory_engine.shared_chat import telegram
+        result = telegram(engine, sender, raw_text, uid)
+        if result is not None:
+            return _reply(200, sender, result)
     if guest or direct:
         return _reply(200, sender, respond(engine, sender, raw_text))
     try:
@@ -236,6 +244,11 @@ def handle(event, engine, *, schedule=None):
         memory_reply = handle_memory(engine, msg, expense)
         if memory_reply is not None:
             return _reply(200, owner, memory_reply)
+        if chat and shared:
+            from memory_engine.shared_chat import telegram
+            result = telegram(engine, sender, raw_text, uid)
+            if result is not None:
+                return _reply(200, sender, result)
         if chat:
             return _reply(200, owner, respond(engine, owner, raw_text))
         if not msg.get("document") and command in {

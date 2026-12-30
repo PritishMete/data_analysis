@@ -17,7 +17,8 @@ from common import nvidia_nim
 HELP = (
     "General chat goes to NVIDIA with up to 100 prior chat messages. Keep private information out. "
     "Use /ask for questions with numbers, /reset to clear AI context, "
-    "and /status to check configuration."
+    "and /status to check configuration. When linked, /history reads shared chat, "
+    "/new starts fresh, /switch lists chats and /unlink disconnects."
 )
 UNAVAILABLE = "AI chat is temporarily unavailable. Please try again later."
 TIMEOUT = "NVIDIA took too long. Please try a shorter question."
@@ -41,7 +42,8 @@ def guest_allowed(sender):
 
 def contains_credential(value):
     return any(os.getenv(k) and os.environ[k] in value for k in (
-        "NVIDIA_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"
+        "NVIDIA_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET",
+        "INSIGHTFLOW_CHAT_DATABASE_URL", "INSIGHTFLOW_CHAT_SIGNING_KEY"
     ))
 
 
@@ -119,6 +121,27 @@ async def generate(messages):
     )
 
 
+def complete(history, prompt):
+    prior = context(history, prompt)
+    messages = [{"role": "system", "content": (
+        "You are InsightFlow's chat assistant. Answer concisely in plain text. "
+        "For multiple questions, answer each part independently in the requested order. "
+        "Check earlier user statements as well as your replies, including statements "
+        "you acknowledged only with OK. Use the latest correction for each subject. "
+        "Label each answer. If one detail is missing, report unknown only for that part. "
+        "Earlier formatting instructions apply only to their original turn. "
+        "You cannot read files, financial records or run actions. Never request secrets."
+    )}, *prior, {"role": "user", "content": prompt}]
+    # Do not replace Mangum's event loop in a warm Lambda.
+    with asyncio.Runner(loop_factory=asyncio.new_event_loop) as runner:
+        answer, _ = runner.run(generate(messages))
+    if contains_credential(answer):
+        raise ValueError("Unsafe reply")
+    if len(answer) > 3400:
+        answer = answer[:3340] + "\n[Shortened for Telegram. Ask for details.]"
+    return answer
+
+
 def respond(engine, sender, raw):
     command = raw.casefold()
     if command in {"/help", "/start"}:
@@ -152,24 +175,8 @@ def respond(engine, sender, raw):
                 telegram_post("sendChatAction", {"chat_id": sender, "action": "typing"}, 1)
             except Exception:
                 pass  # A failed typing indicator must never retry inference.
-            prior = context(history, prompt)
-            messages = [{"role": "system", "content": (
-                "You are InsightFlow's chat assistant. Answer concisely in plain text. "
-                "For multiple questions, answer each part independently in the requested order. "
-                "Check earlier user statements as well as your replies, including statements "
-                "you acknowledged only with OK. Use the latest correction for each subject. "
-                "Label each answer. If one detail is missing, report unknown only for that part. "
-                "Earlier formatting instructions apply only to their original turn. "
-                "You cannot read files, financial records or run actions. Never request secrets."
-            )}, *prior, {"role": "user", "content": prompt}]
-            # Do not replace Mangum's event loop in a warm Lambda.
-            with asyncio.Runner(loop_factory=asyncio.new_event_loop) as runner:
-                answer, _ = runner.run(generate(messages))
-            if contains_credential(answer):
-                return UNAVAILABLE
-            if len(answer) > 3400:
-                answer = answer[:3340] + "\n[Shortened for Telegram. Ask for details.]"
-            history.extend([messages[-1], {"role": "assistant", "content": answer}])
+            answer = complete(history, prompt)
+            history.extend([{"role": "user", "content": prompt}, {"role": "assistant", "content": answer}])
             history = history[-HISTORY_MESSAGES:]
             db.execute(delete, scope)
             db.execute(text("""

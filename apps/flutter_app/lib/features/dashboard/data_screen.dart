@@ -1980,6 +1980,18 @@ class DataScreenState extends State<DataScreen> with TickerProviderStateMixin {
     final note = memoryNote(query);
     if (note != null && note.isNotEmpty) unawaited(rememberNote(note));
 
+    // Use complete scan metadata only for an unfiltered managed shape query.
+    final scan = analysisData?['summary'];
+    if (isManagedDatasetSession && !isLoading && scan is Map) {
+      final shape = managedShapeAnswer(query, scan['rows'], detectedHeaders.length);
+      if (shape != null) {
+        setState(() {
+          isSearchingChat = false;
+          chatHistory.add({'sender': 'system', 'text': shape});
+        });
+        return;
+      }
+    }
     // Managed rows stay server-side. Never calculate an answer from a preview.
     if (isManagedDatasetSession) {
       await _executeSmartQuery(query);

@@ -100,17 +100,42 @@ def apply_expense_topics(engine) -> bool:
     return _apply_private_module(engine, "expense_topics_v1.sql")
 
 
-def _apply_private_module(engine, filename: str) -> bool:
-    """Apply exactly one optional module and record it in the same transaction."""
-    path = MIGRATIONS / "optional" / filename
+def _apply_private_module(engine, filename: str, *additional: str) -> bool:
+    """Apply an ordered group of optional modules and record them atomically."""
     with engine.begin() as conn:
         conn.execute(text("SELECT pg_advisory_xact_lock(hashtext('insightflow-authz-migrations'))"))
-        params = {"version": path.stem}
-        if conn.scalar(text(f"SELECT 1 FROM {HISTORY_TABLE} WHERE version=:version"), params):
-            return False
-        conn.exec_driver_sql(path.read_text(encoding="utf-8"))
-        conn.execute(text(f"INSERT INTO {HISTORY_TABLE}(version) VALUES (:version)"), params)
-        return True
+        changed = False
+        for module in (filename, *additional):
+            path = MIGRATIONS / "optional" / module
+            params = {"version": path.stem}
+            if conn.scalar(text(f"SELECT 1 FROM {HISTORY_TABLE} WHERE version=:version"), params):
+                continue
+            conn.exec_driver_sql(path.read_text(encoding="utf-8"))
+            conn.execute(text(f"INSERT INTO {HISTORY_TABLE}(version) VALUES (:version)"), params)
+            changed = True
+        return changed
+
+
+def apply_shared_chat(engine):
+    """Upgrade draft installations without assigning their unverified links."""
+    return _apply_private_module(engine, "shared_chat_v1.sql", "shared_chat_subject_v2.sql",
+                                 "shared_chat_authority_v3.sql")
+
+
+def apply_chat_runtime(engine) -> bool:
+    """Separate owner-only opt-in. Never provision login credentials in a migration."""
+    with engine.connect() as conn:
+        if not conn.scalar(text("""SELECT
+            to_regclass('private.chat_links') IS NOT NULL
+            AND to_regclass('public.conversation_memory') IS NOT NULL
+            AND to_regclass('public.api_rate_limit_buckets') IS NOT NULL
+            AND to_regprocedure('extensions.hmac(bytea,bytea,text)') IS NOT NULL
+            AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname='insightflow_chat_executor'
+                        AND NOT (rolcanlogin OR rolsuper OR rolbypassrls))
+            AND EXISTS (SELECT 1 FROM public.insightflow_schema_migrations
+                        WHERE version='shared_chat_authority_v3')""")):
+            raise RuntimeError("Missing shared chat v3, rate limiter, pgcrypto or restricted executor group.")
+    return _apply_private_module(engine, "shared_chat_runtime_v4.sql")
 
 
 def apply_telegram_expenses(engine) -> bool:
@@ -160,6 +185,14 @@ def apply_pending(engine) -> tuple[list[str], list[str]]:
                 if version in applied:
                     already_applied.append(version)
                     continue
+                if version == "0038_supabase_function_privilege_hardening":
+                    with engine.connect() as check:
+                        if not check.scalar(text("""SELECT EXISTS (
+                            SELECT FROM pg_proc WHERE oid=to_regprocedure('public.rls_auto_enable()')
+                            AND prorettype='event_trigger'::regtype AND prosecdef
+                            AND 'search_path=pg_catalog'=ANY(proconfig))""")):
+                            raise RuntimeError("0038 requires the platform RLS event function. "
+                                               "See docs/shared-chat.md before retrying.")
                 sql = path.read_text(encoding="utf-8")
                 try:
                     with engine.begin() as conn:
@@ -605,6 +638,8 @@ def main() -> int:
     feature = parser.add_mutually_exclusive_group()
     feature.add_argument("--personal-finance-only", action="store_true", help="apply only the isolated Supabase expense tables")
     feature.add_argument("--telegram-context-only", action="store_true", help="add encrypted chat context")
+    feature.add_argument("--chat-runtime-only", action="store_true", help="install restricted chat access after v3")
+    feature.add_argument("--shared-chat-only", action="store_true", help="add private shared chat bindings")
     feature.add_argument("--telegram-memory-only", action="store_true", help="add paired chat memory only")
     feature.add_argument("--expense-topics-only", action="store_true", help="add private expense topics and shortcuts")
     feature.add_argument("--expense-ledgers-only", action="store_true", help="name expense ledgers and remember chat selection")
@@ -626,6 +661,12 @@ def main() -> int:
     print("AUTHORIZATION_TABLES_PRESENT=" + str(len(tables & EXPECTED_TABLES)))
     print("AUTHORIZATION_TABLES_EXPECTED=" + str(len(EXPECTED_TABLES)))
     if args.inspect:
+        return 0
+    if args.chat_runtime_only:
+        apply_chat_runtime(engine)
+        return 0
+    if args.shared_chat_only:
+        apply_shared_chat(engine)
         return 0
     if args.telegram_memory_only:
         if "telegram_context_v1" not in applied:
