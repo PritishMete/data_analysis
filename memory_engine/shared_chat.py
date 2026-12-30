@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 import telegram_nvidia as ai
+from memory_engine import chat_runtime as rpc
 from core.db import engine
 from memory_engine.private_chat import encryption
 from query_history.routes import _verified_scope
@@ -80,6 +81,8 @@ def authorize(db, scope, subject, sender, op):
     if not subject:
         raise HTTPException(403)
     params = dict(p=scope[0], w=scope[1], subject=subject)
+    if rpc.restricted(db):
+        return rpc.request(db, "authorize", tag=sender, **params), params
     if sender is None:
         # Check before creating any row, then check again after taking the
         # private lock. Lifecycle triggers serialize on this row alone.
@@ -106,14 +109,23 @@ def thread(db, scope, action, source, sender=None, update=None, *, subject, comp
     if binding_generation is not None and row["generation"] != binding_generation:
         raise HTTPException(403, "Access denied.")
     if sender is not None and action.action == "unlink":
-        db.execute(text("UPDATE private.chat_links SET binding=NULL, revoked=false, "
-                        + CLEAR + " WHERE " + WHERE), params)
+        if rpc.restricted(db):
+            rpc.request(db, "unlink", tag=sender, **params)
+        else:
+            db.execute(text("UPDATE private.chat_links SET binding=NULL, revoked=false, "
+                            + CLEAR + " WHERE " + WHERE), params)
         return {"linked": False}
     owner = ("shared-v2", *scope, subject)
     key = "shared:" + digest(json.dumps(owner))
     cipher, aad = encryption(owner)
-    blob = db.scalar(text("SELECT summary_ciphertext FROM public.conversation_memory WHERE " + STORE),
-                     {"key": key})
+    restricted = rpc.restricted(db)
+    call = dict(params, tag=sender, owner=json.dumps(owner))
+    if restricted:
+        stored = rpc.request(db, "read", **call)["blob"]
+        blob = bytes.fromhex(stored) if stored else None
+    else:
+        blob = db.scalar(text("SELECT summary_ciphertext FROM public.conversation_memory WHERE " + STORE),
+                         {"key": key})
     state = json.loads(cipher.decrypt(bytes(blob[:12]), bytes(blob[12:]), aad)) if blob else {
         "conversation": str(uuid4()), "messages": [], "seen": []
     }
@@ -134,9 +146,12 @@ def thread(db, scope, action, source, sender=None, update=None, *, subject, comp
         if linked:
             raise HTTPException(409, "Unlink first.")
         code = secrets.token_urlsafe(24)
-        db.execute(text("UPDATE private.chat_links SET binding=NULL, revoked=false, challenge=:hash, candidate=NULL, proof=NULL, "
-                        "expires=:until WHERE " + WHERE),
-                   dict(params, hash=digest(code), until=int(time.time()) + 300))
+        if restricted:
+            rpc.request(db, "challenge", challenge=digest(code), **call)
+        else:
+            db.execute(text("UPDATE private.chat_links SET binding=NULL, revoked=false, challenge=:hash, candidate=NULL, proof=NULL, "
+                            "expires=:until WHERE " + WHERE),
+                       dict(params, hash=digest(code), until=int(time.time()) + 300))
         extra["challenge"] = code
     elif op == "confirm":
         if (linked or row["revoked"] or not subject or subject != row["subject_id"]
@@ -144,12 +159,18 @@ def thread(db, scope, action, source, sender=None, update=None, *, subject, comp
                 or not hmac.compare_digest(row["proof"], digest(action.proof))):
             raise HTTPException(403, "Invalid or expired confirmation.")
         lock(db, row["candidate"])
-        db.execute(text("UPDATE private.chat_links SET binding=candidate, " + CLEAR + " WHERE " + WHERE), params)
-        db.execute(text("UPDATE private.chat_links SET " + CLEAR + " WHERE candidate=:id"),
-                   {"id": row["candidate"]})
+        if restricted:
+            rpc.request(db, "confirm", proof=digest(action.proof), **call)
+        else:
+            db.execute(text("UPDATE private.chat_links SET binding=candidate, " + CLEAR + " WHERE " + WHERE), params)
+            db.execute(text("UPDATE private.chat_links SET " + CLEAR + " WHERE candidate=:id"),
+                       {"id": row["candidate"]})
         linked = True
     elif op == "unlink":
-        db.execute(text("UPDATE private.chat_links SET binding=NULL, revoked=false, " + CLEAR + " WHERE " + WHERE), params)
+        if restricted:
+            rpc.request(db, "unlink", **call)
+        else:
+            db.execute(text("UPDATE private.chat_links SET binding=NULL, revoked=false, " + CLEAR + " WHERE " + WHERE), params)
         linked = False
     elif op == "switch":
         if str(action.target) not in threads():
@@ -174,8 +195,11 @@ def thread(db, scope, action, source, sender=None, update=None, *, subject, comp
         if request not in state["seen"]:
             revision = (row["generation"], bytes(blob[:12]) if blob else None, subject)
             if completed is None:
-                if source == "web" and ai.claim_chat(db, key) > 6:
-                    raise HTTPException(429, "Retry next minute.")
+                if source == "web":
+                    count = (rpc.request(db, "rate", bucket=ai.identity(key)[0][3:35], **call)
+                             if restricted else ai.claim_chat(db, key))
+                    if count > 6:
+                        raise HTTPException(429, "Retry next minute.")
                 history = [dict(role=m["role"], content=m["content"]) for m in active()]
                 return Pending(revision, history, prompt)
             pending, answer = completed
@@ -196,16 +220,20 @@ def thread(db, scope, action, source, sender=None, update=None, *, subject, comp
     if dirty:
         nonce = secrets.token_bytes(12)
         encrypted = nonce + cipher.encrypt(nonce, json.dumps(state).encode(), aad)
-        db.execute(text("DELETE FROM public.conversation_memory WHERE " + STORE), {"key": key})
-        db.execute(text("""INSERT INTO public.conversation_memory
-            (principal_id,workspace_id,intent_label,summary_ciphertext)
-            VALUES (:key,'shared:v1','shared-v1',:blob)"""), dict(key=key, blob=encrypted))
+        if restricted:
+            rpc.request(db, "write", blob=encrypted.hex(), **call)
+        else:
+            db.execute(text("DELETE FROM public.conversation_memory WHERE " + STORE), {"key": key})
+            db.execute(text("""INSERT INTO public.conversation_memory
+                (principal_id,workspace_id,intent_label,summary_ciphertext)
+                VALUES (:key,'shared:v1','shared-v1',:blob)"""), dict(key=key, blob=encrypted))
     return dict(conversation=state["conversation"], messages=active(), threads=threads(),
                 linked=linked, relink_required=bool(row["revoked"] and row["binding"] and op not in ("challenge", "unlink")),
                 **extra)
 
 
 def exchange(database, scope, action, source, sender=None, update=None, *, subject, binding_generation=None):
+    database = rpc.database(database)
     def run(completed=None):
         with database.begin() as db:
             return thread(db, scope, action, source, sender, update, subject=subject, completed=completed,
@@ -269,20 +297,29 @@ def telegram(database, sender, raw, update):
     if cmd in ("/help", "/start"):
         return None
     try:
+        database = rpc.database(database)
         tag, _ = ai.identity(sender)
         with database.begin() as db:
             lock(db, tag)
-            scope = db.execute(text("SELECT principal_id,workspace_id,subject_id,generation FROM private.chat_links "
-                                    "WHERE binding=:tag"), {"tag": tag}).first()
+            if rpc.restricted(db):
+                scope = rpc.request(db, "lookup", tag=tag)
+            else:
+                scope = db.execute(text("SELECT principal_id,workspace_id,subject_id,generation FROM private.chat_links "
+                                        "WHERE binding=:tag"), {"tag": tag}).first()
             if cmd == "/link":
                 if scope:
                     return "Already linked. Use /unlink first."
                 proof = secrets.token_urlsafe(18)
-                matched = db.execute(text("""UPDATE private.chat_links SET challenge=NULL,
-                    candidate=:tag, proof=:proof WHERE challenge=:challenge AND binding IS NULL
-                    AND NOT revoked AND subject_id IS NOT NULL AND expires>:now"""), dict(tag=tag, proof=digest(proof), challenge=digest(arg.strip()),
-                                               now=int(time.time())))
-                if matched.rowcount != 1:
+                if rpc.restricted(db):
+                    accepted = rpc.request(db, "candidate", tag=tag, proof=digest(proof),
+                                           challenge=digest(arg.strip()))
+                else:
+                    matched = db.execute(text("""UPDATE private.chat_links SET challenge=NULL,
+                        candidate=:tag, proof=:proof WHERE challenge=:challenge AND binding IS NULL
+                        AND NOT revoked AND subject_id IS NOT NULL AND expires>:now"""), dict(tag=tag, proof=digest(proof), challenge=digest(arg.strip()),
+                                                   now=int(time.time())))
+                    accepted = matched.rowcount == 1
+                if not accepted:
                     return "Invalid or expired link. Start again in Shared chat."
                 return ("Only enter this in your own signed-in InsightFlow Shared chat. "
                         "Never send it to another person.\n" + proof)

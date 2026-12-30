@@ -125,7 +125,10 @@ def test_postgres_lock_and_rls():
         pytest.skip("Only disposable localhost PostgreSQL")
     db = create_engine(url)
     with db.begin() as c:
-        c.exec_driver_sql("CREATE SCHEMA private; CREATE ROLE anon; CREATE ROLE authenticated")
+        c.exec_driver_sql("CREATE SCHEMA private")
+        for role in ("anon", "authenticated"):
+            if not c.scalar(text("SELECT 1 FROM pg_roles WHERE rolname=:r"), {"r": role}):
+                c.exec_driver_sql("CREATE ROLE " + role)
         c.exec_driver_sql(Path("migrations/optional/shared_chat_v1.sql").read_text())
         assert not c.scalar(text("SELECT has_table_privilege('authenticated','private.chat_links','SELECT')"))
         assert c.scalar(text("SELECT relrowsecurity FROM pg_class WHERE relname='chat_links'"))
@@ -301,7 +304,7 @@ def test_subject_migration_and_revocation_postgres(monkeypatch, legacy):
             CREATE TABLE organizational_assignments(organization_id text,principal_id text,
                 role_id text,status text,location_id text,section_id text);
             CREATE TABLE locations(organization_id text,location_id text,status text);
-            CREATE TABLE sections(organization_id text,section_id text,status text);
+            CREATE TABLE sections(organization_id text,section_id text,status text,location_id text);
             CREATE TABLE conversation_memory(principal_id text,workspace_id text,
                 intent_label text,summary_ciphertext bytea);
             INSERT INTO conversation_memory VALUES ('existing','work','chat-v1','preserved');
@@ -391,6 +394,7 @@ def test_subject_migration_and_revocation_postgres(monkeypatch, legacy):
             c.rollback()
     assert "disconnected" in sc.telegram(db, OWNER, "/unlink", 13)
     assert "Connect" in sc.telegram(db, OWNER, "/history", 14)
+    exercise_chat_runtime(db, monkeypatch)
     db.dispose()
 
 
@@ -410,6 +414,8 @@ def exercise_security_boundaries(db, monkeypatch, tag, legacy):
         c.exec_driver_sql("GRANT SELECT (id,banned_until,deleted_at,email_confirmed_at) ON auth.users TO " + role)
         c.exec_driver_sql("GRANT SELECT,INSERT,UPDATE ON private.chat_links TO " + role)
         c.exec_driver_sql("GRANT INSERT,DELETE ON conversation_memory TO " + role)
+        # PostgreSQL 16+ role creators need explicit SET membership without superuser.
+        c.exec_driver_sql("GRANT " + role + " TO CURRENT_USER")
         c.exec_driver_sql("SET LOCAL ROLE " + role)
         assert not c.scalar(text("SELECT has_table_privilege(current_user,'auth.users','UPDATE')"))
         assert not c.scalar(text("SELECT has_table_privilege(current_user,'identity_bindings','UPDATE')"))
@@ -518,3 +524,69 @@ def exercise_security_boundaries(db, monkeypatch, tag, legacy):
         result = web("send", cid=first["conversation"], message="Concurrent web", request_id=request_id)
         assert len(result["messages"]) == len(first["messages"]) + 4
     assert "retried" in sc.telegram(db, OWNER, "/history", 28)
+
+
+def exercise_chat_runtime(db, monkeypatch):
+    """Run the real dispatcher with the restricted group, even on disposable PostgreSQL."""
+    from sqlalchemy import event
+    from security_hardening import DatabaseRateLimiter
+    from tools import run_authz_migrations as runner
+
+    with db.begin() as c:
+        for role in ("service_role", "insightflow_chat_executor"):
+            if not c.scalar(text("SELECT 1 FROM pg_roles WHERE rolname=:r"), {"r": role}):
+                c.exec_driver_sql("CREATE ROLE " + role + " NOLOGIN")
+        c.exec_driver_sql("GRANT insightflow_chat_executor TO CURRENT_USER")
+        c.exec_driver_sql("CREATE SCHEMA extensions")
+        c.exec_driver_sql("CREATE EXTENSION pgcrypto SCHEMA extensions")
+    DatabaseRateLimiter(db).initialize()
+    assert runner.apply_chat_runtime(db)
+    assert not runner.apply_chat_runtime(db)
+    secret = os.urandom(32)
+    with db.begin() as c:
+        c.execute(text("INSERT INTO private.chat_verifier VALUES(true,:key)"), {"key": secret})
+    runtime = db.execution_options(chat_rpc=True)
+
+    @event.listens_for(runtime, "begin")
+    def restrict(c):
+        c.exec_driver_sql("SET LOCAL ROLE insightflow_chat_executor")
+
+    monkeypatch.setenv("INSIGHTFLOW_CHAT_SIGNING_KEY", secret.hex())
+    monkeypatch.setattr(sc.rpc, "database", lambda _: runtime)
+    with runtime.begin() as c:
+        assert c.scalar(text("SELECT current_user")) == "insightflow_chat_executor"
+        for table in ("private.chat_verifier", "private.chat_links", "public.conversation_memory"):
+            assert not c.scalar(text("SELECT has_table_privilege(current_user,:t,'SELECT,INSERT,UPDATE,DELETE')"),
+                                {"t": table})
+        assert c.scalar(text("SELECT private.chat_request('{}',decode('00','hex'))")) is None
+
+    def web(op="open", sub="first", **kw):
+        return sc.exchange(runtime, A, sc.Action(action=op, **kw), "web", subject=sub)
+
+    first = web()
+    cid = first["conversation"]
+    challenge = web("challenge", conversation=cid)["challenge"]
+    proof = sc.telegram(runtime, OWNER, "/link " + challenge, 200).splitlines()[-1]
+    assert web("confirm", conversation=cid, proof=proof)["linked"]
+    assert not web(sub="second")["linked"]
+    assert web(sub="second")["conversation"] != cid
+    with pytest.raises(HTTPException):
+        sc.exchange(runtime, ("alpha", "other"), sc.Action(action="open"), "web", subject="first")
+    monkeypatch.setattr(sc.ai, "complete", lambda *args: "mock answer")
+    web("send", conversation=cid, message="WEB TO TELEGRAM CHECK ALPHA", request_id=uuid4())
+    assert "WEB TO TELEGRAM CHECK ALPHA" in sc.telegram(runtime, OWNER, "/history", 202)
+    assert sc.telegram(runtime, OWNER, "/ask TELEGRAM TO WEB CHECK BRAVO", 203) == "mock answer"
+    before = web()["messages"]
+    assert before[-2]["content"] == "TELEGRAM TO WEB CHECK BRAVO"
+
+    def revoke(*args):
+        with db.begin() as c:
+            c.exec_driver_sql("UPDATE organizational_assignments SET status='inactive'")
+        return "discard"
+
+    monkeypatch.setattr(sc.ai, "complete", revoke)
+    assert sc.telegram(runtime, OWNER, "/ask In flight", 204) == "Access denied."
+    with db.begin() as c:
+        c.exec_driver_sql("UPDATE organizational_assignments SET status='active'")
+    assert web()["messages"] == before
+    assert sc.telegram(runtime, OWNER, "/history", 205) == "Access denied."

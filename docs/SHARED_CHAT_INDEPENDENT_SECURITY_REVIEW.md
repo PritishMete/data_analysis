@@ -1,6 +1,90 @@
 # InsightFlow shared chat independent security review
 
-## Current assessment — NOT READY
+## Local restricted-runtime follow-up on PR 437
+
+Base implementation d4163161e7ad6695b647a312e4fd2044a7789040, prior report
+6c1dfa872435c1601a39c05badd289666acdabaa. This section supersedes the earlier
+staging checklist for local results only. Managed deployment is still NOT READY.
+
+### Local evidence and role boundaries
+
+Docker Supabase PostgreSQL 17.12, local Auth and PostgREST. No hosted project,
+real Telegram traffic or NVIDIA requests. SQLAlchemy uses the configured database
+login independently of the Supabase JWT role. Local postgres was the migration
+session and effective role (non-superuser, BYPASSRLS). Supabase_auth_admin owns
+auth.users. postgres owns private.chat_links, public.conversation_memory (not private),
+private.chat_verifier and public.api_rate_limit_buckets. All five tables had RLS
+enabled and not forced. The trusted owner can bypass those policies.
+
+| Local identity | Observed result |
+|---|---|
+| Prior restricted migration role | Missing auth schema usage and effective TRIGGER rights. Not used for installation. |
+| Prior runtime with direct table grants | Auth schema denied, link and memory inserts rejected by RLS. |
+| postgres migration owner | Installed triggers and definer functions. Never used as the successful restricted chat login. |
+| if437_chat_local | session_user = current_user. Inherits insightflow_chat_executor. No superuser, BYPASSRLS, Auth usage or direct link, verifier or memory access. Signed requests succeeded. |
+| anon and authenticated | Direct link and signing-key reads and link updates denied. No dispatcher execution. |
+| service_role and supabase_auth_admin | No dispatcher execute grant. service_role has platform BYPASSRLS and is not the runtime login. |
+
+private.chat_request and both invalidators are postgres-owned definers. chat_allowed
+and chat_generation are invokers. All five have empty search paths. The runtime
+connection guard also rejected the migration login. The dispatcher checks the
+signature, transaction ID, exact subject, current scope and live analysis.run authority.
+It relies on a trusted server signer and a trusted migration owner. The preexisting
+web auth middleware and webhook boundary remain in force. The integration probes
+used application entry points with synthetic verified context, not browser login
+or a real webhook. SQL checks mirror the RBAC resolver and require drift review.
+
+### Migration and recovery
+
+A fresh sibling database on the same local cluster used local schema-only Auth
+and Storage exports. An incomplete bootstrap first exposed missing Storage and
+Auth unique constraints. The runner stopped at 0038 without the RLS event
+function. Installing the functional local platform hook allowed retry. A rolled-back public table probe confirmed automatic RLS. All 55
+numbered files, v1-v3 and the opt-in v4 produced 59 history entries. Fresh
+v1-v3 ran in a reversible test transaction. A separate v1 upgrade interrupted
+after v3 DDL rolled back to v1 with zero chat triggers. Retry and rerun produced
+15 triggers, four link constraints and five link indexes without duplication.
+v4 was installed and rerun under postgres. Auth trigger installation needs schema
+usage, TRIGGER on auth.users, execution on the hook and a trusted owner with
+effective rights on the underlying tables. The application never needs these
+installation rights. See shared-chat.md for prerequisites and recovery limits.
+
+A local pg_dump data-only backup restored nine synthetic memory rows and one
+Excel handoff row into the sibling database. Row comparisons and decryption of
+the new synthetic conversation passed again after restart. The restricted web
+handler returned 503 with an incorrect key and the original key still worked.
+Historical throwaway keys were not recovered. The checks establish byte preservation
+for the backed-up rows and decryption only for the controlled test key.
+
+### Validation
+
+81 passed, 0 failed, 0 skipped. One Mangum event-loop deprecation warning.
+The earlier 108/1 result and 19/2 GitHub totals below belong to the baseline,
+not this run. No Flutter build was repeated. The local harness supplied disposable
+loopback database settings, including separate PG login variables for the tests'
+localhost guard. Run on a dedicated disposable test database only.
+
+~~~text
+python -m pytest -q --tb=no -rs --show-capture=no -p no:cacheprovider tests/test_shared_chat.py tests/test_telegram_nvidia_postgres.py tests/test_telegram_nvidia.py tests/test_telegram_private.py tests/test_private_recall.py tests/test_supabase_function_privilege_hardening.py tests/test_chat_runtime.py
+~~~
+
+Initial fixture failures involved existing client roles, PostgreSQL role switching,
+and a missing section location column. The fixtures now accommodate those constraints.
+The two PostgreSQL upgrade cases exercise the dispatcher under SET LOCAL ROLE.
+Separate local SQLAlchemy probes used the actual restricted login, with postgres
+only for fixture changes, backup and administrative checks. Outside pytest totals,
+the restricted probes passed both segmented marker directions, identity and workspace
+denials, unconfirmed email, confirmation, ban/unban, linked account deletion,
+assignment revocation during inference, simultaneous writers, organization, membership,
+role, permission, location and section changes, re-link, unlink, prompt filtering,
+disabled web access and the actual database rate limiter. No real provider was called.
+
+Managed Auth lifecycle, event hook ownership, managed grants and pooler behavior,
+load and cross-platform transport still need isolated staging. Test both directions
+using separate staging credentials, manual website refresh and Telegram /history.
+No production change or deployment authorization follows from this report.
+
+## Historical assessment of d416316 — NOT READY
 
 Reviewed d4163161e7ad6695b647a312e4fd2044a7789040 on feature/shared-telegram-web-ai-chat. PR #437 was open, draft and unmerged into main. The comparison to c90b71decfaefe9edc1cb82995e2de7eacb31bf4 covers 18 files. Earlier line references, counts and decisions below are historical. This is a repository assessment, with no third-party certification or deployment approval.
 

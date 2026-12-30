@@ -26,7 +26,7 @@ Use one active thread per verified account and workspace, optimistic conversatio
 
 After review and explicit release approval only:
 
-1. Test on isolated staging with existing memory migrations, privileged backend access to private schema and auth.users, existing INSIGHTFLOW_MEMORY_KEY, Telegram pairing settings and NVIDIA settings. Verify the migration runner target. For the separately approved production run use INSIGHTFLOW_ENV=production and python tools/run_authz_migrations.py --shared-chat-only --confirm-production.
+1. Test on isolated staging with existing memory migrations, the dedicated restricted shared-chat connection described below, existing INSIGHTFLOW_MEMORY_KEY, Telegram pairing settings and NVIDIA settings. Verify the migration runner target.
 2. Coordinate merge with the existing automatic Lambda image workflow. Keep the webhook unchanged. Verify the new digest and health before enabling INSIGHTFLOW_SHARED_CHAT=1 with TELEGRAM_NVIDIA_CHAT=1. Rebuild the existing Flutter web release with its normal defines plus --dart-define=INSIGHTFLOW_SHARED_CHAT=true.
 3. Verify pairing, a synthetic web marker via /history, Telegram /ask follow-up and web refresh, /reset, unlink, denied replay and a second account. Separately open the managed Myntra dataset in Ask Data and check dimensions and previous question. Never copy dataset contents into shared chat.
 4. Roll back by disabling the server flag, restoring the previous Pages build and Lambda image digest recorded before rollout. Retain the private table and encrypted state. Do not drop data or change the webhook.
@@ -51,8 +51,7 @@ Do not manually mark migrations applied.
 Review trigger permissions on auth.users, identity_bindings, organization_members and
 workspaces in isolated staging first. The function has an empty search path and no public
 execute grant. Account changes set a durable revocation marker, including after reactivation.
-Verify the runtime role can lock its private chat rows without update access to Auth or RBAC
-tables. See the remediation section of SHARED_CHAT_INDEPENDENT_SECURITY_REVIEW.md for role
+Verify the runtime can call the owner-controlled function without direct table access. See the remediation section of SHARED_CHAT_INDEPENDENT_SECURITY_REVIEW.md for role
 and trigger prerequisites. Only short private-row transactions serialize lifecycle changes.
 Inference runs outside them. Check account-update latency under load.
 Test sign-in, account updates, revocation and deletion with managed Supabase before release.
@@ -63,3 +62,47 @@ bindings before re-enabling. Do not restore code that accepts subject-less share
 Pre-release rollback reference for the existing standalone bot:
 sha256:121443b562ff9ba8a3ce5baabd7bb093ccc054a30be62dbf5d170135ef6e8065
 Reconfirm the deployed digest and record the current Pages deployment ID before release.
+
+
+## Restricted PostgreSQL runtime (v4, opt-in)
+
+1. Start from the intended Supabase Auth and Storage schemas, platform roles and extensions.
+   Inspect the platform's [event trigger example](https://supabase.com/docs/guides/database/postgres/event-triggers).
+   No numbered InsightFlow migration creates public.rls_auto_enable(). Before 0038 the runner
+   requires a security-definer event function with the exact project search path pg_catalog.
+   Check the function owner, actual body and enabled event trigger separately. The check verifies
+   metadata only. On a clean local stack missing this prerequisite, provision the documented
+   public-table RLS event hook under the local migration owner, with the project search path,
+   before retrying. Test that a new public table has RLS enabled and roll back the probe.
+   Never install a no-op or replace a managed function. Resolve any platform mismatch with
+   the staging administrator. 0038 revokes RPC access and requires owner-level control.
+2. Use the dedicated migration connection to apply numbered migrations in runner order.
+   Confirm the existing rate limiter initialization, private schema, encrypted memory,
+   authorization tables, extensions.hmac and the migration history. Use
+   python tools/run_authz_migrations.py --shared-chat-only for v1 through v3. v2 clears
+   unattributed proofs and v3 invalidates all earlier links. Re-link through both clients.
+3. Verify a dedicated insightflow_chat_executor group with NOLOGIN, NOSUPERUSER,
+   NOBYPASSRLS and no inherited privileges or unrelated members. Use a separate restricted
+   inheriting backend login whose only membership is this group. Run
+   python tools/run_authz_migrations.py --chat-runtime-only as migration owner. This installs
+   v4 separately from v1-v3 and does not provision secrets or logins. Inspect grants on
+   private, including unrelated functions with default PUBLIC execute rights, before enabling.
+4. Provision one independent, randomly generated 32-byte signing key through secure parameter
+   binding into private.chat_verifier(singleton, signing_key) under the migration owner.
+   Configure its hex representation as INSIGHTFLOW_CHAT_SIGNING_KEY only in the trusted
+   backend. Set INSIGHTFLOW_CHAT_DATABASE_URL to the separate PostgreSQL SQLAlchemy login
+   using psycopg. Keep both out of logs, clients and migration files. Retain the existing
+   encryption key separately. Both runtime settings are required for restricted mode.
+   Partial configuration fails closed. With neither set the legacy driver remains available
+   for compatibility. Do not activate shared chat on a privileged default connection.
+5. Verify the restricted session and effective grants, including column grants, role switching
+   and default privileges. Reject unexpected access. Only the private dispatcher needs EXECUTE.
+   It authenticates transaction-bound requests from the trusted server, validates current
+   identity, role and assignment in SQL, locks the owner row, and handles only scoped operations.
+   The signing boundary trusts the backend that has already verified the JWT or Telegram sender.
+   Keep SQL eligibility checks aligned with authorization_context as policies evolve.
+   Existing middleware and standalone bot operations still use their regular connection.
+6. On failure keep the feature disabled. Roll back the application with both shared interfaces
+   disabled, preserve encrypted rows, migration history and key backups, and investigate with
+   the migration owner. Do not remove just the restricted settings on an enabled deployment.
+   Committed revocations and discarded challenges cannot safely be reversed.

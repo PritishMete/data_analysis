@@ -42,7 +42,8 @@ def guest_allowed(sender):
 
 def contains_credential(value):
     return any(os.getenv(k) and os.environ[k] in value for k in (
-        "NVIDIA_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"
+        "NVIDIA_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET",
+        "INSIGHTFLOW_CHAT_DATABASE_URL", "INSIGHTFLOW_CHAT_SIGNING_KEY"
     ))
 
 
